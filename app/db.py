@@ -24,6 +24,12 @@ CREATE TABLE IF NOT EXISTS history (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_history_created_at ON history(created_at DESC);
+CREATE TABLE IF NOT EXISTS completion_metrics (
+    mode TEXT PRIMARY KEY,
+    shown INTEGER NOT NULL DEFAULT 0,
+    accepted INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -90,3 +96,45 @@ class HistoryStore:
         with self._connect() as connection:
             cursor = connection.execute("DELETE FROM history")
             return int(cursor.rowcount or 0)
+
+    def record_completion(self, event: str, mode: str = "") -> None:
+        """Atomically increment a persistent Keep Rate counter."""
+        if event not in {"shown", "accepted"}:
+            raise ValueError(f"unsupported completion metric event: {event}")
+        safe_mode = " ".join(str(mode or "unknown").split())[:80] or "unknown"
+        with self._connect() as connection:
+            if event == "shown":
+                connection.execute(
+                    """
+                    INSERT INTO completion_metrics (mode, shown, accepted, updated_at)
+                    VALUES (?, 1, 0, ?)
+                    ON CONFLICT(mode) DO UPDATE SET
+                        shown = completion_metrics.shown + 1,
+                        updated_at = excluded.updated_at
+                    """,
+                    (safe_mode, now_iso()),
+                )
+            else:
+                connection.execute(
+                    """
+                    INSERT INTO completion_metrics (mode, shown, accepted, updated_at)
+                    VALUES (?, 0, 1, ?)
+                    ON CONFLICT(mode) DO UPDATE SET
+                        accepted = completion_metrics.accepted + 1,
+                        updated_at = excluded.updated_at
+                    """,
+                    (safe_mode, now_iso()),
+                )
+
+    def completion_snapshot(self) -> dict[str, dict[str, int]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT mode, shown, accepted FROM completion_metrics ORDER BY mode"
+            ).fetchall()
+        return {
+            str(row["mode"]): {
+                "shown": int(row["shown"]),
+                "accepted": int(row["accepted"]),
+            }
+            for row in rows
+        }

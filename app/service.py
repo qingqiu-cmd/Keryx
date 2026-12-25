@@ -122,7 +122,7 @@ class KeryxService:
         self.embedding_ranker = EmbeddingRanker(self.settings)
         self.vivado_reranker = LinearReranker()
         self.fim = FimClient(self.settings)
-        self.completion_stats = CompletionStats()
+        self.completion_stats = CompletionStats(store)
         self.completion_cache = CompletionCache()
         self.workspace_indexes: dict[str, WorkspaceIndex] = {}
 

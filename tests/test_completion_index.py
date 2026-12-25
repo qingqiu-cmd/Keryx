@@ -468,3 +468,42 @@ def test_embedding_ranker_batches_candidates_and_bounds_cache(monkeypatch) -> No
     assert "query" in ranker._cache
     assert len(ranker._cache) <= 7
     assert result
+
+
+def test_completion_stats_persist_across_store_instances(tmp_path) -> None:
+    from app.completion_stats import CompletionStats
+    from app.db import HistoryStore
+
+    path = tmp_path / "metrics.db"
+    stats = CompletionStats(HistoryStore(path))
+    stats.shown("fim")
+    stats.accepted("fim")
+    stats.shown("chat-fallback")
+
+    restarted = CompletionStats(HistoryStore(path))
+    snapshot = restarted.snapshot()
+    assert snapshot["shown"] == 2
+    assert snapshot["accepted"] == 1
+    assert snapshot["by_mode"]["fim"]["shown"] == 1
+    assert snapshot["by_mode"]["fim"]["accepted"] == 1
+    assert snapshot["by_mode"]["chat-fallback"]["shown"] == 1
+
+
+def test_service_keep_rate_survives_restart(tmp_path) -> None:
+    from app.config import Settings
+    from app.db import HistoryStore
+    from app.service import KeryxService
+
+    settings = Settings(
+        provider_requested="offline",
+        database_path=tmp_path / "keryx.db",
+    )
+    first = KeryxService(settings, HistoryStore(settings.database_path))
+    first.completion_stats.shown("fim")
+    first.completion_feedback(accepted=True, mode="fim")
+
+    restarted = KeryxService(settings, HistoryStore(settings.database_path))
+    snapshot = restarted.completion_stats.snapshot()
+    assert snapshot["shown"] == 1
+    assert snapshot["accepted"] == 1
+    assert snapshot["keep_rate"] == 1.0
