@@ -333,6 +333,8 @@ async function checkSymbolPanel(browser, baseUrl) {
       relations: document.querySelector("#relations-body")?.innerHTML || "",
       diagnostics: document.querySelector("#diagnostics-body")?.innerHTML || "",
       context: document.querySelector("#context-body")?.innerHTML || "",
+      banner: document.querySelector("#file-error-banner")?.innerText || "",
+      generateDisabled: document.querySelector("#generate-tests")?.disabled,
       aiDisabled: document.querySelector("#ai-run")?.disabled,
       follow: document.querySelector("#follow-toggle")?.getAttribute("aria-pressed"),
       openSections: Array.from(document.querySelectorAll("details.insight-section")).map((d) => [
@@ -361,6 +363,54 @@ async function checkSymbolPanel(browser, baseUrl) {
   if (!value.context.includes("helper")) throw new Error("context blocks missing");
   if (value.aiDisabled) throw new Error("AI button should be enabled after insight");
   if (value.status !== "已就绪") throw new Error(`unexpected status: ${value.status}`);
+
+  const withErrors = {
+    ...fixture.data,
+    file_diagnostics: [
+      {
+        severity: "error",
+        line: 35,
+        column: 12,
+        message: "未定义“evnet”",
+        source: "Pylance",
+        code: "reportUndefinedVariable",
+      },
+    ],
+    relations_trusted: false,
+  };
+  await send({ type: "insight", data: withErrors, meta: fixture.meta });
+  await page.waitForTimeout(80);
+  value = await state();
+  if (!value.banner.includes("诊断错误")) throw new Error("file diagnostics banner missing");
+  if (!value.banner.includes("未定义")) throw new Error("file diagnostics detail missing");
+  if (!value.status.includes("错误")) throw new Error("status should show file error count");
+  if (
+    !value.relations.includes("暂不可信") &&
+    !value.relations.includes("未完整解析") &&
+    !value.relations.includes("可能不完整")
+  ) {
+    throw new Error("relations should be marked incomplete");
+  }
+  if (!value.generateDisabled) throw new Error("generate tests should be disabled with file errors");
+  await page.locator("[data-diagnose-file]").click();
+  await page.waitForTimeout(40);
+  const diagnoseMessages = await page.evaluate(() => window.__messages.slice());
+  if (!diagnoseMessages.some((message) => message.type === "diagnoseFile")) {
+    throw new Error("diagnoseFile message missing");
+  }
+  if (process.env.KERYX_UI_SCREENSHOT) {
+    await page
+      .screenshot({
+        path: path.join(__dirname, "..", "..", "..", "docs", "screenshots", "symbol-errors.png"),
+      })
+      .catch(() => {});
+  }
+  await send({ type: "insight", data: fixture.data, meta: fixture.meta });
+  await page.waitForTimeout(80);
+  value = await state();
+  if (value.banner) throw new Error("file diagnostics banner should hide after clean insight");
+  if (value.generateDisabled) throw new Error("generate tests should re-enable");
+  if (value.status !== "已就绪") throw new Error(`status did not reset: ${value.status}`);
 
   if (process.env.KERYX_UI_SCREENSHOT) {
     await page

@@ -84,8 +84,20 @@
       node.textContent = "读取失败";
       node.className = "top-status bad";
     } else if (state.data && state.data.found) {
-      node.textContent = "已就绪";
-      node.className = "top-status ok";
+      const fileDiagnostics = Array.isArray(state.data.file_diagnostics)
+        ? state.data.file_diagnostics
+        : [];
+      const errorCount = fileDiagnostics.filter((item) => item.severity === "error").length;
+      if (errorCount) {
+        node.textContent = `${errorCount} 个错误`;
+        node.className = "top-status bad";
+      } else if (fileDiagnostics.length) {
+        node.textContent = `${fileDiagnostics.length} 个警告`;
+        node.className = "top-status";
+      } else {
+        node.textContent = "已就绪";
+        node.className = "top-status ok";
+      }
     } else {
       node.textContent = "等待光标";
       node.className = "top-status";
@@ -284,21 +296,36 @@
     const target = $("relations-body");
     const meta = $("relations-meta");
     if (!target || !data) return;
-    if (meta) meta.textContent = `调用 ${data.callers_total || 0} · 被调 ${data.callees_total || 0}`;
+    const untrusted = data.relations_trusted === false;
+    if (meta) {
+      meta.textContent = untrusted
+        ? "调用关系暂不可信"
+        : `调用 ${data.callers_total || 0} · 被调 ${data.callees_total || 0}`;
+    }
     const parts = [];
     if (data.callers && data.callers.length) {
+      const title = untrusted ? "调用方 · 可能不完整" : `调用方 · ${esc(data.callers_total)}`;
       parts.push(
-        `<div class="relation-group"><p class="relation-title">调用方 · ${esc(data.callers_total)}</p>${data.callers.map(symRef).join("")}</div>`
+        `<div class="relation-group"><p class="relation-title">${title}</p>${data.callers.map(symRef).join("")}</div>`
       );
     } else {
-      parts.push('<div class="relation-group"><p class="relation-title">调用方 · 0</p><p class="relations-none">没有找到调用方。</p></div>');
+      const title = untrusted ? "调用方 · 未完整解析" : "调用方 · 0";
+      const note = untrusted
+        ? "当前文件有诊断错误，不能确定是否存在更多调用方；这不是“没有调用方”。"
+        : "没有找到调用方。";
+      parts.push(`<div class="relation-group"><p class="relation-title">${title}</p><p class="relations-none">${note}</p></div>`);
     }
     if (data.callees && data.callees.length) {
+      const title = untrusted ? "被调用方 · 可能不完整" : `被调用方 · ${esc(data.callees_total)}`;
       parts.push(
-        `<div class="relation-group"><p class="relation-title">被调用方 · ${esc(data.callees_total)}</p>${data.callees.map(symRef).join("")}</div>`
+        `<div class="relation-group"><p class="relation-title">${title}</p>${data.callees.map(symRef).join("")}</div>`
       );
     } else {
-      parts.push('<div class="relation-group"><p class="relation-title">被调用方 · 0</p><p class="relations-none">没有找到被调用方。</p></div>');
+      const title = untrusted ? "被调用方 · 未完整解析" : "被调用方 · 0";
+      const note = untrusted
+        ? "当前文件有诊断错误，不能确定是否存在更多被调用方。"
+        : "没有找到被调用方。";
+      parts.push(`<div class="relation-group"><p class="relation-title">${title}</p><p class="relations-none">${note}</p></div>`);
     }
     if (data.imports && data.imports.length) {
       parts.push(
@@ -311,6 +338,43 @@
       );
     }
     target.innerHTML = parts.join("");
+  }
+
+  function renderFileDiagnostics() {
+    const data = state.data;
+    const node = $("file-error-banner");
+    if (!node) return;
+    const diagnostics = Array.isArray(data && data.file_diagnostics) ? data.file_diagnostics : [];
+    const generate = $("generate-tests");
+    const errorCount = diagnostics.filter((item) => item.severity === "error").length;
+    if (generate) {
+      generate.disabled = errorCount > 0;
+      generate.title = errorCount
+        ? "当前文件有诊断错误，生成的测试可能无法编译；请先修复"
+        : "为当前符号生成单元测试";
+    }
+    if (!diagnostics.length) {
+      node.classList.add("hidden");
+      node.innerHTML = "";
+      return;
+    }
+    const title = errorCount
+      ? `当前文件有 ${errorCount} 个诊断错误`
+      : `当前文件有 ${diagnostics.length} 个诊断警告`;
+    const items = diagnostics
+      .slice(0, 4)
+      .map(
+        (item) =>
+          `<li>${esc(item.source || "诊断")}${item.code ? `(${esc(item.code)})` : ""} · 第 ${esc(item.line)} 行：${esc(item.message)}</li>`
+      )
+      .join("");
+    const extra = diagnostics.length > 4 ? `<p class="file-diag-copy">还有 ${diagnostics.length - 4} 条，请查看“问题”面板。</p>` : "";
+    node.innerHTML = `<div class="file-diag-title">${esc(title)}</div>
+      <p class="file-diag-copy">调用关系可能不完整，生成的测试可能无法编译。请先处理这些诊断，再重新检查。</p>
+      <ul>${items}</ul>${extra}
+      <button class="btn" type="button" data-diagnose-file>分析当前文件错误</button>`;
+    node.querySelector("[data-diagnose-file]")?.addEventListener("click", () => send({ type: "diagnoseFile" }));
+    node.classList.remove("hidden");
   }
 
   function renderDiagnostics() {
@@ -461,6 +525,7 @@
 
   function render() {
     renderHeader();
+    renderFileDiagnostics();
     renderEmpty();
     if (state.data && state.data.found && state.data.symbol) {
       renderSymbol();

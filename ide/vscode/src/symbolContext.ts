@@ -62,6 +62,15 @@ interface DiagnosticIssue {
   source?: string;
 }
 
+interface FileDiagnostic {
+  severity: string;
+  line: number;
+  column: number;
+  message: string;
+  source: string;
+  code: string;
+}
+
 interface SymbolContextData {
   found: boolean;
   path: string;
@@ -84,6 +93,8 @@ interface SymbolContextData {
   callees_total: number;
   imports: string[];
   related_files: string[];
+  file_diagnostics?: FileDiagnostic[];
+  relations_trusted?: boolean;
   diagnostics: {
     issues: DiagnosticIssue[];
     summary?: string;
@@ -659,6 +670,9 @@ export class SymbolContextController implements vscode.Disposable {
     if (type === "generateTests") {
       await this.generateTestsForCurrentSymbol();
     }
+    if (type === "diagnoseFile") {
+      await this.diagnoseCurrentFile();
+    }
   }
 
   private async refreshDeterministic(): Promise<void> {
@@ -692,7 +706,12 @@ export class SymbolContextController implements vscode.Disposable {
       );
       const payload = await this.deps.api.post("/api/symbol/insight", body, 20_000, abort.signal);
       if (sequence !== this.requestSeq) return;
-      this.lastInsight = payload.data as SymbolContextData;
+      const fileDiagnostics = this.collectFileDiagnostics(document.uri);
+      this.lastInsight = {
+        ...(payload.data as SymbolContextData),
+        file_diagnostics: fileDiagnostics,
+        relations_trusted: !fileDiagnostics.some((item) => item.severity === "error"),
+      };
       this.postToPanel({
         type: "insight",
         data: this.lastInsight,
@@ -703,6 +722,26 @@ export class SymbolContextController implements vscode.Disposable {
       this.deps.output.appendLine(`[symbol] ${errorMessage(error)}`);
       this.postToPanel({ type: "insight-error", error: errorMessage(error) });
     }
+  }
+
+  private collectFileDiagnostics(uri: vscode.Uri): FileDiagnostic[] {
+    return vscode.languages
+      .getDiagnostics(uri)
+      .filter((diagnostic) => diagnostic.severity <= vscode.DiagnosticSeverity.Warning)
+      .slice(0, 8)
+      .map((diagnostic) => ({
+        severity:
+          diagnostic.severity === vscode.DiagnosticSeverity.Error
+            ? "error"
+            : diagnostic.severity === vscode.DiagnosticSeverity.Warning
+              ? "warning"
+              : "info",
+        line: diagnostic.range.start.line + 1,
+        column: diagnostic.range.start.character + 1,
+        message: diagnostic.message,
+        source: diagnostic.source || "",
+        code: diagnosticCodeValue(diagnostic.code),
+      }));
   }
 
   private async loadAI(): Promise<void> {
@@ -792,6 +831,16 @@ export class SymbolContextController implements vscode.Disposable {
     }
   }
 
+  private async diagnoseCurrentFile(): Promise<void> {
+    const target = this.target;
+    if (!target) return;
+    await vscode.window.showTextDocument(target.uri, {
+      viewColumn: vscode.ViewColumn.One,
+      preview: true,
+    });
+    await vscode.commands.executeCommand("keryx.diagnoseFromDiagnostics");
+  }
+
   private async generateTestsForCurrentSymbol(): Promise<void> {
     const insight = this.lastInsight;
     const target = this.target;
@@ -804,6 +853,15 @@ export class SymbolContextController implements vscode.Disposable {
         ? vscode.Uri.file(symbolPath)
         : vscode.Uri.joinPath(vscode.Uri.file(this.lastRoot), symbolPath);
       const document = await vscode.workspace.openTextDocument(uri);
+      const blocking = vscode.languages
+        .getDiagnostics(document.uri)
+        .filter((diagnostic) => diagnostic.severity === vscode.DiagnosticSeverity.Error);
+      if (blocking.length) {
+        void vscode.window.showWarningMessage(
+          `Keryx：当前文件有 ${blocking.length} 个错误，生成的测试可能无法编译；请先修复这些问题。`
+        );
+        return;
+      }
       const visible = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.scheme === "file");
       const editor = await vscode.window.showTextDocument(document, {
         viewColumn: visible?.viewColumn || vscode.ViewColumn.One,
@@ -908,6 +966,14 @@ export class SymbolContextController implements vscode.Disposable {
       markdown.appendMarkdown("\n\n");
       markdown.appendText(symbol.doc.length > 280 ? `${symbol.doc.slice(0, 279)}…` : symbol.doc);
     }
+    const fileErrors = vscode.languages
+      .getDiagnostics(document.uri)
+      .filter((diagnostic) => diagnostic.severity === vscode.DiagnosticSeverity.Error);
+    if (fileErrors.length) {
+      markdown.appendMarkdown(
+        `\n\n⚠ 当前文件有 ${fileErrors.length} 个诊断错误，调用关系可能不完整。`
+      );
+    }
     if (data.callers_total || data.callees_total) {
       markdown.appendMarkdown(
         `\n\n调用方 ${data.callers_total} · 被调用 ${data.callees_total}`
@@ -938,4 +1004,12 @@ export class SymbolContextController implements vscode.Disposable {
       : fallbackRange;
     return new vscode.Hover(markdown, hoverRange);
   }
+}
+
+function diagnosticCodeValue(code: unknown): string {
+  if (typeof code === "string" || typeof code === "number") return String(code);
+  if (code && typeof code === "object" && "value" in (code as Record<string, unknown>)) {
+    return String((code as Record<string, unknown>).value ?? "");
+  }
+  return "";
 }
