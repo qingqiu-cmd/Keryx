@@ -40,6 +40,20 @@ python3 -m study_planner.app
 python -m unittest discover -s tests
 ```
 
+## 报错时怎么定位文件
+
+遇到意外错误时，程序会先打印：
+
+```text
+发生错误：TypeError: ...
+```
+
+随后会打印完整 **traceback**。从 traceback 中找最后一个属于本项目的 `File ".../study_planner/..."` 行，那才是出错的源码文件与行号；`File "<frozen runpy>"` 只是启动器，不是业务文件。
+
+把这个 traceback、出错文件的路径和附近的函数/代码一起交给 Keryx。不要只贴最后一行 `NameError`，否则 Keryx 只能做离线规则匹配，无法准确定位。
+
+如果某个程序（包括你自己的项目）用 `except Exception` 把 traceback 吞掉了，请先让它在异常时打印 `traceback.print_exc()`；否则任何诊断工具都无法从只有一句“发生错误”里知道文件位置。
+
 ## 数据
 
 任务数据在 `data/tasks.json`。删除它不会自动重建（下一次启动会看到空任务列表）。

@@ -1,5 +1,7 @@
 """Command line interface for StudyPlanner."""
 
+import traceback
+
 from .reporting import overdue_tasks, weekly_report
 from .service import TaskService
 
@@ -65,10 +67,14 @@ def main() -> None:
                 break
             else:
                 print("无效输入。")
+        except KeyError as error:
+            print(f"没有找到任务：{error}")
         except ValueError as error:
             print(f"输入有误：{error}")
         except Exception as error:
             print(f"发生错误：{type(error).__name__}: {error}")
+            traceback.print_exc()
+            print("（已输出完整 traceback；请把最后一个项目文件行和错误行复制给 Keryx。）")
 
 
 if __name__ == "__main__":
