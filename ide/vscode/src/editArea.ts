@@ -141,6 +141,65 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
     this.postState();
   }
 
+  async loadGenerated(
+    sourcePath: string,
+    content: string,
+    label = "内联修改稿"
+  ): Promise<void> {
+    const sourceUri = vscode.Uri.file(sourcePath);
+    let source: vscode.TextDocument;
+    try {
+      source = await vscode.workspace.openTextDocument(sourceUri);
+    } catch (error) {
+      void vscode.window.showWarningMessage(
+        `Keryx：无法打开源文件：${sourcePath}（${errorMessage(error)}）`
+      );
+      return;
+    }
+    const existing = [...this.entries.values()].find(
+      (entry) => entry.sourceUri.fsPath === sourceUri.fsPath
+    );
+    if (existing) {
+      this.entries.delete(existing.id);
+      await this.closeStagingTab(existing);
+    }
+    const staging = await vscode.workspace.openTextDocument({
+      language: source.languageId,
+      content,
+    });
+    const root = vscode.workspace.getWorkspaceFolder(sourceUri)?.uri.fsPath || "";
+    const relativePath = root
+      ? path.relative(root, sourcePath).replace(/\\/g, "/")
+      : path.basename(sourcePath);
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const entry: StagedFile = {
+      id,
+      sourceUri,
+      sourcePath,
+      root,
+      relativePath,
+      languageId: source.languageId,
+      originalText: source.getText(),
+      currentText: content,
+      sourceVersion: source.version,
+      stagingUri: staging.uri,
+      stagingOpen: true,
+      dirty: content !== source.getText(),
+      applied: false,
+    };
+    this.entries.set(id, entry);
+    await this.closeOtherStagingTabs(entry);
+    await vscode.window.showTextDocument(staging, {
+      preview: true,
+      viewColumn: vscode.ViewColumn.Beside,
+    });
+    await this.revealView();
+    this.postState();
+    void vscode.window.showInformationMessage(
+      `Keryx：已把${label}载入修改稿。请在编辑区核对差异后点击“将 Keryx 修改载入文件”，不会自动改原文件。`
+    );
+  }
+
   async loadFiles(
     files: EditSourceFile[],
     options: { open?: boolean; panel?: boolean } = {}

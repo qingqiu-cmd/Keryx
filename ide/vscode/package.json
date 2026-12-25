@@ -2,11 +2,11 @@
   "name": "keryx",
   "displayName": "Keryx",
   "description": "The herald of executable thought. 在 VS Code 中使用 Keryx：生成、补全、审查、跨文件项目检查、Vivado 工程诊断、单元测试、文档和错误诊断。",
-  "version": "1.4.0",
+  "version": "1.6.0",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.90.0"
   },
   "categories": [
     "AI",
@@ -158,6 +158,46 @@
         "command": "keryx.diagnoseTerminal",
         "title": "诊断最近一次终端错误",
         "category": "Keryx"
+      },
+      {
+        "command": "keryx.askAtCursor",
+        "title": "Keryx: 在此处询问（内联）",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.quickActions",
+        "title": "Keryx: 快捷操作",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.quickExplain",
+        "title": "Keryx: 解释当前代码",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.quickFix",
+        "title": "Keryx: 修复当前诊断",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.quickTests",
+        "title": "Keryx: 生成当前代码测试",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.quickDocs",
+        "title": "Keryx: 生成当前代码文档",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.quickReview",
+        "title": "Keryx: 审查当前代码",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.quickRewrite",
+        "title": "Keryx: 按指令改写当前代码",
+        "category": "Keryx"
       }
     ],
     "menus": {
@@ -177,14 +217,61 @@
       ],
       "editor/context": [
         {
+          "submenu": "keryx.context",
+          "when": "editorTextFocus",
+          "group": "navigation@7"
+        }
+      ],
+      "keryx.context": [
+        {
+          "command": "keryx.askAtCursor",
+          "when": "editorTextFocus",
+          "group": "1_ask@1"
+        },
+        {
+          "command": "keryx.quickExplain",
+          "when": "editorTextFocus",
+          "group": "2_quick@1"
+        },
+        {
+          "command": "keryx.quickFix",
+          "when": "editorTextFocus",
+          "group": "2_quick@2"
+        },
+        {
+          "command": "keryx.quickTests",
+          "when": "editorTextFocus",
+          "group": "2_quick@3"
+        },
+        {
+          "command": "keryx.quickDocs",
+          "when": "editorTextFocus",
+          "group": "2_quick@4"
+        },
+        {
+          "command": "keryx.quickReview",
+          "when": "editorTextFocus",
+          "group": "2_quick@5"
+        },
+        {
+          "command": "keryx.quickRewrite",
+          "when": "editorTextFocus",
+          "group": "2_quick@6"
+        },
+        {
           "command": "keryx.openSymbolInsight",
           "when": "editorTextFocus",
-          "group": "navigation@8"
+          "group": "3_more@1"
         },
         {
           "command": "keryx.diagnoseFromDiagnostics",
           "when": "editorTextFocus",
-          "group": "navigation@9"
+          "group": "3_more@2"
+        },
+        {
+          "command": "keryx.openWorkbenchPanel",
+          "when": "editorTextFocus",
+          "group": "4_handoff@1"
         }
       ]
     },
@@ -199,6 +286,18 @@
         "command": "keryx.openSymbolInsight",
         "key": "ctrl+alt+k",
         "mac": "cmd+alt+k",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "keryx.askAtCursor",
+        "key": "alt+k",
+        "mac": "alt+k",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "keryx.quickActions",
+        "key": "alt+shift+k",
+        "mac": "alt+shift+k",
         "when": "editorTextFocus"
       }
     ],
@@ -261,6 +360,11 @@
           "type": "boolean",
           "default": false,
           "description": "在顶层声明上方显示“Keryx 上下文”CodeLens。CodeLens 会占用编辑器的额外行，异步刷新时可能引起上下跳动；默认关闭，需要时再开启。"
+        },
+        "keryx.quickCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "在顶层函数/类上方显示 Keryx 快捷 CodeLens（解释、生成测试）。关闭后内联聊天和右键菜单仍可用。"
         }
       }
     },
@@ -288,7 +392,56 @@
           "contextualTitle": "Keryx 编辑区"
         }
       ]
-    }
+    },
+    "submenus": [
+      {
+        "id": "keryx.context",
+        "label": "Keryx"
+      }
+    ],
+    "chatParticipants": [
+      {
+        "id": "keryx.chat",
+        "name": "keryx",
+        "fullName": "Keryx",
+        "description": "Keryx 内联代码助手：解释、修复、测试、文档和诊断。",
+        "isSticky": true,
+        "locations": [
+          "editor",
+          "panel"
+        ],
+        "commands": [
+          {
+            "name": "ask",
+            "description": "向 Keryx 提问，结合当前选区或文件回答。"
+          },
+          {
+            "name": "explain",
+            "description": "解释当前选区或文件。"
+          },
+          {
+            "name": "fix",
+            "description": "读取当前诊断并给出修复建议。"
+          },
+          {
+            "name": "test",
+            "description": "为当前选区或函数生成测试。"
+          },
+          {
+            "name": "doc",
+            "description": "为当前选区或函数生成文档。"
+          },
+          {
+            "name": "review",
+            "description": "审查当前选区或文件。"
+          },
+          {
+            "name": "rewrite",
+            "description": "按指令改写当前选区。"
+          }
+        ]
+      }
+    ]
   },
   "icon": "media/keryx-main.png"
 }

@@ -38,6 +38,31 @@ exports.run = async function run() {
     const commands = await vscode.commands.getCommands(true);
     result.checks.commandRegistered = commands.includes("keryx.openSymbolInsight");
     result.checks.diagnosisCommandRegistered = commands.includes("keryx.diagnoseFromDiagnostics");
+    const quickCommands = [
+      "keryx.askAtCursor",
+      "keryx.quickActions",
+      "keryx.quickExplain",
+      "keryx.quickFix",
+      "keryx.quickTests",
+      "keryx.quickDocs",
+      "keryx.quickReview",
+      "keryx.quickRewrite",
+      "keryx.selfTestQuickChat",
+    ];
+    result.quickCommandsRegistered = Object.fromEntries(
+      quickCommands.map((command) => [command, commands.includes(command)])
+    );
+    result.checks.quickCommands = quickCommands.every((command) => commands.includes(command));
+    result.chatCommands = commands.filter((command) => /chat/.test(command)).slice(0, 60);
+    result.checks.chatCommandsAvailable = commands.some(
+      (command) =>
+        command === "workbench.action.chat.openInEditor" ||
+        command === "workbench.action.chat.open"
+    );
+    result.chatParticipantsContribution = Boolean(
+      (extension.packageJSON.contributes || {}).chatParticipants?.[0]
+    );
+    result.checks.chatParticipantsContribution = result.chatParticipantsContribution;
     const config = vscode.workspace.getConfiguration("keryx");
     result.inlineCompletionTimeout = config.get("inlineCompletionTimeout");
     result.checks.inlineCompletionTimeout = (result.inlineCompletionTimeout || 0) >= 15000;
@@ -81,6 +106,21 @@ exports.run = async function run() {
         hover.includes("打开完整上下文")
     );
 
+    const explainSelfTest = await vscode.commands.executeCommand(
+      "keryx.selfTestQuickChat",
+      "explain",
+      "解释这个文件"
+    );
+    result.quickExplain = String(explainSelfTest || "").slice(0, 800);
+    result.checks.quickExplain = String(explainSelfTest || "").includes("**摘要**");
+    const askSelfTest = await vscode.commands.executeCommand(
+      "keryx.selfTestQuickChat",
+      "ask",
+      "这段代码做什么？"
+    );
+    result.quickAsk = String(askSelfTest || "").slice(0, 800);
+    result.checks.quickAsk = String(askSelfTest || "").length > 30;
+
     const defaultLenses = await vscode.commands.executeCommand(
       "vscode.executeCodeLensProvider",
       document.uri
@@ -88,7 +128,7 @@ exports.run = async function run() {
     result.defaultKeryxCodeLens = (defaultLenses || []).filter((lens) =>
       lens.command?.title?.includes("Keryx")
     ).length;
-    result.checks.codeLensDefaultNoInjectedLines = result.defaultKeryxCodeLens === 0;
+    result.checks.quickCodeLensDefault = result.defaultKeryxCodeLens > 0;
 
     // CodeLens is opt-in now. Enable it explicitly to verify the provider still
     // works, then remove the override so the package default stays testable.
@@ -134,6 +174,25 @@ exports.run = async function run() {
     result.checks.diagnosisCodeAction = result.diagnosisActions.some((title) =>
       title.includes("Keryx")
     );
+    result.checks.inlineFixCodeAction = result.diagnosisActions.some((title) =>
+      title.includes("内联聊天")
+    );
+    const fixEditor = await vscode.window.showTextDocument(document, { preview: true });
+    const fixStart = Math.max(0, fakeDiagnostic.range.start.line - 20);
+    const fixEnd = Math.min(document.lineCount - 1, fakeDiagnostic.range.end.line + 20);
+    fixEditor.selection = new vscode.Selection(
+      fixStart,
+      0,
+      fixEnd,
+      document.lineAt(fixEnd).text.length
+    );
+    const fixSelfTest = await vscode.commands.executeCommand(
+      "keryx.selfTestQuickChat",
+      "fix",
+      ""
+    );
+    result.quickFix = String(fixSelfTest || "").slice(0, 800);
+    result.checks.quickFix = String(fixSelfTest || "").length > 40;
     fakeCollection.dispose();
 
     await vscode.commands.executeCommand("keryx.openSymbolInsight", {
@@ -212,8 +271,29 @@ exports.run = async function run() {
     );
     result.checks.editWorkspaceNoBatchTabs =
       workspaceTabs.filter((label) => label.startsWith("Untitled")).length <= untitledBefore;
+    const inlineRoot = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-inline-edit-"));
+    const inlineSource = path.join(inlineRoot, "inline_sample.py");
+    fs.writeFileSync(inlineSource, "value = 1\n", "utf8");
+    await vscode.commands.executeCommand("keryx.openInlineEdit", {
+      sourcePath: inlineSource,
+      code: "value = 4\n",
+      title: "内联修改稿",
+    });
+    await sleep(900);
+    const inlineStaging = vscode.workspace.textDocuments.find(
+      (document) =>
+        document.uri.scheme === "untitled" && document.getText() === "value = 4\n"
+    );
+    result.checks.inlineEditStaged = Boolean(inlineStaging);
     fs.rmSync(workspaceRoot, { recursive: true, force: true });
     fs.rmSync(editRoot, { recursive: true, force: true });
+    fs.rmSync(inlineRoot, { recursive: true, force: true });
+    if (process.env.KERYX_HOST_INLINE_TEST === "1") {
+      await vscode.window.showTextDocument(document, { preview: true });
+      await vscode.commands.executeCommand("keryx.quickExplain");
+      result.inlineTestStarted = true;
+      await sleep(Number(process.env.KERYX_HOST_INLINE_WAIT_MS || "15000"));
+    }
   } catch (error) {
     result.errors.push(error instanceof Error ? error.stack || error.message : String(error));
   }

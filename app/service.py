@@ -69,6 +69,7 @@ OFFLINE_WARNINGS = {
     "complete": "离线演示模式：补全基于缩进和块头启发式，复杂补全需要配置大模型。",
     "review": "离线演示模式：仅运行静态规则，未进行语义审查。",
     "explain": "离线演示模式：解释来自结构解析，不包含模型对业务意图的理解。",
+    "ask": "离线演示模式：问答只能复述结构解析结果，不能回答开放式问题。",
     "tests": "离线演示模式：测试来自内置任务用例或测试骨架。",
     "docs": "离线演示模式：文档由结构解析生成，业务语义需要作者补充。",
     "diagnose": "离线演示模式：诊断基于常见错误模式匹配。",
@@ -1080,6 +1081,82 @@ class KeryxService:
         title = f"代码解释：{snippet_title(code)}"
         return self._finish(
             action="explain",
+            language=language,
+            title=title,
+            data=data,
+            provider=provider,
+            model=model,
+            started=started,
+            warnings=warnings,
+            fallback=fallback,
+        )
+
+    # ------------------------------------------------------------------
+    # Quick ask (inline chat)
+    # ------------------------------------------------------------------
+    def ask(
+        self,
+        question: str,
+        language: str = "auto",
+        code: str = "",
+        project_context: str = "",
+    ) -> tuple[dict, dict]:
+        started = time.perf_counter()
+        language = self._resolve_language(language, question, code)
+        warnings: list[str] = []
+        fallback = self._initial_fallback(warnings)
+        provider = "offline"
+        model = OFFLINE_MODEL
+        data: dict | None = None
+
+        if self.settings.active_provider == "llm":
+            try:
+                system, user = prompts.build_ask_messages(
+                    question, code, language, project_context
+                )
+                payload, result = self._llm_json(system, user, max_tokens=2400, task="ask")
+                answer = str(payload.get("answer") or "").strip()
+                if not answer:
+                    raise LLMError("模型响应缺少 answer。")
+                points = _string_list(payload.get("points"), 6)
+                data = {
+                    "answer": answer,
+                    "points": points,
+                    "language": language,
+                    "language_label": language_label(language),
+                }
+                provider = "llm"
+                model = result.model
+            except LLMError as exc:
+                self._fallback_warning(warnings, exc)
+                fallback = True
+                data = None
+
+        if data is None:
+            if code.strip():
+                base = explain_offline(code, language)
+                answer = str(base.get("summary") or "").strip()
+                points = [
+                    str(item.get("text") or "").strip()
+                    for item in base.get("points", [])
+                    if isinstance(item, dict) and str(item.get("text") or "").strip()
+                ][:6]
+                if not answer:
+                    answer = "当前离线模式只能做结构解释，无法回答这个开放问题。"
+            else:
+                answer = "当前离线模式无法回答开放式问题。请配置大模型，或在打开代码后使用解释、审查、测试、文档或诊断。"
+                points = []
+            data = {
+                "answer": answer,
+                "points": points,
+                "language": language,
+                "language_label": language_label(language),
+            }
+            self._offline_warnings("ask", warnings)
+
+        title = f"快捷问答：{snippet_title(question, 36)}"
+        return self._finish(
+            action="ask",
             language=language,
             title=title,
             data=data,

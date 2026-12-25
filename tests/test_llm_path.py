@@ -263,6 +263,7 @@ def test_all_llm_prompts_share_python_tutorial_style_guide() -> None:
         prompts.build_tests_messages("def add(a, b): return a + b", "python", ""),
         prompts.build_docs_messages("def f(): pass", "python"),
         prompts.build_explain_messages("def f(): pass", "python"),
+        prompts.build_ask_messages("这段代码做什么？", "x = 1", "python"),
         prompts.build_diagnose_messages("ValueError", "x = int('a')", "python", ""),
         prompts.build_symbol_insight_messages(
             {"path": "a.py", "name": "f", "kind": "function"},
@@ -274,3 +275,28 @@ def test_all_llm_prompts_share_python_tutorial_style_guide() -> None:
     for system, _user in samples:
         assert system == base
         assert "Python 官方中文教程" in system
+
+
+def test_ask_prompt_and_llm_payload(tmp_path):
+    import app.prompts as prompts
+
+    system, user = prompts.build_ask_messages(
+        "为什么这里会报错？", "print(total)", "python", ""
+    )
+    assert "Python 官方中文教程" in system
+    assert "<question>" in user
+    assert "<code>" in user
+    assert "不要声称" in user
+
+    payload = json.dumps(
+        {
+            "answer": "total 在 print 之前还没有赋值，因此会抛出 NameError。",
+            "points": ["Python 按顺序执行赋值语句。", "print(total) 在赋值前读取了变量。"],
+        }
+    )
+    service, _fake = make_service(tmp_path, [payload])
+    data, meta = service.ask("为什么这里会报错？", "python", "print(total)", "")
+    assert meta["provider"] == "llm"
+    assert data["answer"].startswith("total 在 print")
+    assert data["points"][0] == "Python 按顺序执行赋值语句。"
+    assert data["language"] == "python"

@@ -223,6 +223,19 @@ class DiagnoseRequest(RequestBase):
         return normalize_language(value)
 
 
+class AskRequest(RequestBase):
+    question: str = Field(min_length=1, max_length=5000)
+    code: str = Field(default="", max_length=20000)
+    language: str = Field(default="auto", max_length=20)
+    root: str = Field(default="", max_length=2000)
+    file_path: str = Field(default="", max_length=2000)
+
+    @field_validator("language")
+    @classmethod
+    def _language(cls, value: str) -> str:
+        return normalize_language(value)
+
+
 class FileIdentityRequest(RequestBase):
     path: str = Field(min_length=1, max_length=500)
     content: str = Field(default="", max_length=200000)
@@ -500,6 +513,19 @@ class DiagnoseData(BaseModel):
 class DiagnoseResponse(BaseModel):
     ok: bool = True
     data: DiagnoseData
+    meta: Meta
+
+
+class AskData(BaseModel):
+    answer: str
+    points: list[str] = Field(default_factory=list)
+    language: str
+    language_label: str
+
+
+class AskResponse(BaseModel):
+    ok: bool = True
+    data: AskData
     meta: Meta
 
 

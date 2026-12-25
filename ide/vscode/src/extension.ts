@@ -3,6 +3,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { SymbolContextController, type SymbolApi } from "./symbolContext";
 import { KeryxEditArea, type EditSourceFile } from "./editArea";
+import { registerQuickChat } from "./quickChat";
 
 type Language = "python" | "java" | "javascript" | "cpp" | "verilog";
 type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -1575,6 +1576,32 @@ class KeryxDiagnosticCodeActionProvider implements vscode.CodeActionProvider {
         ],
       };
       actions.push(action);
+      const inline = new vscode.CodeAction(
+        "Keryx：在内联聊天中修复此问题",
+        vscode.CodeActionKind.QuickFix
+      );
+      inline.diagnostics = [diagnostic];
+      const windowStart = Math.max(0, diagnostic.range.start.line - 20);
+      const windowEnd = Math.min(
+        document.lineCount - 1,
+        diagnostic.range.end.line + 20
+      );
+      inline.command = {
+        command: "keryx.quickFix",
+        title: "Keryx 内联修复",
+        arguments: [
+          {
+            uri: document.uri.toString(),
+            range: new vscode.Range(
+              windowStart,
+              0,
+              windowEnd,
+              document.lineAt(windowEnd).text.length
+            ),
+          },
+        ],
+      };
+      actions.push(inline);
     }
     return actions;
   }
@@ -2660,6 +2687,20 @@ export function activate(context: vscode.ExtensionContext): void {
     })
   );
   void indexWorkspace(output);
+  context.subscriptions.push(
+    ...registerQuickChat({
+      extensionUri: context.extensionUri,
+      output,
+      source: currentCodeSource,
+      language: (document) => mapLanguage(document.languageId),
+      fileContext: (source) => fileContextFields(source),
+      post: (path, body, timeoutMs, signal) =>
+        new KeryxClient(getEndpoint()).post(path, body, timeoutMs, signal),
+      errorMessage,
+      openInlineEdit: (payload) =>
+        editArea.loadGenerated(payload.sourcePath, payload.code, payload.title),
+    })
+  );
   registerTerminalCapture(context, output);
   output.appendLine("Keryx extension activated.");
 }

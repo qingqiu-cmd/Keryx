@@ -18,6 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from .config import PROJECT_ROOT, settings
 from .db import HistoryStore
 from .schemas import (
+    AskRequest,
+    AskResponse,
     ClearHistoryResponse,
     CompleteRequest,
     CompleteResponse,
@@ -268,6 +270,15 @@ def completion_cache_clear():
 def completion_stats():
     data = service.completion_stats.snapshot()
     meta = service._meta("offline", "keep-rate", __import__("time").perf_counter(), [], False)
+    return {"ok": True, "data": data, "meta": meta}
+
+
+@app.post("/api/ask", response_model=AskResponse, tags=["快捷问答"])
+def ask(request: AskRequest):
+    workspace = _workspace_context(request, request.question + "\n" + request.code)
+    data, meta = service.ask(
+        request.question, request.language, request.code, workspace
+    )
     return {"ok": True, "data": data, "meta": meta}
 
 
