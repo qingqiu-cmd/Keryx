@@ -242,3 +242,35 @@ def test_diagnose_prompt_and_llm_payload_keep_error_path(tmp_path):
     assert data["beginner_tip"] == "变量必须先赋值再使用。"
     assert data["verification"] == ["重新运行，确认 NameError 消失。"]
     assert data["focus_line"] == 1
+
+
+def test_all_llm_prompts_share_python_tutorial_style_guide() -> None:
+    import app.prompts as prompts
+
+    base = prompts.SYSTEM_BASE
+    for needle in ("Python 官方中文教程", "专业术语", "不照抄", "JSON 结构"):
+        assert needle in base
+
+    samples = [
+        prompts.build_generation_messages("写一个加法函数", "python", "", ""),
+        prompts.build_repair_messages("修复", "python", "", "def f(): pass", [], ""),
+        prompts.build_workspace_messages(
+            [{"path": "a.py", "content": "x = 1", "language": "python", "role": "source", "issue_count": 0}],
+            [],
+        ),
+        prompts.build_contextual_completion_messages("x = ", "", "", "a.py", "python"),
+        prompts.build_review_messages("def f(): pass", "python", [], ""),
+        prompts.build_tests_messages("def add(a, b): return a + b", "python", ""),
+        prompts.build_docs_messages("def f(): pass", "python"),
+        prompts.build_explain_messages("def f(): pass", "python"),
+        prompts.build_diagnose_messages("ValueError", "x = int('a')", "python", ""),
+        prompts.build_symbol_insight_messages(
+            {"path": "a.py", "name": "f", "kind": "function"},
+            "def f(): pass",
+            "python",
+        ),
+        prompts.build_completion_messages("def f():", "python"),
+    ]
+    for system, _user in samples:
+        assert system == base
+        assert "Python 官方中文教程" in system
