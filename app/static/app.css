@@ -1050,6 +1050,23 @@ html[data-theme="dark"] .global-notice {
   line-height: 1.45;
 }
 
+.locate-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  padding: 9px 11px;
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.locate-box[hidden] { display: none; }
+.locate-head { color: var(--text); font-weight: 650; margin-bottom: 5px; }
+.locate-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.locate-list li { color: var(--text-soft); overflow-wrap: anywhere; }
+.locate-list code { font-family: var(--mono); color: var(--text); font-size: 0.96em; }
+.locate-note { color: var(--muted); margin-top: 6px; }
+.locate-tag { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 10px; }
+.locate-tag.test { background: var(--warning-soft); color: var(--warning); }
 .hint code {
   font-family: var(--mono);
   font-size: 0.95em;

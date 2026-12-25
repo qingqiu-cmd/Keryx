@@ -3,7 +3,7 @@
   "info": {
     "title": "Keryx API",
     "description": "Keryx — The herald of executable thought. 支持自然语言生成、补全、审查、解释、单元测试、API 文档、错误诊断、多文件项目检查、Vivado 工程诊断/方法学时序/EGO1 打包和 keryx CLI。",
-    "version": "2.10.0"
+    "version": "2.11.0"
   },
   "paths": {
     "/api/health": {
@@ -462,6 +462,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/diagnose/locate": {
+      "post": {
+        "tags": [
+          "错误诊断"
+        ],
+        "summary": "Locate Diagnose",
+        "operationId": "locate_diagnose_api_diagnose_locate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocateResponse"
                 }
               }
             }
@@ -2562,6 +2603,128 @@
           "source"
         ],
         "title": "KnowledgeRef"
+      },
+      "LocateData": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/LocateFile"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "combined_code": {
+            "type": "string",
+            "title": "Combined Code",
+            "default": ""
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "LocateData"
+      },
+      "LocateFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "display_path": {
+            "type": "string",
+            "title": "Display Path",
+            "default": ""
+          },
+          "is_test": {
+            "type": "boolean",
+            "title": "Is Test",
+            "default": false
+          },
+          "lines": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Functions"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists",
+            "default": true
+          },
+          "readable": {
+            "type": "boolean",
+            "title": "Readable",
+            "default": true
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "LocateFile"
+      },
+      "LocateRequest": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Error"
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "LocateRequest"
+      },
+      "LocateResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/LocateData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "LocateResponse"
       },
       "Meta": {
         "properties": {

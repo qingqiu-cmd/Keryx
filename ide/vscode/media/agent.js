@@ -193,6 +193,7 @@
     let code = "";
     let title = data.title || (mode === "diagnose" ? "错误路径分析" : modeLabels[mode]) || "Keryx";
     const warnings = message.meta && Array.isArray(message.meta.warnings) ? message.meta.warnings : [];
+    const sourceFiles = Array.isArray(message.sourceFiles) ? message.sourceFiles : [];
     if (mode === "review") {
       const issues = Array.isArray(data.issues) ? data.issues : [];
       const optimizations = Array.isArray(data.optimizations) ? data.optimizations : [];
@@ -230,7 +231,7 @@
     return `<div class="msg assistant">
       <div class="card">
         <div class="card-head"><span class="card-title">${esc(title)}</span><span class="mode-badge">${esc(modeLabels[mode] || mode)}</span></div>
-        <div class="card-body">${body}${actionButtons(message, index, { code: Boolean(code), edit: Array.isArray(message.sourceFiles) && message.sourceFiles.length > 0 })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
+        <div class="card-body">${body}${sourceFiles.length ? `<div class="meta-line">涉及文件：${sourceFiles.map((file) => `<code>${esc(file.relative_path || file.path || "")}</code>`).join(" · ")}</div>` : ""}${actionButtons(message, index, { code: Boolean(code), edit: sourceFiles.length > 0 })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
       </div>
     </div>`;
   }

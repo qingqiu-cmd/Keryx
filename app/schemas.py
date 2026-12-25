@@ -223,6 +223,35 @@ class DiagnoseRequest(RequestBase):
         return normalize_language(value)
 
 
+class LocateRequest(RequestBase):
+    error: str = Field(min_length=1, max_length=10000)
+    root: str = Field(default="", max_length=2000)
+
+
+class LocateFile(BaseModel):
+    path: str
+    display_path: str = ""
+    is_test: bool = False
+    lines: list[int] = Field(default_factory=list)
+    functions: list[str] = Field(default_factory=list)
+    reason: str = ""
+    exists: bool = True
+    readable: bool = True
+    code: str = ""
+
+
+class LocateData(BaseModel):
+    files: list[LocateFile] = Field(default_factory=list)
+    combined_code: str = ""
+    message: str = ""
+
+
+class LocateResponse(BaseModel):
+    ok: bool = True
+    data: LocateData
+    meta: Meta
+
+
 class AskRequest(RequestBase):
     question: str = Field(min_length=1, max_length=5000)
     code: str = Field(default="", max_length=20000)

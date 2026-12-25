@@ -8,7 +8,7 @@
   <title>Keryx · The herald of executable thought.</title>
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/static/favicon.png">
-  <link rel="stylesheet" href="/static/app.css?v=2.6.0">
+  <link rel="stylesheet" href="/static/app.css?v=2.8.6">
   <link rel="stylesheet" href="/static/github.css?v=2.6.0">
 </head>
 <body>
@@ -573,14 +573,19 @@
                 <span class="field-label">错误信息 / 堆栈</span>
                 <textarea id="diagnose-error" class="code-input" rows="10" maxlength="10000" spellcheck="false" placeholder="Traceback (most recent call last):&#10;  File &quot;app.py&quot;, line 12, in &lt;module&gt;&#10;NameError: name 'total' is not defined"></textarea>
               </label>
+              <div class="locate-box" id="diagnose-locations" hidden aria-live="polite"></div>
               <label class="field">
-                <span class="field-label">相关代码（可选）</span>
+                <span class="field-label">相关代码（可选；会自动读取堆栈中的文件）</span>
                 <textarea id="diagnose-code" class="code-input" rows="8" maxlength="20000" spellcheck="false" placeholder="# 与报错相关的代码片段"></textarea>
               </label>
               <div class="form-actions">
                 <button class="btn btn-primary" id="diagnose-submit" type="submit">
                   <svg class="icon"><use href="#i-diagnose"></use></svg>
                   <span>诊断错误</span>
+                </button>
+                <button class="btn" id="diagnose-locate" type="button" title="从 traceback 定位文件并读取相关代码">
+                  <svg class="icon"><use href="#i-workspace"></use></svg>
+                  <span>定位报错文件</span>
                 </button>
                 <button class="btn btn-ghost" type="button" id="diagnose-clear">清空</button>
                 <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
@@ -820,12 +825,12 @@
           <code class="inspector-code">keryx status</code>
           <code class="inspector-code">keryx serve</code>
         </section>
-        <div class="inspector-foot">v2.10.0</div>
+        <div class="inspector-foot">v2.11.0</div>
       </aside>
     <footer class="statusbar">
       <div class="statusbar-left"><span class="status-dot" id="statusbar-dot"></span><span id="statusbar-mode">离线演示</span></div>
       <div class="statusbar-center">The herald of executable thought.</div>
-      <div class="statusbar-right">keryx 2.10.0</div>
+      <div class="statusbar-right">keryx 2.11.0</div>
     </footer>
   </div>
 
@@ -840,6 +845,6 @@
   <script src="/static/vendor/prism-markdown.js"></script>
   <script src="/static/vendor/marked.min.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
-  <script src="/static/app.js?v=2.6.1"></script>
+  <script src="/static/app.js?v=2.8.6"></script>
 </body>
 </html>

@@ -19,7 +19,9 @@ from .config import PROJECT_ROOT, settings
 from .db import HistoryStore
 from .schemas import (
     AskRequest,
+    LocateRequest,
     AskResponse,
+    LocateResponse,
     ClearHistoryResponse,
     CompleteRequest,
     CompleteResponse,
@@ -324,6 +326,12 @@ def docs(request: DocsRequest):
     data, meta = service.docs(
         request.code, request.language, _workspace_context(request, request.code)
     )
+    return {"ok": True, "data": data, "meta": meta}
+
+
+@app.post("/api/diagnose/locate", response_model=LocateResponse, tags=["错误诊断"])
+def locate_diagnose(request: LocateRequest):
+    data, meta = service.locate_error(request.error, request.root)
     return {"ok": True, "data": data, "meta": meta}
 
 

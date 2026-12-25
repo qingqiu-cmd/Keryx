@@ -108,6 +108,22 @@ interface AskData {
   points: string[];
 }
 
+interface LocateFile {
+  path: string;
+  display_path?: string;
+  is_test?: boolean;
+  lines?: number[];
+  functions?: string[];
+  reason?: string;
+  code?: string;
+}
+
+interface LocateData {
+  files?: LocateFile[];
+  combined_code?: string;
+  message?: string;
+}
+
 interface ExplainData {
   summary: string;
   points: Array<{ line: number; text: string }>;
@@ -631,7 +647,33 @@ class KeryxAgentSession {
     }
     const requestContext = { ...(editor ? fileContextFields(editor) : {}), ...providedContext };
     const client = new KeryxClient(getEndpoint());
+    let locatedCode = "";
+    let locatedFiles: Array<Record<string, string>> = [];
     try {
+      if (mode === "diagnose" && prompt.trim()) {
+        try {
+          const located = await client.post<LocateData>("/api/diagnose/locate", {
+            error: prompt,
+            root: workspace,
+          });
+          locatedCode = String(located.data.combined_code || "");
+          for (const file of located.data.files || []) {
+            const filePath = String(file.display_path || file.path || "").trim();
+            if (!filePath) continue;
+            const root =
+              vscode.workspace.getWorkspaceFolder(vscode.Uri.file(filePath))?.uri.fsPath ||
+              workspace;
+            locatedFiles.push({
+              path: filePath,
+              root,
+              relative_path: path.relative(root, filePath).replace(/\\/g, "/"),
+              language: "",
+            });
+          }
+        } catch (locateError) {
+          this.output.appendLine(`[locate] ${errorMessage(locateError)}`);
+        }
+      }
       const body: Record<string, unknown> = {};
       let payload: ApiEnvelope<unknown>;
       if (mode === "generate") {
@@ -671,7 +713,7 @@ class KeryxAgentSession {
         payload = await withProgress("Keryx 正在回答……", () => client.post<unknown>("/api/ask", body));
       } else if (mode === "diagnose") {
         body.error = prompt;
-        body.code = diagnosisCode;
+        body.code = locatedCode || diagnosisCode;
         body.language = language;
         Object.assign(body, requestContext);
         payload = await withProgress("Keryx 正在诊断错误……", () => client.post<unknown>("/api/diagnose", body));
@@ -686,7 +728,9 @@ class KeryxAgentSession {
         mode,
         data: payload.data,
         meta: payload.meta,
-        sourceFiles: this.sourceFilesFor(mode, message, editor, workspace),
+        sourceFiles: locatedFiles.length
+          ? locatedFiles
+          : this.sourceFilesFor(mode, message, editor, workspace),
       });
     } catch (error) {
       this.output.appendLine(`[agent-${mode}] ${errorMessage(error)}`);

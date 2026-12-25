@@ -41,6 +41,7 @@ from .vivado.embedding import EmbeddingRanker
 from .vivado.reranker import LinearReranker
 from .vivado.report import analyze_vivado_project, list_vivado_projects
 from .workspace_analysis import analyze_workspace, workspace_root_causes
+from .traceback_locate import locate_error as locate_error_from_traceback
 from .workspace_common import (
     dedupe_workspace_issues,
     sort_workspace_issues,
@@ -1381,6 +1382,13 @@ class KeryxService:
             "focus_code": focus_code,
             "rule_id": "llm",
         }
+
+    def locate_error(self, error: str, root: str = "") -> tuple[dict, dict]:
+        """Parse traceback frames and collect source context; no model call."""
+        started = time.perf_counter()
+        data = locate_error_from_traceback(error, root or "")
+        meta = self._meta("offline", "traceback-locator", started, [], False)
+        return data, meta
 
     def diagnose(
         self, error: str, code: str, language: str, project_context: str = ""

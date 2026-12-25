@@ -1428,6 +1428,54 @@ def find_user(username, items=[]):
     `;
   }
 
+  function renderDiagnoseLocations(data) {
+    const box = $("#diagnose-locations");
+    if (!box) return;
+    const files = Array.isArray(data?.files) ? data.files : [];
+    box.hidden = false;
+    if (!files.length) {
+      box.innerHTML = `<div class="locate-head">${escapeHtml(data?.message || "未定位到报错文件")}</div>`;
+      return;
+    }
+    const items = files
+      .map((file) => {
+        const location = file.display_path || file.path || "";
+        const lines = Array.isArray(file.lines) && file.lines.length ? `:${file.lines.join(", ")}` : "";
+        const functions = Array.isArray(file.functions) && file.functions.length ? ` · ${file.functions.join(", ")}` : "";
+        const tag = file.is_test ? `<span class="locate-tag test">测试文件</span>` : "";
+        return `<li><code>${escapeHtml(location)}${escapeHtml(lines)}</code>${tag}${escapeHtml(functions)}<br><span class="locate-note">${escapeHtml(file.reason || "")}</span></li>`;
+      })
+      .join("");
+    box.innerHTML = `<div class="locate-head">根据报错定位到这些文件</div>
+      <ul class="locate-list">${items}</ul>
+      <div class="locate-note">${escapeHtml(data?.message || "")} 需要打开文件时，可把路径复制到编辑器；下面的“相关代码”会自动填入已读取的内容。</div>`;
+  }
+
+  async function locateDiagnoseError({ fill = false, quiet = false } = {}) {
+    const error = $("#diagnose-error")?.value || "";
+    if (!error.trim()) {
+      if (!quiet) toast("请先粘贴错误信息或堆栈。", "error");
+      $("#diagnose-error")?.focus();
+      return null;
+    }
+    try {
+      const payload = await api("/api/diagnose/locate", {
+        method: "POST",
+        body: { error },
+      });
+      const data = payload.data || {};
+      renderDiagnoseLocations(data);
+      if (fill && data.combined_code && !$("#diagnose-code")?.value.trim()) {
+        $("#diagnose-code").value = data.combined_code;
+        if (!quiet) toast(`已读取 ${data.files?.length || 0} 个文件并填入相关代码。`);
+      }
+      return data;
+    } catch (err) {
+      if (!quiet) toast(`定位报错文件失败：${err?.message || err}`, "error");
+      return null;
+    }
+  }
+
   async function submitDiagnose(event) {
     event.preventDefault();
     const error = $("#diagnose-error")?.value || "";
@@ -1442,6 +1490,7 @@ def find_user(username, items=[]):
     setLoading(button, true);
     output.innerHTML = skeleton("正在匹配错误模式并检查相关代码……", false);
     try {
+      await locateDiagnoseError({ fill: true, quiet: true });
       const payload = await api("/api/diagnose", {
         method: "POST",
         body: {
@@ -2845,6 +2894,9 @@ def find_user(username, items=[]):
     $("#tests-form")?.addEventListener("submit", submitTests);
     $("#docs-form")?.addEventListener("submit", submitDocs);
     $("#diagnose-form")?.addEventListener("submit", submitDiagnose);
+    $("#diagnose-locate")?.addEventListener("click", () => {
+      void locateDiagnoseError({ fill: true });
+    });
 
     const prompt = $("#generate-prompt");
     prompt?.addEventListener("input", updatePromptCount);
@@ -2879,6 +2931,11 @@ def find_user(username, items=[]):
     $("#diagnose-clear")?.addEventListener("click", () => {
       $("#diagnose-error").value = "";
       $("#diagnose-code").value = "";
+      const locations = $("#diagnose-locations");
+      if (locations) {
+        locations.hidden = true;
+        locations.innerHTML = "";
+      }
       $("#diagnose-error").focus();
     });
   }

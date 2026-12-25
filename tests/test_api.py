@@ -252,3 +252,26 @@ def test_health_lists_provider_presets_without_key_values(client):
     assert "KERYX_OPENROUTER_API_KEY" in providers["openrouter"]["api_key_envs"]
     assert "api_key" not in providers["openrouter"]
     assert "anthropic" in providers
+
+
+def test_diagnose_locate_api(client, tmp_path):
+    root = tmp_path / "demo"
+    root.mkdir()
+    source = root / "main.py"
+    source.write_text("def f():\n    return missing_name\n", encoding="utf-8")
+    error = f'File "{source}", line 2, in f\nNameError: name \'missing_name\' is not defined\n'
+    response = client.post("/api/diagnose/locate", json={"error": error, "root": str(root)})
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["files"]
+    assert data["files"][0]["path"] == str(source)
+    assert "missing_name" in data["combined_code"]
+
+
+def test_diagnose_locate_api_default_root(client):
+    response = client.post(
+        "/api/diagnose/locate",
+        json={"error": 'File "app.py", line 1, in <module>\nNameError: name "x" is not defined\n'},
+    )
+    assert response.status_code == 200
+    assert "files" in response.json()["data"]
