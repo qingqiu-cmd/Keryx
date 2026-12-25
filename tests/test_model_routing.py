@@ -227,3 +227,104 @@ def test_from_env_reads_provider_key_route_and_proxy(monkeypatch) -> None:
     assert route["base_url"] == "https://openrouter.ai/api/v1"
     assert route["api_key"] == "or-key"
     assert route["proxy"] == "http://127.0.0.1:7890"
+
+
+def test_from_env_reads_openrouter_provider_extra_body(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "KERYX_LLM_ROUTES",
+        '{"review":{"provider":"openrouter","model":"anthropic/claude-sonnet-5.6",'
+        '"extra_body":{"provider":{"only":["anthropic"],"allow_fallbacks":false}}}}',
+    )
+    settings = Settings.from_env()
+    route = settings.route_for("review")
+    assert route["provider"] == "openrouter"
+    assert route["base_url"] == "https://openrouter.ai/api/v1"
+    assert route["extra_body"]["provider"]["only"] == ["anthropic"]
+    assert route["extra_body"]["provider"]["allow_fallbacks"] is False
+
+
+def test_llm_client_merges_extra_body_and_records_served_provider(monkeypatch) -> None:
+    settings = Settings(provider_requested="llm", llm_api_key="or-key")
+    client = LLMClient(settings)
+    captured = {}
+
+    def fake_post(payload, base_url=None, api_key=None, proxy=None):
+        captured.update({"payload": payload, "base_url": base_url, "api_key": api_key})
+
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "provider": "Anthropic",
+                    "model": "anthropic/claude-sonnet-5.6",
+                    "choices": [{"message": {"content": '{"ok": true}'}}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                }
+
+        return Response()
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    result = client.chat(
+        system="s",
+        user="u",
+        model="anthropic/claude-sonnet-5.6",
+        base_url="https://openrouter.ai/api/v1",
+        api_key="or-key",
+        extra_body={"provider": {"only": ["anthropic"], "allow_fallbacks": False}},
+    )
+    assert captured["payload"]["provider"] == {
+        "only": ["anthropic"],
+        "allow_fallbacks": False,
+    }
+    assert result.provider == "Anthropic"
+
+
+def test_anthropic_route_rejects_extra_body() -> None:
+    import pytest
+
+    from app.llm import LLMError
+
+    settings = Settings(provider_requested="llm", llm_api_key="anthropic-key")
+    client = LLMClient(settings)
+    with pytest.raises(LLMError, match="extra_body"):
+        client.chat(
+            system="s",
+            user="u",
+            model="claude-sonnet-4-5",
+            base_url="https://api.anthropic.com/v1",
+            api_key="anthropic-key",
+            api_style="anthropic",
+            extra_body={"provider": {"only": ["anthropic"]}},
+        )
+
+
+def test_service_llm_json_passes_openrouter_extra_body(monkeypatch) -> None:
+    from app.main import service
+
+    captured = {}
+
+    def fake_chat(**kwargs):
+        captured.update(kwargs)
+        return ChatResult(content='{"ok": true}', model=kwargs.get("model") or "test")
+
+    monkeypatch.setitem(
+        service.settings.llm_routes,
+        "review",
+        {
+            "provider": "openrouter",
+            "model": "anthropic/claude-sonnet-5.6",
+            "api_key": "or-key",
+            "extra_body": {
+                "provider": {"only": ["anthropic"], "allow_fallbacks": False}
+            },
+        },
+    )
+    monkeypatch.setattr(service.llm, "chat", fake_chat)
+    payload, result = service._llm_json("system", "user", task="review")
+    assert payload["ok"] is True
+    assert captured["base_url"] == "https://openrouter.ai/api/v1"
+    assert captured["api_style"] == "openai"
+    assert captured["extra_body"] == {
+        "provider": {"only": ["anthropic"], "allow_fallbacks": False}
+    }

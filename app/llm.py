@@ -27,6 +27,7 @@ class ChatResult:
     model: str
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    provider: str = ""
 
 
 class LLMClient:
@@ -46,12 +47,17 @@ class LLMClient:
         api_key: str | None = None,
         api_style: str | None = None,
         proxy: str | None = None,
+        extra_body: dict | None = None,
     ) -> ChatResult:
         key = (api_key if api_key is not None else self.settings.llm_api_key).strip()
         if not key:
             raise LLMError("未配置模型 API Key（或对应的任务路由/平台 Key），无法调用大模型。")
         style = str(api_style or self.settings.llm_api_style or "openai").strip().lower()
         if style == "anthropic":
+            if extra_body:
+                raise LLMError(
+                    "extra_body 目前只支持 OpenAI 兼容协议；Anthropic Messages 路由请去掉该字段。"
+                )
             return self._anthropic_chat(
                 system=system,
                 user=user,
@@ -79,6 +85,15 @@ class LLMClient:
         use_json_mode = bool(json_mode and self.settings.llm_json_mode)
         if use_json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if isinstance(extra_body, dict):
+            # Provider-specific request extensions (for example OpenRouter's
+            # {"provider": {"only": ["anthropic"], "allow_fallbacks": false}}).
+            # Core request fields are controlled by the route and are not
+            # overridden by arbitrary JSON from .env.
+            blocked = {"model", "messages", "system", "stream", "temperature", "max_tokens"}
+            for key, value in extra_body.items():
+                if key not in blocked:
+                    payload[key] = value
 
         try:
             response = self._post(payload, base_url=base_url, api_key=key, proxy=proxy)
@@ -125,6 +140,7 @@ class LLMClient:
             model=str(data.get("model") or model or self.settings.llm_model),
             prompt_tokens=int(usage.get("prompt_tokens") or 0),
             completion_tokens=int(usage.get("completion_tokens") or 0),
+            provider=str(data.get("provider") or ""),
         )
 
     def _proxy_for(self, base_url: str, proxy: str | None) -> str | None:

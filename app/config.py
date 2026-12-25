@@ -80,7 +80,7 @@ def _env_float(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Keryx"
-    version: str = "2.2.0"
+    version: str = "2.3.0"
     provider_requested: str = "auto"
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
@@ -171,6 +171,7 @@ class Settings:
                 api_key = self.llm_api_key
         if not api_key and not provider:
             api_key = self.llm_api_key
+        extra_body = route.get("extra_body")
         return {
             "model": self.model_for(task),
             "base_url": base_url,
@@ -178,6 +179,7 @@ class Settings:
             "api_style": api_style,
             "provider": provider.id if provider else "",
             "proxy": str(route.get("proxy") or self.llm_proxy or ""),
+            "extra_body": extra_body if isinstance(extra_body, dict) else {},
         }
 
     @property
@@ -286,6 +288,9 @@ class Settings:
                         }
                         if not route.get("api_style") and value.get("style"):
                             route["api_style"] = str(value.get("style") or "").strip()
+                        extra_body = value.get("extra_body")
+                        if isinstance(extra_body, dict) and extra_body:
+                            route["extra_body"] = extra_body
                         if any(route.values()):
                             llm_routes[str(task_name)] = route
             except Exception:

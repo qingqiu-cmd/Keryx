@@ -269,7 +269,10 @@ KERYX_LLM_ROUTES='{
 }'
 ```
 
-- OpenRouter 可用一把 Key 调多家模型，并且当前从 WSL 可直接访问；
+- OpenRouter 可用一把 Key 调多家模型，并且当前从 WSL 可直接访问；`openrouter/free`
+  只是免费模型路由器，**不是某个满血模型**；
+- 要固定官方/全精度端点，在任务路由里加 OpenRouter 的 `extra_body.provider`
+  （例如 `only:["anthropic"]`、`allow_fallbacks:false`），Keryx 会把约束传给 OpenRouter；
 - 直连 OpenAI/Anthropic/Gemini 等可能需要 VPN；可在 `.env` 设置
   `KERYX_LLM_PROXY=http://<Windows主机>:<端口>`（HTTP 代理），本地 Ollama 会自动绕过；
 - 不同 provider 的 Key 不会串用；默认 Key 只会复用到同一主机；
@@ -367,7 +370,7 @@ RTL 解析优先使用 tree-sitter 解析 Verilog/SystemVerilog，提取模块�
 | 单元测试 | `/api/tests` | 6 个内置任务给出 pytest/Jest/JUnit/C++ 测试；LLM 推断契约 |
 | API 文档 | `/api/docs` | 参数表、返回值、示例；离线结构解析 + LLM 语义文档 |
 | 错误诊断与错误路径 | `/api/diagnose` + VS Code 诊断快速修复 | 读取 C/C++、Keryx 等任意 VS Code 诊断；错误路径、初学者提示、修改方法、diff 和验证步骤 |
-| 多平台模型路由 | `KERYX_LLM_ROUTES` + `/api/health` | 16 个 OpenAI 兼容/Anthropic 平台预设，按任务切换 provider、隔离平台 Key、支持 HTTP 代理 |
+| 多平台模型路由 | `KERYX_LLM_ROUTES` + `/api/health` | 16 个 OpenAI 兼容/Anthropic 平台预设，按任务切换 provider、隔离平台 Key、支持 HTTP 代理和 OpenRouter `extra_body` provider 固定 |
 | 多文件项目检查 | `/api/workspace/review` | 本地导入/导出解析、依赖冲突、循环、Java/C++ 跨文件规则；LLM 可选补充 |
 | 光标符号上下文 | `/api/symbol/insight`、`/api/symbol/outline` | tree-sitter 光标定位、Hover/CodeLens、可折叠侧边面板、诊断/关系/上下文、按需 AI 解读 |
 | Vivado 工程诊断 | `/api/vivado/review` | `.xpr`/日志/RTL/XDC/真实 xvlog+xelab/产物清单 |
@@ -519,7 +522,7 @@ software_design/
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
 ├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 169 个自动化测试
+├── tests/                      # 173 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -539,7 +542,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前无 JDK 环境的结果是 **163 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 169 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 41 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 169 passed。测试覆盖：
+当前无 JDK 环境的结果是 **167 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 173 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 45 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 173 passed。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；

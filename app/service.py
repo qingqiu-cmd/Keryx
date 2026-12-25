@@ -170,6 +170,8 @@ class KeryxService:
                     "proxy": route["proxy"],
                 }
             )
+            if route.get("extra_body"):
+                kwargs["extra_body"] = route["extra_body"]
         elif model and model != self.settings.llm_model:
             kwargs["model"] = model
         result = self.llm.chat(**kwargs)
@@ -1762,6 +1764,7 @@ class KeryxService:
                     "model": self.settings.route_for(task)["model"],
                     "base_url": self.settings.route_for(task)["base_url"],
                     "api_style": self.settings.route_for(task)["api_style"],
+                    "extra_body": self.settings.route_for(task)["extra_body"],
                 }
                 for task in sorted(self.settings.llm_routes)
             ],
