@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "name": "张三",
+    "email": "zhangsan@example.com",
+    "roles": ["会长"],
+    "active": true,
+    "joined_at": "2026-09-01"
+  },
+  {
+    "id": 2,
+    "name": "李四",
+    "email": "lisi@example.com",
+    "roles": ["干事"],
+    "active": true,
+    "joined_at": "2026-09-03"
+  },
+  {
+    "id": 3,
+    "name": "王五",
+    "email": "wangwu@example.com",
+    "roles": ["成员"],
+    "active": false,
+    "joined_at": "2026-09-05"
+  }
+]
