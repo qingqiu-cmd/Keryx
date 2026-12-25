@@ -30,6 +30,97 @@ _CONTROL_NAMES = {
     "static_assert",
 }
 _CPP_SOURCE_EXT = {".c", ".cc", ".cpp", ".cxx"}
+_CPP_TOP_LEVEL_CALL_RE = re.compile(
+    r"^\s*(?:(?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)\s*\("
+)
+_CPP_TOP_LEVEL_DECL_RE = re.compile(
+    r"^\s*(?:#|using\b|typedef\b|namespace\b|class\b|struct\b|enum\b|union\b|"
+    r"template\b|extern\b|static_assert\b|static\b|inline\b|constexpr\b|"
+    r"consteval\b|constinit\b|thread_local\b|friend\b|public\s*:|private\s*:|"
+    r"protected\s*:|return\b|if\b|for\b|while\b|switch\b|catch\b|else\b|"
+    r"do\b|try\b|case\b|default\b)"
+)
+
+
+def _mask_cpp_code(content: str) -> str:
+    """Replace comments and string/char literals with spaces, preserving newlines."""
+    out: list[str] = []
+    i = 0
+    state = "code"
+    n = len(content)
+    while i < n:
+        ch = content[i]
+        if state == "code":
+            if content.startswith("//", i):
+                state = "line"
+                out.append("  ")
+                i += 2
+                continue
+            if content.startswith("/*", i):
+                state = "block"
+                out.append("  ")
+                i += 2
+                continue
+            if ch == '"':
+                state = "string"
+                out.append(" ")
+                i += 1
+                continue
+            if ch == "'":
+                state = "char"
+                out.append(" ")
+                i += 1
+                continue
+            out.append(ch)
+            i += 1
+        elif state == "line":
+            if ch == "\n":
+                state = "code"
+                out.append("\n")
+            else:
+                out.append(" ")
+            i += 1
+        elif state == "block":
+            if content.startswith("*/", i):
+                state = "code"
+                out.append("  ")
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+        else:
+            quote = '"' if state == "string" else "'"
+            if ch == "\\" and i + 1 < n:
+                out.append("  ")
+                i += 2
+                continue
+            if ch == quote:
+                state = "code"
+                out.append(" ")
+                i += 1
+                continue
+            out.append("\n" if ch == "\n" else " ")
+            i += 1
+    return "".join(out)
+
+
+def _file_scope_expressions(content: str) -> list[tuple[int, str]]:
+    masked = _mask_cpp_code(content)
+    depth = 0
+    found: list[tuple[int, str]] = []
+    for number, line in enumerate(masked.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if depth == 0 and not _CPP_TOP_LEVEL_DECL_RE.match(stripped):
+            if _CPP_TOP_LEVEL_CALL_RE.match(stripped) and not stripped.endswith("{"):
+                name = stripped.split("(", 1)[0].strip()
+                if not name.isupper():
+                    found.append((number, name))
+        depth += line.count("{") - line.count("}")
+        if depth < 0:
+            depth = 0
+    return found
 
 
 def _resolve_include(
@@ -190,6 +281,26 @@ def analyze_cpp(files: list[dict]) -> tuple[list[dict], dict]:
                 related_files=paths,
             )
         )
+
+    for item in cpp_files:
+        for line, name in _file_scope_expressions(item.get("content", "")):
+            issues.append(
+                workspace_issue(
+                    file=item["path"],
+                    line=line,
+                    severity="high",
+                    category="correctness",
+                    rule_id="cpp.file-scope-statement",
+                    title="可执行语句写在了函数外面",
+                    message=(
+                        f"C/C++ 文件作用域只能放声明和定义；顶层调用 `{name}(...)` 不是有效语句。"
+                        "编译器可能把它误当成函数声明，产生“参数/原型”类错误。"
+                    ),
+                    suggestion="把这条调用移进 main 或其他函数体内，补齐必要的头文件后再编译验证。",
+                    related_files=[item["path"]],
+                    scope="file",
+                )
+            )
 
     metrics = {
         "cpp_files": len(cpp_files),

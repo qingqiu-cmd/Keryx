@@ -157,6 +157,30 @@ def analyze_generic(code: str, language: str) -> tuple[list[dict], dict]:
                     )
                 )
 
+        for match in re.finditer(
+            r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*fetch\s*\(",
+            text,
+        ):
+            variable = match.group(1)
+            window = text[match.end() : match.end() + 500]
+            if re.search(r"\bawait\s+" + re.escape(variable) + r"\.json\s*\(", window):
+                issues.append(
+                    make_issue(
+                        severity="high",
+                        line=_line_of(text, match.start()),
+                        category="correctness",
+                        title="fetch 返回值没有 await",
+                        message=(
+                            f"`{variable}` 保存的是 fetch 返回的 Promise，不是 Response；"
+                            f"后面直接 `await {variable}.json()` 会得到 undefined 方法或运行时错误。"
+                        ),
+                        suggestion=(
+                            f"改为 `const {variable} = await fetch(...);`，"
+                            "并在 async 函数内用 try/catch 处理网络错误。"
+                        ),
+                    )
+                )
+
     elif language == "java":
         for number, line in enumerate(lines, start=1):
             if _is_comment_line(line):

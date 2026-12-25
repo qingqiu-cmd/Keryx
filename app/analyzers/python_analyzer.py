@@ -321,6 +321,29 @@ def analyze_python(code: str) -> tuple[list[dict], dict]:
                             suggestion="改为 `value is None` 或 `value is not None`。",
                         )
                     )
+                if (
+                    isinstance(op, (ast.Is, ast.IsNot))
+                    and isinstance(comparator, ast.Constant)
+                    and not (
+                        comparator.value is None
+                        or comparator.value is True
+                        or comparator.value is False
+                        or comparator.value is Ellipsis
+                    )
+                ):
+                    issues.append(
+                        make_issue(
+                            severity="medium",
+                            line=node.lineno,
+                            category="correctness",
+                            title="用 is 比较字面量",
+                            message=(
+                                "is/is not 比较的是对象身份，不是值。字符串、数字等字面量"
+                                "不保证来自同一个对象，结果可能依赖解释器缓存，升级版本后行为也会变。"
+                            ),
+                            suggestion="改用 ==/!= 比较值；只有 None、True、False 等单例才用 is/is not。",
+                        )
+                    )
 
         if isinstance(node, ast.JoinedStr):
             has_format = any(isinstance(value, ast.FormattedValue) for value in node.values)

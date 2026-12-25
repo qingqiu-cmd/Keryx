@@ -55,3 +55,23 @@ def test_clean_python_has_no_issues():
     result = review_code(code, "python")
     assert result["issues"] == []
     assert result["score"] == 100
+
+
+def test_python_is_with_string_literal_is_flagged():
+    code = 'def is_admin(role):\n    return role is "admin"\n'
+    result = review_code(code, "python")
+    titles = {item["title"] for item in result["issues"]}
+    assert "用 is 比较字面量" in titles
+
+
+def test_javascript_fetch_without_await_is_flagged():
+    code = (
+        "async function loadMembers() {\n"
+        "  const response = fetch('/api/members');\n"
+        "  const data = await response.json();\n"
+        "  return data;\n"
+        "}\n"
+    )
+    result = review_code(code, "javascript")
+    titles = {item["title"] for item in result["issues"]}
+    assert "fetch 返回值没有 await" in titles

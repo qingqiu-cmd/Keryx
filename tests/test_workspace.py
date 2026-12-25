@@ -284,3 +284,23 @@ def test_workspace_llm_issues_are_merged_and_validated(tmp_path):
     assert llm_issue["file"] == "pkg/utils.py"
     assert llm_issue["related_files"] == ["pkg/main.py"]
     assert "语义级跨文件问题由模型补充" in data["notes"]
+
+
+def test_cpp_file_scope_statement_is_flagged(client):
+    response = review(
+        client,
+        [
+            {
+                "path": "native/export.cpp",
+                "content": (
+                    "#include <cstdio>\n"
+                    "int main() { return 0; }\n"
+                    "printf(\"exported %d\\n\", 0);\n"
+                ),
+                "language": "auto",
+            }
+        ],
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert "cpp.file-scope-statement" in rules(payload)
