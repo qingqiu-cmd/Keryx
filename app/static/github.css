@@ -71,7 +71,7 @@ html[data-theme="dark"] {
   --accent: #2f81f7;
   --accent-strong: #58a6ff;
   --on-accent: #ffffff;
-  --accent-soft: #1f6feb;
+  --accent-soft: #152b45; /* dark navy tint: readable with light text */
   --accent-2: #3fb950;
   --accent-3: #bc8cff;
   --danger: #f85149;
@@ -917,4 +917,16 @@ html[data-theme="dark"] .brand-copy em {
 .issue-card.sev-low .severity-badge {
   font-size: 11px;
   padding: 2px 8px;
+}
+
+
+/* Keep highlighted information boxes readable in the dark theme. */
+html[data-theme="dark"] .locate-box {
+  color: var(--text);
+}
+html[data-theme="dark"] .locate-note {
+  color: var(--text-soft);
+}
+html[data-theme="dark"] .beginner-tip {
+  color: var(--text);
 }

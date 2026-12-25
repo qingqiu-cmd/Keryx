@@ -776,7 +776,9 @@
     "${Number(project.constraint_count || 0)} 个约束文件": "${Number(project.constraint_count || 0)} constraint files",
     "已连接大模型服务：": "Connected LLM service: ",
     "Vivado 安装位置：": "Vivado install location: ",
-    "实际检查：可以使用": "Actual check: available",
+    "实际检查：可以使用": "Actual check: available",    "需要打开文件时，可把路径复制到编辑器；下面的“相关代码”会自动填入已读取的内容。": "To open a file, copy its path into the editor; the related code below is filled automatically.",
+    "报错位置": "Error location",
+
   };
   function escapeRegExp(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -856,14 +858,14 @@
   function translateCore(core) {
     if (language !== "en") return core;
     if (Object.prototype.hasOwnProperty.call(EN, core)) return finishTranslation(EN[core]);
+    for (const [pattern, replacement] of PATTERNS) {
+      if (pattern.test(core)) return finishTranslation(core.replace(pattern, replacement));
+    }
     for (const template of TEMPLATE_PATTERNS) {
       const match = core.match(template.regex);
       if (!match) continue;
       let index = 0;
       return finishTranslation(template.value.replace(/\$\{[^}]+\}/g, () => match[++index] || ""));
-    }
-    for (const [pattern, replacement] of PATTERNS) {
-      if (pattern.test(core)) return finishTranslation(core.replace(pattern, replacement));
     }
     if (core.startsWith("建议：")) return finishTranslation("Suggestion: " + core.slice(3));
     if (core.startsWith("复杂度：")) return finishTranslation("Complexity: " + core.slice(3));

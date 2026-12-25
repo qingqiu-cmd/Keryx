@@ -1456,7 +1456,7 @@ def find_user(username, items=[]):
       .join("");
     box.innerHTML = `<div class="locate-head">根据报错定位到这些文件</div>
       <ul class="locate-list">${items}</ul>
-      <div class="locate-note">${escapeHtml(data?.message || "")} 需要打开文件时，可把路径复制到编辑器；下面的“相关代码”会自动填入已读取的内容。</div>`;
+      <div class="locate-note">${escapeHtml(data?.message || "")} <span>需要打开文件时，可把路径复制到编辑器；下面的“相关代码”会自动填入已读取的内容。</span></div>`;
   }
 
   async function locateDiagnoseError({ fill = false, quiet = false } = {}) {

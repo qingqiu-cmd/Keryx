@@ -11,6 +11,8 @@ import ast
 import re
 from pathlib import Path
 
+from .ui_language import current_ui_language
+
 MAX_FRAMES = 24
 MAX_FILES = 8
 MAX_FILE_BYTES = 300_000
@@ -304,12 +306,20 @@ def locate_error(error: str, root: str = "") -> dict:
                 combined_parts.append(chunk)
                 total += len(chunk)
 
-    message = "未在报错文本中找到可定位的源码文件。"
-    if ordered:
-        message = (
-            f"根据报错定位到 {len(ordered)} 个文件；"
-            "测试失败时，测试文件导入的实现模块也会列出。"
-        )
+    if current_ui_language() == "en":
+        message = "No source files could be located from the error text."
+        if ordered:
+            message = (
+                f"Located {len(ordered)} file(s) from the error; "
+                "for test failures, the implementation modules imported by test files are also listed."
+            )
+    else:
+        message = "未在报错文本中找到可定位的源码文件。"
+        if ordered:
+            message = (
+                f"根据报错定位到 {len(ordered)} 个文件；"
+                "测试失败时，测试文件导入的实现模块也会列出。"
+            )
     return {
         "files": ordered,
         "combined_code": "\n\n".join(combined_parts),
