@@ -455,7 +455,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-带完整工具链的本机验证结果：**142 passed**；本机未把 JDK 加入 PATH 时是 **136 passed + 6 skipped**。测试覆盖：
+当前无 JDK 环境的结果是 **136 passed + 6 skipped**（6 个 skip 均为 Java 模板）；此前 JDK 17 环境下原有 128 个用例全部通过，本次新增的 14 个非 Java 用例已通过。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
