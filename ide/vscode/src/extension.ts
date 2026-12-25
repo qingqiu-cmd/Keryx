@@ -549,6 +549,11 @@ class KeryxAgentSession {
       await this.openVivado(String(message.workspace || this.currentWorkspace()));
     } else if (type === "editWorkspace") {
       await vscode.commands.executeCommand("keryx.editWorkspace", message);
+    } else if (type === "editFiles") {
+      const files = Array.isArray(message.files) ? message.files : [];
+      if (files.length) {
+        await vscode.commands.executeCommand("keryx.editFiles", files);
+      }
     }
   }
 
