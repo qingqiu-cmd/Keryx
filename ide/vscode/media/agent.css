@@ -82,8 +82,42 @@ button { cursor: pointer; }
 .body-area { flex: 1 1 0; min-height: 0; display: flex; overflow: hidden; }
 .panel { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .assistant-panel { background: var(--bg); overflow: hidden; --prompt-height: 30px; }
-.sessions { display: none; flex: 0 0 220px; flex-direction: column; gap: 8px; padding: 14px 10px; border-right: 1px solid var(--border); background: var(--surface); overflow-y: auto; }
-.sessions-head { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 2px 4px; }
+.sessions { position: relative; display: none; flex: 0 0 220px; flex-direction: column; gap: 8px; padding: 14px 10px; border-right: 1px solid var(--border); background: var(--surface); overflow-y: auto; }
+.sessions-collapse {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+.sessions-collapse:hover,
+.sessions-collapse:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--surface-2);
+  outline: none;
+}
+.large.sessions-collapsed .sessions { flex: 0 0 34px; padding: 10px 5px; align-items: center; }
+.large.sessions-collapsed .sessions-head,
+.large.sessions-collapsed .sessions-new,
+.large.sessions-collapsed .session-item,
+.large.sessions-collapsed .sessions-foot { display: none; }
+.large.sessions-collapsed .sessions-collapse {
+  position: static;
+  margin: 0 auto;
+  transform: rotate(180deg);
+}
+.sessions-head { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 2px 4px; padding-right: 26px; }
 .sessions-new { border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); padding: 7px 9px; text-align: left; font-size: 11.5px; }
 .sessions-new:hover { background: var(--surface-2); }
 .session-item { border-radius: 7px; padding: 8px 9px; font-size: 11.5px; color: var(--muted); }

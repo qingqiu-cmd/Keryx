@@ -531,6 +531,35 @@
   } else {
     applyTheme(state.theme);
   }
+  function initSessionsCollapse() {
+    const toggle = $("sessions-collapse");
+    if (!toggle) return;
+    const key = "keryx-sessions-collapsed";
+    const apply = (collapsed) => {
+      document.body.classList.toggle("sessions-collapsed", Boolean(collapsed));
+      toggle.setAttribute("aria-expanded", String(!collapsed));
+      const label = collapsed ? "展开工作区" : "折叠工作区";
+      toggle.title = label;
+      toggle.setAttribute("aria-label", label);
+      try {
+        localStorage.setItem(key, collapsed ? "1" : "0");
+      } catch {
+        // Storage can be unavailable in restricted webviews.
+      }
+    };
+    let collapsed = false;
+    try {
+      collapsed = localStorage.getItem(key) === "1";
+    } catch {
+      collapsed = false;
+    }
+    apply(collapsed);
+    toggle.addEventListener("click", () => {
+      apply(!document.body.classList.contains("sessions-collapsed"));
+    });
+  }
+
+  initSessionsCollapse();
   initPromptResize();
   bind();
   renderMessages();
