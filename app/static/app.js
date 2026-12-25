@@ -1398,7 +1398,7 @@ def find_user(username, items=[]):
       }
       ${
         data.fixes?.length
-          ? `<div class="result-section"><h4 class="section-label">修复顺序</h4><ol class="fix-list">${data.fixes
+          ? `<div class="result-section result-section-important"><h4 class="section-label">修复顺序</h4><ol class="fix-list">${data.fixes
               .map((item) => `<li><span>${escapeHtml(item)}</span></li>`)
               .join("")}</ol></div>`
           : ""
@@ -1413,7 +1413,7 @@ def find_user(username, items=[]):
       }
       ${
         data.verification?.length
-          ? `<div class="result-section"><h4 class="section-label">修改后验证</h4><ul class="verification-list">${data.verification
+          ? `<div class="result-section result-section-important"><h4 class="section-label">修改后验证</h4><ul class="verification-list">${data.verification
               .map((item) => `<li>${escapeHtml(item)}</li>`)
               .join("")}</ul></div>`
           : ""

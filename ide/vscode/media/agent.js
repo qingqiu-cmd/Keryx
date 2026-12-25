@@ -176,9 +176,9 @@
         <div class="diag-cause-head"><b>${esc(cause.cause || "")}</b><span>置信度 ${Math.round(Number(cause.confidence || 0) * 100)}%</span></div>
         <div class="diag-cause-detail">${esc(cause.explanation || "")}</div>
       </div>`).join("")}</div>` : ""}
-      ${fixes.length ? `<div class="diag-section"><div class="diag-section-title">修改方法</div><ol class="diag-fixes">${fixes.map((item) => `<li>${esc(item)}</li>`).join("")}</ol></div>` : ""}
+      ${fixes.length ? `<div class="diag-section diag-section-important"><div class="diag-section-title">修改方法</div><ol class="diag-fixes">${fixes.map((item) => `<li>${esc(item)}</li>`).join("")}</ol></div>` : ""}
       ${example ? `<div class="diag-section"><div class="diag-section-title">修改前后对照</div><div class="diff">${renderDiffBlock(example.before, "修改前", "before")}${renderDiffBlock(example.after, "修改后", "after")}</div></div>` : ""}
-      ${verification.length ? `<div class="diag-section"><div class="diag-section-title">修改后验证</div><ul class="diag-verify">${verification.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
+      ${verification.length ? `<div class="diag-section diag-section-important"><div class="diag-section-title">修改后验证</div><ul class="diag-verify">${verification.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
       ${checklist.length ? `<div class="diag-section"><div class="diag-section-title">接下来检查</div><ul class="diag-verify">${checklist.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
     `;
   }
@@ -231,7 +231,7 @@
     return `<div class="msg assistant">
       <div class="card">
         <div class="card-head"><span class="card-title">${esc(title)}</span><span class="mode-badge">${esc(modeLabels[mode] || mode)}</span></div>
-        <div class="card-body">${body}${sourceFiles.length ? `<div class="meta-line">涉及文件：${sourceFiles.map((file) => `<code>${esc(file.relative_path || file.path || "")}</code>`).join(" · ")}</div>` : ""}${actionButtons(message, index, { code: Boolean(code), edit: sourceFiles.length > 0 })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
+        <div class="card-body">${body}${sourceFiles.length ? `<div class="file-refs">涉及文件：${sourceFiles.map((file) => `<code>${esc(file.relative_path || file.path || "")}</code>`).join(" ")}</div>` : ""}${actionButtons(message, index, { code: Boolean(code), edit: sourceFiles.length > 0 })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
       </div>
     </div>`;
   }

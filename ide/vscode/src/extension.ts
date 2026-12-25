@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { spawn } from "node:child_process";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { SymbolContextController, type SymbolApi } from "./symbolContext";
@@ -2016,6 +2017,156 @@ async function openWorkspaceSession(sessionId: string): Promise<void> {
   activeWorkbenchPanel.open(url, "Keryx · 项目检查");
 }
 
+interface TestPlan {
+  root: string;
+  command: string;
+  args: string[];
+  shell: boolean;
+  label: string;
+}
+
+function detectTestPlan(root: string): TestPlan | undefined {
+  const exists = (name: string) => fs.existsSync(path.join(root, name));
+  const read = (name: string) => {
+    try {
+      return fs.readFileSync(path.join(root, name), "utf8");
+    } catch {
+      return "";
+    }
+  };
+  if (exists("package.json")) {
+    try {
+      const pkg = JSON.parse(read("package.json"));
+      if (pkg?.scripts?.test) {
+        return {
+          root,
+          command: "npm",
+          args: ["test"],
+          shell: process.platform === "win32",
+          label: "npm test",
+        };
+      }
+    } catch {
+      // Ignore malformed package.json; fall through to other detectors.
+    }
+  }
+  if (exists("pom.xml")) {
+    return { root, command: "mvn", args: ["test"], shell: process.platform === "win32", label: "mvn test" };
+  }
+  if (exists("build.gradle") || exists("build.gradle.kts")) {
+    const wrapper = process.platform === "win32" ? "gradlew.bat" : "./gradlew";
+    return {
+      root,
+      command: exists(process.platform === "win32" ? "gradlew.bat" : "gradlew") ? wrapper : "gradle",
+      args: ["test"],
+      shell: process.platform === "win32",
+      label: "gradle test",
+    };
+  }
+  const python = process.platform === "win32" ? "python" : "python3";
+  const hasTests = exists("tests") || exists("test");
+  const pyproject = read("pyproject.toml");
+  const usesPytest =
+    exists("pytest.ini") ||
+    exists("tox.ini") ||
+    pyproject.includes("[tool.pytest") ||
+    pyproject.includes("pytest");
+  if (usesPytest) {
+    return { root, command: python, args: ["-m", "pytest", "-q"], shell: false, label: `${python} -m pytest -q` };
+  }
+  if (hasTests) {
+    const testDir = exists("tests") ? "tests" : "test";
+    return {
+      root,
+      command: python,
+      args: ["-m", "unittest", "discover", "-s", testDir],
+      shell: false,
+      label: `${python} -m unittest discover -s ${testDir}`,
+    };
+  }
+  return undefined;
+}
+
+async function runProjectTests(
+  output: vscode.OutputChannel,
+  explicitFolder?: vscode.WorkspaceFolder
+): Promise<void> {
+  const folder =
+    explicitFolder ||
+    (await vscode.window.showWorkspaceFolderPick({
+      placeHolder: "选择要运行测试的 Keryx 工作区",
+    }));
+  if (!folder) return;
+  const root = folder.uri.fsPath;
+  const plan = detectTestPlan(root);
+  if (!plan) {
+    vscode.window.showWarningMessage(
+      "Keryx：没有识别到测试配置（package.json 的 test 脚本、tests 目录或 Maven/Gradle）。请在终端手动运行测试。"
+    );
+    return;
+  }
+  const confirmed = await vscode.window.showWarningMessage(
+    `Keryx 将在本地运行项目测试。\n\n项目：${root}\n命令：${plan.label}\n\n这会执行项目代码，可能产生构建/数据副作用。请确认后运行。`,
+    { modal: true },
+    "运行测试"
+  );
+  if (confirmed !== "运行测试") return;
+
+  output.appendLine(`[tests] 项目：${root}`);
+  output.appendLine(`[tests] 命令：${plan.label}`);
+  console.log(`[Keryx] run project tests ${plan.label} in ${root}`);
+  const result = await new Promise<{ code: number; text: string }>((resolve) => {
+    let text = "";
+    let settled = false;
+    const child = spawn(plan.command, plan.args, {
+      cwd: root,
+      shell: plan.shell,
+      windowsHide: true,
+      env: process.env,
+    });
+    const finish = (code: number) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, text });
+    };
+    const timer = setTimeout(() => {
+      text += "\n[Keryx] 测试超过 120 秒，已终止。\n";
+      output.appendLine("[tests] 超时，终止测试进程。");
+      child.kill();
+    }, 120_000);
+    child.stdout?.on("data", (chunk) => {
+      const value = chunk.toString();
+      text += value;
+      output.append(value);
+    });
+    child.stderr?.on("data", (chunk) => {
+      const value = chunk.toString();
+      text += value;
+      output.append(value);
+    });
+    child.on("error", (error) => {
+      text += `\n[Keryx] 启动测试失败：${errorMessage(error)}\n`;
+      finish(-1);
+    });
+    child.on("close", (code) => finish(code ?? -1));
+  });
+  const clean = result.text.trim();
+  output.appendLine(`[tests] 退出码：${result.code}`);
+  if (result.code === 0) {
+    vscode.window.showInformationMessage("Keryx：项目测试通过。");
+    return;
+  }
+  const action = await vscode.window.showWarningMessage(
+    `Keryx：项目测试失败（退出码 ${result.code}）。完整输出已写入 Keryx 输出面板。`,
+    "用 Keryx 诊断"
+  );
+  if (action === "用 Keryx 诊断") {
+    await vscode.commands.executeCommand("workbench.view.extension.keryx");
+    activeWorkbenchView?.quickRun("diagnose", clean.slice(0, 9000), root);
+  }
+}
+
 async function runWorkspaceReview(
   output: vscode.OutputChannel,
   diagnostics: vscode.DiagnosticCollection
@@ -2122,17 +2273,22 @@ async function runWorkspaceReview(
   const openBrowser = configValue<boolean>("workspaceOpenBrowser", true);
   if (sessionId && openBrowser) {
     await openWorkspaceSession(sessionId);
-    vscode.window.showInformationMessage(
-      `${message} 已尝试在工作台打开项目结果。`
+    const action = await vscode.window.showInformationMessage(
+      `${message} 已尝试在工作台打开项目结果。`,
+      "运行测试"
     );
+    if (action === "运行测试") await runProjectTests(output, folder);
   } else if (sessionId) {
     const action = await vscode.window.showInformationMessage(
       `${message} 项目结果已生成。`,
-      "打开工作台"
+      "打开工作台",
+      "运行测试"
     );
-    if (action) await openWorkspaceSession(sessionId);
+    if (action === "打开工作台") await openWorkspaceSession(sessionId);
+    if (action === "运行测试") await runProjectTests(output, folder);
   } else {
-    vscode.window.showInformationMessage(message);
+    const action = await vscode.window.showInformationMessage(message, "运行测试");
+    if (action === "运行测试") await runProjectTests(output, folder);
   }
 }
 
@@ -2678,6 +2834,7 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   });
   register("keryx.workspaceReview", () => runWorkspaceReview(output, workspaceDiagnostics));
+  register("keryx.runProjectTests", () => runProjectTests(output));
   register("keryx.vivadoReview", (target) =>
     runVivadoReview(output, target instanceof vscode.Uri ? target : undefined, "check")
   );

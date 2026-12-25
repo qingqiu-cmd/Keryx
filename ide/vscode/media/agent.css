@@ -189,8 +189,8 @@ pre.markdown { white-space: pre-wrap; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .warn { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 7px; padding: 7px 9px; margin-top: 8px; color: #4d2d00; font-size: 10.5px; white-space: pre-wrap; }
 .diag-summary { margin: 0 0 9px; }
-.diag-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 9px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 10.5px; }
-.diag-focus code { color: var(--text); font-family: var(--mono); font-size: 10px; overflow-wrap: anywhere; }
+.diag-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 10px; padding: 11px 12px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 7px; background: var(--surface-2); color: var(--text); font-size: 12.5px; font-weight: 650; }
+.diag-focus code { color: var(--accent); font-family: var(--mono); font-size: 11.5px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
 .diag-tip { display: flex; gap: 8px; margin: 0 0 9px; padding: 8px 9px; border: 1px solid #b9d3f7; border-left: 3px solid #0969da; border-radius: 6px; background: rgba(9,105,218,.08); font-size: 10.5px; line-height: 1.55; }
 [data-theme="dark"] .diag-tip { border-color: #1f3a5f; }
 .diag-tip-label { flex: 0 0 auto; color: #0969da; font-weight: 650; }
@@ -208,7 +208,9 @@ pre.markdown { white-space: pre-wrap; }
 .diag-cause-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; }
 .diag-cause-head span { color: var(--muted); white-space: nowrap; }
 .diag-cause-detail { margin-top: 3px; color: var(--muted); font-size: 10.5px; line-height: 1.5; }
-.diag-fixes, .diag-verify { display: grid; gap: 4px; margin: 0; padding-left: 17px; font-size: 10.5px; line-height: 1.55; }
+.diag-fixes, .diag-verify { display: grid; gap: 5px; margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.55; }
+.diag-fixes li { padding: 7px 9px; border-left: 3px solid var(--accent); border-radius: 5px; background: var(--surface-2); color: var(--text); font-weight: 600; }
+.diag-section-important .diag-section-title { color: var(--accent); font-size: 12px; font-weight: 750; }
 .diag-fixes li::marker { color: var(--accent); font-family: var(--mono); font-size: 9px; }
 .diff { border: 1px solid var(--border); border-radius: 7px; overflow: hidden; background: var(--code-bg); }
 .diff-block + .diff-block { border-top: 1px solid var(--border); }
@@ -224,6 +226,8 @@ pre.markdown { white-space: pre-wrap; }
 .card-body .diag-section:last-child { margin-bottom: 2px; }
 .error-box { background: #ffebe9; border: 1px solid #ff8182; border-radius: 7px; padding: 8px 10px; color: #82071e; font-size: 11.5px; white-space: pre-wrap; }
 .meta-line { color: var(--muted); font-size: 10px; margin-top: 6px; }
+.file-refs { margin: 7px 0 2px; padding: 7px 9px; border-left: 3px solid var(--accent); border-radius: 5px; background: var(--surface-2); color: var(--text); font-size: 11.5px; line-height: 1.55; }
+.file-refs code { display: inline-block; margin: 2px 3px 0 0; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-family: var(--mono); font-size: 10.5px; font-weight: 650; }
 .composer-resizer { flex: 0 0 9px; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--border); background: var(--surface); cursor: row-resize; touch-action: none; user-select: none; }
 .composer-resizer-grip { width: 38px; height: 4px; border-radius: 999px; background: var(--border); transition: width .15s ease, background .15s ease; }
 .composer-resizer:hover .composer-resizer-grip, .composer-resizer.dragging .composer-resizer-grip { width: 56px; background: var(--accent); }

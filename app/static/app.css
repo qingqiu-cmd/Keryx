@@ -1051,19 +1051,21 @@ html[data-theme="dark"] .global-notice {
 }
 
 .locate-box {
-  border: 1px solid var(--border);
+  border: 1px solid var(--accent);
+  border-left: 4px solid var(--accent);
   border-radius: 8px;
-  background: var(--panel-2);
-  padding: 9px 11px;
-  margin: 0 0 2px;
-  font-size: 11.5px;
-  line-height: 1.55;
+  background: var(--accent-soft);
+  padding: 12px 14px;
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 .locate-box[hidden] { display: none; }
-.locate-head { color: var(--text); font-weight: 650; margin-bottom: 5px; }
-.locate-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.locate-list li { color: var(--text-soft); overflow-wrap: anywhere; }
-.locate-list code { font-family: var(--mono); color: var(--text); font-size: 0.96em; }
+.locate-head { color: var(--text); font-weight: 700; font-size: 13px; margin-bottom: 7px; }
+.locate-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.locate-list li { color: var(--text-soft); overflow-wrap: anywhere; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.locate-list li + li { margin-top: 0; }
+.locate-list code { font-family: var(--mono); color: var(--text); font-size: 1.04em; font-weight: 700; background: var(--accent-soft); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
 .locate-note { color: var(--muted); margin-top: 6px; }
 .locate-tag { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 10px; }
 .locate-tag.test { background: var(--warning-soft); color: var(--warning); }
@@ -1414,6 +1416,11 @@ html[data-theme="dark"] .result-error {
   font-weight: 600;
 }
 
+.result-section-important .section-label {
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 750;
+}
 .section-label::before {
   content: "";
   width: 2px;
@@ -2215,9 +2222,10 @@ html[data-theme="dark"] .severity-badge.high {
 /* Diagnosis ----------------------------------------------------------- */
 .diagnose-focus {
   margin-top: 9px;
-  padding: 8px 9px;
+  padding: 12px 13px;
   border: 1px solid #f3d58b;
-  border-radius: 2px;
+  border-left: 4px solid var(--warning);
+  border-radius: 5px;
   background: var(--warning-soft);
 }
 
@@ -2230,10 +2238,10 @@ html[data-theme="dark"] .beginner-tip {
 }
 
 .diagnose-focus .focus-head {
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   color: var(--warning);
-  font-size: 10.3px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
 }
 
 .beginner-tip {
@@ -2318,12 +2326,13 @@ html[data-theme="dark"] .beginner-tip {
 
 .verification-list {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   margin: 0;
-  padding-left: 16px;
-  color: var(--muted);
-  font-size: 10.3px;
-  line-height: 1.5;
+  padding-left: 20px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.55;
 }
 
 .cause-card {
@@ -2385,11 +2394,16 @@ html[data-theme="dark"] .beginner-tip {
 .fix-list li {
   counter-increment: fix;
   display: grid;
-  grid-template-columns: 19px minmax(0, 1fr);
-  gap: 6px;
-  color: var(--text-soft);
-  font-size: 10.3px;
-  line-height: 1.45;
+  grid-template-columns: 21px minmax(0, 1fr);
+  gap: 7px;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.55;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent-soft);
 }
 
 .fix-list li::before {
