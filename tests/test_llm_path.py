@@ -11,7 +11,7 @@ class FakeLLM:
         self.responses = list(responses)
         self.calls = []
 
-    def chat(self, *, system, user, json_mode=True, max_tokens=None, temperature=None):
+    def chat(self, *, system, user, json_mode=True, max_tokens=None, temperature=None, model=None, base_url=None, api_key=None, api_style=None, proxy=None):
         self.calls.append(user)
         content = self.responses.pop(0) if self.responses else "{}"
         return ChatResult(content=content, model="fake-model")

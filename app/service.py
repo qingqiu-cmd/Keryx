@@ -161,12 +161,15 @@ class KeryxService:
         }
         if task:
             route = self.settings.route_for(task)
-            if route["model"] != self.settings.llm_model:
-                kwargs["model"] = route["model"]
-            if route["base_url"] != self.settings.llm_base_url:
-                kwargs["base_url"] = route["base_url"]
-            if route["api_key"] != self.settings.llm_api_key:
-                kwargs["api_key"] = route["api_key"]
+            kwargs.update(
+                {
+                    "model": route["model"],
+                    "base_url": route["base_url"],
+                    "api_key": route["api_key"],
+                    "api_style": route["api_style"],
+                    "proxy": route["proxy"],
+                }
+            )
         elif model and model != self.settings.llm_model:
             kwargs["model"] = model
         result = self.llm.chat(**kwargs)
@@ -1755,11 +1758,14 @@ class KeryxService:
             "routes": [
                 {
                     "task": task,
+                    "provider": self.settings.route_for(task)["provider"],
                     "model": self.settings.route_for(task)["model"],
                     "base_url": self.settings.route_for(task)["base_url"],
+                    "api_style": self.settings.route_for(task)["api_style"],
                 }
                 for task in sorted(self.settings.llm_routes)
             ],
+            "providers": self.settings.provider_catalog(),
             "permissions": PRODUCT_PERMISSIONS,
             "languages": [
                 "Python",

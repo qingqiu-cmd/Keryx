@@ -224,7 +224,7 @@ def test_workspace_llm_issues_are_merged_and_validated(tmp_path):
     from app.service import KeryxService
 
     class FakeLLM:
-        def chat(self, *, system, user, json_mode=True, max_tokens=None, temperature=None):
+        def chat(self, *, system, user, json_mode=True, max_tokens=None, temperature=None, model=None, base_url=None, api_key=None, api_style=None, proxy=None):
             return ChatResult(
                 content=json.dumps(
                     {

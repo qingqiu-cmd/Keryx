@@ -22,7 +22,7 @@ Keryx 是一个面向课程设计和作品展示的完整工程：它不只是�
 
 **主入口是 VS Code 原生助手**：内联补全、Hover/CodeLens 光标上下文、可折叠的分栏上下文面板；网页工作台保留为辅助管理界面。
 
-项目默认**不需要 API Key** 也能启动和演示；配置任意 OpenAI 兼容服务后，
+项目默认**不需要 API Key** 也能启动和演示；配置任意 OpenAI 兼容服务或 Anthropic Claude 后，
 即可处理开放式的自然语言需求。
 
 ## 光标上下文（VS Code 原生）
@@ -257,9 +257,28 @@ KERYX_LLM_MODEL=deepseek-chat
 KERYX_LLM_API_KEY=sk-your-key-here
 ```
 
-重启服务。Base URL 可以换成 OpenAI、通义、本地 vLLM 或 Ollama 的 OpenAI 兼容
-地址。模型不存在、Key 过期或网络失败时，系统会自动回退到离线引擎，并在
-`meta.warnings` 里明确说明，不会静默降级。
+重启服务。Base URL 可以换成 OpenAI、DeepSeek、OpenRouter、通义、Anthropic、
+本地 vLLM 或 Ollama 等。现在支持**按任务切换平台**和**多把平台 Key 隔离使用**：
+
+```dotenv
+KERYX_OPENROUTER_API_KEY=...
+KERYX_ANTHROPIC_API_KEY=...
+KERYX_LLM_ROUTES='{
+  "review": {"provider": "openrouter", "model": "openrouter/free"},
+  "diagnose": {"provider": "anthropic", "model": "claude-sonnet-4-5"}
+}'
+```
+
+- OpenRouter 可用一把 Key 调多家模型，并且当前从 WSL 可直接访问；
+- 直连 OpenAI/Anthropic/Gemini 等可能需要 VPN；可在 `.env` 设置
+  `KERYX_LLM_PROXY=http://<Windows主机>:<端口>`（HTTP 代理），本地 Ollama 会自动绕过；
+- 不同 provider 的 Key 不会串用；默认 Key 只会复用到同一主机；
+- 当前环境没有运行中的 VPN 本地代理；VPN 账号/付费和 API Key 需要用户自行提供；
+  Keryx 不会自动开户、购买额度或粘贴密钥到日志。
+
+完整 16 个平台预设、Key 环境变量、Anthropic Messages 协议、代理和付费边界见
+[`docs/模型接入.md`](docs/模型接入.md)。模型不存在、Key 过期或网络失败时，系统会
+自动回退到离线引擎，并在 `meta.warnings` 里明确说明，不会静默降级。
 
 > `.env` 已加入 `.gitignore`。不要把真实 Key 粘贴到提示词、截图或提交记录里。
 
@@ -348,6 +367,7 @@ RTL 解析优先使用 tree-sitter 解析 Verilog/SystemVerilog，提取模块�
 | 单元测试 | `/api/tests` | 6 个内置任务给出 pytest/Jest/JUnit/C++ 测试；LLM 推断契约 |
 | API 文档 | `/api/docs` | 参数表、返回值、示例；离线结构解析 + LLM 语义文档 |
 | 错误诊断与错误路径 | `/api/diagnose` + VS Code 诊断快速修复 | 读取 C/C++、Keryx 等任意 VS Code 诊断；错误路径、初学者提示、修改方法、diff 和验证步骤 |
+| 多平台模型路由 | `KERYX_LLM_ROUTES` + `/api/health` | 16 个 OpenAI 兼容/Anthropic 平台预设，按任务切换 provider、隔离平台 Key、支持 HTTP 代理 |
 | 多文件项目检查 | `/api/workspace/review` | 本地导入/导出解析、依赖冲突、循环、Java/C++ 跨文件规则；LLM 可选补充 |
 | 光标符号上下文 | `/api/symbol/insight`、`/api/symbol/outline` | tree-sitter 光标定位、Hover/CodeLens、可折叠侧边面板、诊断/关系/上下文、按需 AI 解读 |
 | Vivado 工程诊断 | `/api/vivado/review` | `.xpr`/日志/RTL/XDC/真实 xvlog+xelab/产物清单 |
@@ -480,7 +500,8 @@ software_design/
 │   ├── config.py               # 无依赖 .env 加载与运行模式
 │   ├── schemas.py              # 请求/响应模型（同时是 OpenAPI 文档）
 │   ├── service.py              # 编排：模型/离线/静态检查/历史
-│   ├── llm.py                  # OpenAI 兼容客户端与 JSON 重试
+│   ├── llm.py                  # OpenAI 兼容/Anthropic 客户端与 JSON 重试
+│   ├── llm_providers.py        # 16 个平台预设、Key 环境变量、健康目录
 │   ├── prompts.py              # 生成、审查、测试、文档、诊断、补全提示词
 │   ├── knowledge.py            # 可解释的 RAG-lite 规范检索
 │   ├── offline.py              # 离线任务识别与骨架
@@ -498,7 +519,7 @@ software_design/
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
 ├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 162 个自动化测试
+├── tests/                      # 169 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -518,7 +539,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前无 JDK 环境的结果是 **156 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 162 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 34 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 162 passed。测试覆盖：
+当前无 JDK 环境的结果是 **163 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 169 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 41 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 169 passed。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
@@ -528,6 +549,7 @@ pytest -q
 - CLI 的生成、文件输出、审查退出码和状态命令；
 - 光标符号上下文：Hover 数据、参数/变量/字段定位、TypeScript/Java/C++、符号大纲、AI 显式生成；
 - 错误路径分析：VS Code 诊断读取、C/C++ 文件作用域离线规则、错误路径/初学者提示/验证字段、诊断 Quick Fix、CodeLens 默认关闭；
+- 多模型路由：平台预设、provider 级 Key 隔离、Anthropic Messages 协议、代理绕过本地地址、健康接口 provider 目录；
 - 真实 Webview 冒烟：`ide/vscode/test/webview.smoke.js`（Chromium）与 `ide/vscode/test/extension-host.test.js`（真实 VS Code 扩展宿主）；
 - 多文件项目检查：Python 缺失导出/循环、JS 导出、Java 类重复/包路径、C++ 头文件/重复定义、依赖冲突；
 - 工作区会话、404/422 校验、历史只存元数据；

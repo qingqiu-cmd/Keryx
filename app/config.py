@@ -11,6 +11,9 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlparse
+
+from .llm_providers import PROVIDERS, get_provider, provider_catalog
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -77,13 +80,16 @@ def _env_float(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Keryx"
-    version: str = "2.1.3"
+    version: str = "2.2.0"
     provider_requested: str = "auto"
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
     llm_model_fast: str = ""
     llm_routes: dict = field(default_factory=dict)
+    llm_provider_keys: dict = field(default_factory=dict)
+    llm_api_style: str = "openai"
+    llm_proxy: str = ""
     embedding_model: str = "BAAI/bge-small-zh-v1.5"
     embedding_enabled: bool = True
     embedding_model_path: str = ""
@@ -120,21 +126,58 @@ class Settings:
         return True
 
     def model_for(self, task: str) -> str:
-        """Choose the model for a task; per-task routes override the default."""
+        """Choose the model for a task; a route may name a provider preset."""
         route = self.llm_routes.get(task) if isinstance(self.llm_routes, dict) else None
-        if isinstance(route, dict) and str(route.get("model") or "").strip():
-            return str(route["model"]).strip()
+        if isinstance(route, dict):
+            if str(route.get("model") or "").strip():
+                return str(route["model"]).strip()
+            provider = get_provider(route.get("provider"))
+            if provider and provider.default_model:
+                return provider.default_model
         if task in {"complete", "completion"} and self.llm_model_fast:
             return self.llm_model_fast
         return self.llm_model
 
+    @staticmethod
+    def _same_host(left: str, right: str) -> bool:
+        try:
+            return (urlparse(left).hostname or "").lower() == (urlparse(right).hostname or "").lower()
+        except Exception:
+            return False
+
     def route_for(self, task: str) -> dict:
         route = self.llm_routes.get(task) if isinstance(self.llm_routes, dict) else None
         route = route if isinstance(route, dict) else {}
+        provider = get_provider(route.get("provider"))
+        base_url = str(
+            route.get("base_url")
+            or (provider.base_url if provider else "")
+            or self.llm_base_url
+        ).rstrip("/")
+        api_style = str(
+            route.get("api_style")
+            or (provider.api_style if provider else "")
+            or self.llm_api_style
+        ).strip().lower()
+        if api_style not in {"openai", "anthropic"}:
+            api_style = "openai"
+        api_key = str(route.get("api_key") or "")
+        if not api_key and provider:
+            api_key = str(self.llm_provider_keys.get(provider.id) or provider.local_api_key or "")
+            # A route to the same host as the global default may reuse the
+            # global key.  A route to a different provider never receives a
+            # key that was configured for another host.
+            if not api_key and self._same_host(provider.base_url, self.llm_base_url):
+                api_key = self.llm_api_key
+        if not api_key and not provider:
+            api_key = self.llm_api_key
         return {
             "model": self.model_for(task),
-            "base_url": str(route.get("base_url") or self.llm_base_url).rstrip("/"),
-            "api_key": str(route.get("api_key") or self.llm_api_key),
+            "base_url": base_url,
+            "api_key": api_key,
+            "api_style": api_style,
+            "provider": provider.id if provider else "",
+            "proxy": str(route.get("proxy") or self.llm_proxy or ""),
         }
 
     @property
@@ -143,10 +186,22 @@ class Settings:
             return True
         if not isinstance(self.llm_routes, dict):
             return False
-        return any(
-            isinstance(route, dict) and str(route.get("api_key") or "").strip()
-            for route in self.llm_routes.values()
-        )
+        for route in self.llm_routes.values():
+            if not isinstance(route, dict):
+                continue
+            if str(route.get("api_key") or "").strip():
+                return True
+            provider = get_provider(route.get("provider"))
+            if provider:
+                if str(self.llm_provider_keys.get(provider.id) or provider.local_api_key or "").strip():
+                    return True
+                if self._same_host(provider.base_url, self.llm_base_url) and self.llm_ready:
+                    return True
+        return False
+
+    def provider_catalog(self) -> list[dict]:
+        """Safe provider metadata for the health endpoint (no key values)."""
+        return provider_catalog(self)
 
     @property
     def active_provider(self) -> str:
@@ -160,7 +215,7 @@ class Settings:
     @property
     def provider_note(self) -> str:
         if self.active_provider == "llm":
-            return f"已连接 OpenAI 兼容服务：{self.llm_model}"
+            return f"已连接大模型服务：{self.llm_model}"
         if self.provider_requested == "llm" and not self.llm_ready:
             return "请求使用大模型，但未配置 API Key，已自动使用离线演示引擎。"
         return "离线演示模式：无需 API Key，使用内置模板与静态规则。"
@@ -176,6 +231,10 @@ class Settings:
             "OPENAI_BASE_URL",
             default="https://api.openai.com/v1",
         )
+        api_style = _env("KERYX_LLM_API_STYLE", default="openai").strip().lower()
+        if api_style not in {"openai", "anthropic"}:
+            api_style = "openai"
+        proxy = _env("KERYX_LLM_PROXY", default="").strip()
         model = _env("KERYX_LLM_MODEL", "OPENAI_MODEL", default="gpt-4o-mini")
         model_fast = _env("KERYX_LLM_MODEL_FAST", "OPENAI_MODEL_FAST", default="")
         embedding_model = _env("KERYX_EMBEDDING_MODEL", default="BAAI/bge-small-zh-v1.5")
@@ -198,6 +257,13 @@ class Settings:
             "KERYX_VIVADO_HOME",
             default="/mnt/e/Xilinx/Vivado/Vivado/2024.2",
         )
+        provider_keys: dict[str, str] = {}
+        for preset in PROVIDERS.values():
+            if not preset.api_key_envs:
+                continue
+            value = _env(*preset.api_key_envs, default="").strip()
+            if value:
+                provider_keys[preset.id] = value
         routes_raw = _env("KERYX_LLM_ROUTES", default="")
         llm_routes: dict = {}
         if routes_raw:
@@ -209,8 +275,17 @@ class Settings:
                             continue
                         route = {
                             key: str(value.get(key) or "").strip()
-                            for key in ("model", "base_url", "api_key")
+                            for key in (
+                                "model",
+                                "base_url",
+                                "api_key",
+                                "provider",
+                                "api_style",
+                                "proxy",
+                            )
                         }
+                        if not route.get("api_style") and value.get("style"):
+                            route["api_style"] = str(value.get("style") or "").strip()
                         if any(route.values()):
                             llm_routes[str(task_name)] = route
             except Exception:
@@ -223,6 +298,9 @@ class Settings:
             llm_model=model.strip(),
             llm_model_fast=model_fast.strip(),
             llm_routes=llm_routes,
+            llm_provider_keys=provider_keys,
+            llm_api_style=api_style,
+            llm_proxy=proxy,
             embedding_model=embedding_model.strip(),
             embedding_enabled=embedding_enabled,
             embedding_model_path=embedding_model_path.strip(),

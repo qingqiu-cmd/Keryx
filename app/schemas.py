@@ -516,6 +516,7 @@ class HealthData(BaseModel):
     fim: dict = Field(default_factory=dict)
     static_tools: dict = Field(default_factory=dict)
     routes: list[dict] = Field(default_factory=list)
+    providers: list[dict] = Field(default_factory=list)
 
 
 class HealthResponse(BaseModel):

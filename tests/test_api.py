@@ -242,3 +242,13 @@ def test_docs_and_swagger_are_available(client):
     paths = openapi.json()["paths"]
     for path in ["/api/generate", "/api/review", "/api/tests", "/api/diagnose"]:
         assert path in paths
+
+
+def test_health_lists_provider_presets_without_key_values(client):
+    data = client.get("/api/health").json()["data"]
+    providers = {item["id"]: item for item in data["providers"]}
+    assert "openrouter" in providers
+    assert providers["openrouter"]["base_url"] == "https://openrouter.ai/api/v1"
+    assert "KERYX_OPENROUTER_API_KEY" in providers["openrouter"]["api_key_envs"]
+    assert "api_key" not in providers["openrouter"]
+    assert "anthropic" in providers

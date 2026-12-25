@@ -270,7 +270,7 @@ class _FakeLLM:
         self.content = content
         self.calls: list[str] = []
 
-    def chat(self, *, system, user, json_mode=True, max_tokens=None, temperature=None):
+    def chat(self, *, system, user, json_mode=True, max_tokens=None, temperature=None, model=None, base_url=None, api_key=None, api_style=None, proxy=None):
         self.calls.append(user)
         return ChatResult(content=self.content, model="fake-symbol-model")
 
