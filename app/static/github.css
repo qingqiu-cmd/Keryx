@@ -566,6 +566,7 @@ html[data-theme="dark"] .badge.model {
 .severity-badge.info { color: var(--muted); background: var(--hover); }
 
 html[data-theme="dark"] .severity-badge.high { background: var(--danger-soft); }
+html[data-theme="dark"] .severity-badge.low { color: #9ecbff; background: rgba(56, 139, 253, .16); }
 
 .issue-message,
 .issue-block p {
@@ -877,4 +878,43 @@ html[data-theme="dark"] .brand-copy em {
   .pane {
     padding: 14px;
   }
+}
+
+
+/* Low-severity findings are meant to be read, not scanned: give the body and
+   hint text a larger, higher-contrast scale than the compact default cards. */
+.issue-card.sev-low .issue-title {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.issue-card.sev-low .issue-message {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.65;
+  font-weight: 500;
+}
+
+.issue-card.sev-low .issue-suggestion {
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.issue-card.sev-low .issue-meta-line,
+.issue-card.sev-low .issue-line,
+.issue-card.sev-low .issue-source {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.issue-card.sev-low .issue-top .workspace-file-badge {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.issue-card.sev-low .severity-badge {
+  font-size: 11px;
+  padding: 2px 8px;
 }
