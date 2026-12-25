@@ -21,6 +21,10 @@
   --accent-strong: #0550ae;
   --on-accent: #ffffff;
   --accent-soft: #ddf4ff;
+  --info-text: #173a5e;
+  --info-heading: #0b3a67;
+  --info-muted: #36546f;
+  --info-accent: #0550ae;
   --accent-2: #1a7f37;
   --accent-3: #8250df;
   --danger: #cf222e;
@@ -72,6 +76,10 @@ html[data-theme="dark"] {
   --accent-strong: #58a6ff;
   --on-accent: #ffffff;
   --accent-soft: #152b45; /* dark navy tint: readable with light text */
+  --info-text: #e4f0ff;
+  --info-heading: #f6faff;
+  --info-muted: #b7c9e2;
+  --info-accent: #9ecbff;
   --accent-2: #3fb950;
   --accent-3: #bc8cff;
   --accent-3-soft: rgba(188, 140, 255, 0.15);
@@ -923,13 +931,13 @@ html[data-theme="dark"] .brand-copy em {
 
 /* Keep highlighted information boxes readable in the dark theme. */
 html[data-theme="dark"] .locate-box {
-  color: var(--text);
+  color: var(--info-text);
 }
 html[data-theme="dark"] .locate-note {
-  color: var(--text-soft);
+  color: var(--info-muted);
 }
 html[data-theme="dark"] .beginner-tip {
-  color: var(--text);
+  color: var(--info-text);
 }
 
 
@@ -1002,4 +1010,31 @@ html[data-theme="dark"] .severity-badge.low {
   background: var(--accent-soft);
   color: #9ecbff;
   box-shadow: 0 0 12px rgba(47, 129, 247, 0.10);
+}
+
+
+/* Blue panel typography: blue-tinted copy instead of neutral gray. */
+.locate-box {
+  color: var(--info-text);
+}
+.locate-head {
+  color: var(--info-heading);
+}
+.locate-list li {
+  color: var(--info-text);
+}
+.locate-list code {
+  color: var(--info-heading);
+}
+.locate-note {
+  color: var(--info-muted);
+}
+.locate-tag {
+  color: var(--info-accent);
+}
+.beginner-tip {
+  color: var(--info-text);
+}
+.beginner-tip-label {
+  color: var(--info-accent);
 }
