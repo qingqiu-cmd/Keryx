@@ -513,7 +513,7 @@ class KeryxAgentSession {
       type: "init",
       workspaces: this.workspaceItems(),
       workspace: this.currentWorkspace(),
-      workbenchUrl: `${endpoint}/?keryx=${Date.now()}`,
+      workbenchUrl: `${endpoint}/?keryx=${Date.now()}&sidebar=open`,
       editor: this.editorInfo(),
       status,
       theme: this.currentTheme(),
@@ -716,7 +716,7 @@ class KeryxAgentSession {
       vscode.window.showWarningMessage("Keryx：完整工作台面板尚未初始化。");
       return;
     }
-    activeWorkbenchPanel.open(`${endpoint}/${hash}`, "Keryx · 工作区");
+    activeWorkbenchPanel.open(`${endpoint}/?sidebar=open${hash}`, "Keryx · 工作区");
   }
 
   private async openVivado(workspace: string): Promise<void> {
@@ -726,7 +726,7 @@ class KeryxAgentSession {
       this.postError("vivado", "当前工作区没有找到 .xpr 工程。");
       return;
     }
-    const url = `${getEndpoint().replace(/\/+$/, "")}/?vivado=${encodeURIComponent(xpr)}&vivado_run=1#vivado`;
+    const url = `${getEndpoint().replace(/\/+$/, "")}/?vivado=${encodeURIComponent(xpr)}&vivado_run=1&sidebar=open#vivado`;
     activeWorkbenchPanel?.open(url, "Keryx · Vivado");
   }
 }
@@ -1798,7 +1798,7 @@ function setWorkspaceDiagnostics(
 async function openWorkspaceSession(sessionId: string): Promise<void> {
   const url = `${getEndpoint().replace(/\/+$/, "")}/?workspace=${encodeURIComponent(
     sessionId
-  )}&keryx=${Date.now()}#workspace`;
+  )}&keryx=${Date.now()}&sidebar=open#workspace`;
   if (!activeWorkbenchPanel) {
     vscode.window.showWarningMessage("Keryx：内置工作台面板尚未初始化。");
     return;
@@ -2097,7 +2097,7 @@ async function runVivadoReview(
   if (!xpr) return;
   const endpoint = getEndpoint().replace(/\/+$/, "");
   const flags = mode === "reports" ? "&vivado_run=1&vivado_reports=1" : "&vivado_run=1";
-  const url = `${endpoint}/?vivado=${encodeURIComponent(xpr.fsPath)}${flags}#vivado`;
+  const url = `${endpoint}/?vivado=${encodeURIComponent(xpr.fsPath)}${flags}&sidebar=open#vivado`;
   output.appendLine(`[vivado] ${xpr.fsPath} mode=${mode}`);
   if (!activeWorkbenchPanel) {
     vscode.window.showWarningMessage("Keryx：内置工作台面板尚未初始化。");
@@ -2118,7 +2118,7 @@ async function runOpenWorkbench(output: vscode.OutputChannel): Promise<void> {
     await vscode.commands.executeCommand("workbench.view.extension.keryx");
   } catch {
     if (activeWorkbenchPanel) {
-      activeWorkbenchPanel.open(`${endpoint}/`, "Keryx");
+      activeWorkbenchPanel.open(`${endpoint}/?sidebar=open`, "Keryx");
     } else {
       vscode.window.showWarningMessage("Keryx：无法打开内置工作台视图。");
       return;
@@ -2133,7 +2133,7 @@ async function runOpenWorkbenchPanel(output: vscode.OutputChannel): Promise<void
     vscode.window.showWarningMessage("Keryx：内置工作台面板尚未初始化。");
     return;
   }
-  activeWorkbenchPanel.open(`${endpoint}/`, "Keryx");
+  activeWorkbenchPanel.open(`${endpoint}/?sidebar=open`, "Keryx");
   output.appendLine(`[workbench] editor ${endpoint}/`);
 }
 

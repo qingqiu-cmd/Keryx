@@ -3039,6 +3039,13 @@ def find_user(username, items=[]):
       if (stored === 0) currentWidth = 0;
       else currentWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, stored));
     }
+    // Assistant entry points pass ?sidebar=open so an old collapsed preference
+    // does not hide the tool navigation when the workspace is opened in the editor.
+    const forceSidebarOpen =
+      new URLSearchParams(window.location.search).get("sidebar") === "open";
+    if (forceSidebarOpen && currentWidth === 0) {
+      currentWidth = DEFAULT_WIDTH;
+    }
     if (currentWidth > 0) lastExpanded = currentWidth;
 
     const applyWidth = (width, persist = true) => {
