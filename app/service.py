@@ -704,6 +704,30 @@ class KeryxService:
         }
         return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode("utf-8")).hexdigest()
 
+    def _completion_cache_context(
+        self,
+        suffix: str,
+        language: str,
+        file_path: str,
+        root: str,
+        index,
+    ) -> str:
+        """Hash everything except the prefix, for prefix-patch reuse."""
+        import hashlib
+        import json
+
+        model = self.settings.fim_model if self.settings.fim_enabled else self.settings.model_for("complete")
+        payload = {
+            "suffix": suffix,
+            "language": language,
+            "file_path": file_path,
+            "root": root,
+            "index_revision": getattr(index, "revision", 0),
+            "model": model,
+            "fim": self.settings.fim_enabled,
+        }
+        return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode("utf-8")).hexdigest()
+
     def completion(
         self,
         prefix: str,
@@ -724,6 +748,9 @@ class KeryxService:
         cache_key = self._completion_cache_key(
             prefix, suffix, language, relative_path, root, index
         )
+        cache_context = self._completion_cache_context(
+            suffix, language, relative_path, root, index
+        )
         cached = self.completion_cache.get(cache_key)
         if cached is not None:
             cached = dict(cached)
@@ -739,6 +766,21 @@ class KeryxService:
                 str(cached.get("mode") or "") != "fim",
             )
             return cached, meta
+        patch = self.completion_cache.get_patch(
+            prefix, suffix, cache_context, max_typed=8
+        )
+        if patch is not None:
+            if str(patch.get("completion") or "").strip():
+                self.completion_stats.shown(str(patch.get("mode") or "cache"))
+            provider = "llm" if patch.get("mode") == "fim" or self.settings.active_provider == "llm" else "offline"
+            meta = self._meta(
+                provider,
+                str(patch.get("model") or ""),
+                started,
+                ["命中补全补丁缓存（基于前缀扩展）。"],
+                str(patch.get("mode") or "") != "fim",
+            )
+            return patch, meta
         context = build_completion_context(
             index,
             prefix,
@@ -783,7 +825,13 @@ class KeryxService:
                 }
                 if result.text.strip():
                     self.completion_stats.shown("fim")
-                    self.completion_cache.set(cache_key, data)
+                    self.completion_cache.set(
+                        cache_key,
+                        data,
+                        prefix=prefix,
+                        suffix=suffix,
+                        context=cache_context,
+                    )
                 meta = self._meta("llm", result.model, started, warnings, False)
                 return data, meta
             except FimError as exc:
@@ -802,7 +850,13 @@ class KeryxService:
         if str(data.get("completion") or "").strip():
             self.completion_stats.shown(data["mode"])
             if data["mode"] == "fim" or not self.settings.fim_enabled:
-                self.completion_cache.set(cache_key, data)
+                self.completion_cache.set(
+                    cache_key,
+                    data,
+                    prefix=prefix,
+                    suffix=suffix,
+                    context=cache_context,
+                )
         meta = self._meta(provider, model, started, warnings, True)
         return data, meta
 

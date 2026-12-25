@@ -116,6 +116,7 @@ class CompletionData(BaseModel):
     context_chars: int = 0
     index: dict = Field(default_factory=dict)
     cache_hit: bool = False
+    patch_cache: bool = False
 
 
 class CompletionResponse(BaseModel):
@@ -129,6 +130,7 @@ class CompletionCacheData(BaseModel):
     ttl_seconds: float = 0.0
     max_items: int = 0
     cleared: bool = False
+    patch_hits: int = 0
 
 
 class CompletionCacheResponse(BaseModel):

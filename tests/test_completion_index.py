@@ -507,3 +507,71 @@ def test_service_keep_rate_survives_restart(tmp_path) -> None:
     assert snapshot["shown"] == 1
     assert snapshot["accepted"] == 1
     assert snapshot["keep_rate"] == 1.0
+
+
+def test_completion_cache_reuses_typed_prefix_patch(client, monkeypatch) -> None:
+    from app.fim import FimResult
+    from app.main import service
+
+    service.completion_cache.clear()
+    monkeypatch.setattr(service.embedding_ranker, "enabled", False)
+    monkeypatch.setattr(service.fim, "available", lambda: True)
+    calls = {"count": 0}
+
+    def fake_complete(*args, **kwargs):
+        calls["count"] += 1
+        return FimResult(text="cached_value", model="qwen2.5-coder:3b")
+
+    monkeypatch.setattr(service.fim, "complete", fake_complete)
+    first = client.post(
+        "/api/completion",
+        json={
+            "prefix": "def patch():\n    return ",
+            "suffix": "\n# tail\n",
+            "language": "python",
+            "root": "patch-workspace",
+        },
+    ).json()["data"]
+    second = client.post(
+        "/api/completion",
+        json={
+            "prefix": "def patch():\n    return c",
+            "suffix": "\n# tail\n",
+            "language": "python",
+            "root": "patch-workspace",
+        },
+    ).json()["data"]
+    assert first["cache_hit"] is False
+    assert second["cache_hit"] is True
+    assert second["patch_cache"] is True
+    assert second["completion"] == "ached_value"
+    assert calls["count"] == 1
+    assert service.completion_cache.info()["patch_hits"] == 1
+
+
+def test_completion_cache_patch_rejects_unrelated_typed_text(client, monkeypatch) -> None:
+    from app.fim import FimResult
+    from app.main import service
+
+    service.completion_cache.clear()
+    monkeypatch.setattr(service.embedding_ranker, "enabled", False)
+    monkeypatch.setattr(service.fim, "available", lambda: True)
+    calls = {"count": 0}
+
+    def fake_complete(*args, **kwargs):
+        calls["count"] += 1
+        return FimResult(text="cached_value", model="qwen2.5-coder:3b")
+
+    monkeypatch.setattr(service.fim, "complete", fake_complete)
+    base = {
+        "suffix": "\n",
+        "language": "python",
+        "root": "patch-reject",
+    }
+    client.post("/api/completion", json={**base, "prefix": "value = "})
+    second = client.post(
+        "/api/completion", json={**base, "prefix": "value = x"}
+    ).json()["data"]
+    assert calls["count"] == 2
+    assert second.get("patch_cache") is not True
+    assert second["cache_hit"] is False

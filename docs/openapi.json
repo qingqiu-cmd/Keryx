@@ -3,7 +3,7 @@
   "info": {
     "title": "Keryx API",
     "description": "Keryx — The herald of executable thought. 支持自然语言生成、补全、审查、解释、单元测试、API 文档、错误诊断、多文件项目检查、Vivado 工程诊断/方法学时序/EGO1 打包和 keryx CLI。",
-    "version": "2.4.0"
+    "version": "2.5.0"
   },
   "paths": {
     "/api/health": {
@@ -1101,6 +1101,11 @@
             "type": "boolean",
             "title": "Cleared",
             "default": false
+          },
+          "patch_hits": {
+            "type": "integer",
+            "title": "Patch Hits",
+            "default": 0
           }
         },
         "type": "object",
@@ -1179,6 +1184,11 @@
           "cache_hit": {
             "type": "boolean",
             "title": "Cache Hit",
+            "default": false
+          },
+          "patch_cache": {
+            "type": "boolean",
+            "title": "Patch Cache",
             "default": false
           }
         },
