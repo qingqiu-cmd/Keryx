@@ -126,6 +126,19 @@
     return `<div class="actions">${buttons.join("")}</div>`;
   }
 
+
+  function contentBlock(content, kind = "code", label = "复制完整代码") {
+    const source = String(content || "");
+    if (!source) return "";
+    const bodyClass = kind === "markdown" ? "markdown" : "code";
+    return `<div class="code-block">
+      <div class="code-block-head">
+        <button type="button" class="copy-code" data-action="copy-code" data-label="${esc(label)}" data-code="${esc(source)}" title="${esc(label)}">${esc(label)}</button>
+      </div>
+      <div class="code-scroll"><pre class="${bodyClass}">${esc(source)}</pre></div>
+    </div>`;
+  }
+
   function renderIssue(issue) {
     const line = issue.line ? `第 ${esc(issue.line)} 行 · ` : "";
     return `<div class="issue ${esc(issue.severity || "info")}">
@@ -190,16 +203,16 @@
     } else if (mode === "generate") {
       code = data.code || "";
       body = `<p>${esc(data.explanation || "")}</p>
-        <div class="code-scroll"><pre class="code">${esc(code)}</pre></div>`;
+        ${contentBlock(code)}`;
     } else if (mode === "tests") {
       code = data.test_code || "";
       const cases = Array.isArray(data.cases) ? data.cases : [];
       body = `<p>${esc(data.title || "")}</p>
         ${cases.length ? `<ul>${cases.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
-        <div class="code-scroll"><pre class="code">${esc(code)}</pre></div>
+        ${contentBlock(code)}
         ${data.how_to_run ? `<p class="meta-line">${esc(data.how_to_run)}</p>` : ""}`;
     } else if (mode === "docs") {
-      body = `<div class="code-scroll"><pre class="markdown">${esc(data.doc_markdown || "")}</pre></div>`;
+      body = contentBlock(data.doc_markdown || "", "markdown", "复制完整文档");
     } else if (mode === "explain") {
       const points = Array.isArray(data.points) ? data.points : [];
       body = `<p>${esc(data.summary || "")}</p>
@@ -418,6 +431,18 @@
       const index = Number(button.dataset.index || "-1");
       const message = state.messages[index];
       const action = button.dataset.action;
+      if (action === "copy-code") {
+        const code = button.dataset.code || "";
+        if (code) {
+          vscode.postMessage({ type: "copyCode", code });
+          const label = button.dataset.label || "复制完整代码";
+          button.textContent = "已复制";
+          window.setTimeout(() => {
+            button.textContent = label;
+          }, 1400);
+        }
+        return;
+      }
       if (action === "edit-files") {
         const files = Array.isArray(message?.sourceFiles) ? message.sourceFiles : [];
         if (files.length) vscode.postMessage({ type: "editFiles", files, workspace: state.workspace });

@@ -170,6 +170,11 @@ button { cursor: pointer; }
 pre.code, pre.markdown { margin: 0 0 9px; background: var(--code-bg); color: var(--code-text); border-radius: 7px; padding: 10px 11px; overflow: auto; font-family: var(--mono); font-size: 11px; line-height: 1.55; white-space: pre; }
 pre.markdown { white-space: pre-wrap; }
 .code-scroll { max-height: 280px; overflow: auto; }
+.code-block { position: relative; }
+.code-block-head { display: flex; justify-content: flex-end; margin: 2px 0 4px; }
+.copy-code { border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); padding: 2px 8px; font-size: 10px; line-height: 1.5; }
+.copy-code:hover { border-color: var(--accent); color: var(--accent); }
+.copy-code:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .score { display: inline-flex; align-items: baseline; gap: 3px; background: var(--user-bg); color: var(--text); border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 650; }
 .issue { border-left: 3px solid var(--border); padding: 6px 0 6px 9px; margin: 8px 0; }
 .issue.high, .issue.critical { border-color: var(--danger); }

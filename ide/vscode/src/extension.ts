@@ -564,6 +564,15 @@ class KeryxAgentSession {
       this.selectedWorkspace = String(message.workspace || "");
     } else if (type === "run") {
       await this.runAgent(message);
+    } else if (type === "copyCode") {
+      const code = String(message.code || "");
+      if (code) {
+        try {
+          await vscode.env.clipboard.writeText(code);
+        } catch (error) {
+          this.output.appendLine(`[copy-code] ${errorMessage(error)}`);
+        }
+      }
     } else if (type === "openCode") {
       const code = String(message.code || "");
       if (code) await openNewDocument(code, String(message.language || "python"));

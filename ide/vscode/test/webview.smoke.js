@@ -361,6 +361,52 @@ async function checkAssistantDiagnosis(browser, baseUrl) {
   console.log("PASS assistant diagnosis: error path, beginner tip, GitHub-style diff and verification");
 }
 
+async function checkAssistantCodeCopy(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 1200 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  const code = 'def add(a, b):\n    return a + b\n\nprint("ok")\n';
+  await page.evaluate((source) => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "generate",
+        data: { code: source, explanation: "复制测试" },
+        meta: { provider: "test", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  }, code);
+  const button = page.locator('button[data-action="copy-code"]').first();
+  await button.waitFor();
+  const block = await page.locator(".code-block").first().boundingBox();
+  const box = await button.boundingBox();
+  if (!block || !box) throw new Error("copy code button is not laid out");
+  if (box.x + box.width < block.x + block.width - 80) {
+    throw new Error("copy code button is not at the top-right");
+  }
+  if (box.y > block.y + 40) throw new Error("copy code button is not at the top");
+  await button.click();
+  await page.waitForTimeout(60);
+  const messages = await page.evaluate(() => window.__messages.slice());
+  const copied = messages.find((message) => message.type === "copyCode");
+  if (!copied) throw new Error("copyCode message missing");
+  if (copied.code !== code) throw new Error(`copyCode content mismatch: ${JSON.stringify(copied.code)}`);
+  const label = await button.textContent();
+  if (!label || !label.includes("已复制")) throw new Error("copy feedback missing");
+  if (errors.length) throw new Error(`copy code console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant code copy: top-right button sends the full code to the extension");
+}
+
 async function checkSymbolPanel(browser, baseUrl) {
   const context = await browser.newContext({ viewport: { width: 980, height: 760 } });
   await addStub(context);
@@ -663,6 +709,7 @@ async function checkEditArea(browser, baseUrl) {
   try {
     await checkAgentComposer(browser, baseUrl);
     await checkAssistantDiagnosis(browser, baseUrl);
+    await checkAssistantCodeCopy(browser, baseUrl);
     await checkSymbolPanel(browser, baseUrl);
     await checkEditArea(browser, baseUrl);
   } finally {
