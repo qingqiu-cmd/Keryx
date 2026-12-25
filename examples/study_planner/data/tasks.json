@@ -6,8 +6,10 @@
       "due_date": "2026-12-28",
       "priority": "high",
       "estimated_minutes": 45,
-      "completed": false,
-      "tags": ["python", "review"]
+      "tags": [
+        "python",
+        "review"
+      ]
     },
     {
       "id": "2",
@@ -15,8 +17,9 @@
       "due_date": "2026-12-20",
       "priority": "high",
       "estimated_minutes": 90,
-      "completed": false,
-      "tags": ["algorithms"]
+      "tags": [
+        "algorithms"
+      ]
     },
     {
       "id": "3",
@@ -24,8 +27,9 @@
       "due_date": "2027-01-05",
       "priority": "medium",
       "estimated_minutes": 60,
-      "completed": true,
-      "tags": ["reading"]
+      "tags": [
+        "reading"
+      ]
     },
     {
       "id": "4",
@@ -33,8 +37,9 @@
       "due_date": "2026-12-25",
       "priority": "low",
       "estimated_minutes": 30,
-      "completed": false,
-      "tags": ["database"]
+      "tags": [
+        "database"
+      ]
     },
     {
       "id": "5",
@@ -42,8 +47,17 @@
       "due_date": "2026-12-31",
       "priority": "medium",
       "estimated_minutes": 50,
-      "completed": false,
-      "tags": ["exam"]
+      "tags": [
+        "exam"
+      ]
+    },
+    {
+      "id": "6",
+      "title": "复习OS",
+      "due_date": "2027-01-13",
+      "priority": "medium",
+      "estimated_minutes": 30,
+      "tags": []
     }
   ]
 }

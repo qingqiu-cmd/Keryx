@@ -1,6 +1,6 @@
 """Input validation helpers."""
 
-from datetime import date
+from datetime import datetime,date
 
 VALID_PRIORITIES = {"low", "medium", "high"}
 

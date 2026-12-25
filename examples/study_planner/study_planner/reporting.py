@@ -5,9 +5,22 @@ from datetime import date, timedelta
 from .models import Task
 
 
+from datetime import date, timedelta
+
+from .models import Task
+
+
+def _as_date(value: date | str) -> date:
+    return value if isinstance(value, date) else date.fromisoformat(value)
+
+
 def overdue_tasks(tasks: list[Task]) -> list[Task]:
     today = date.today()
-    return [task for task in tasks if not task.completed and today > task.due_date]
+    return [
+        task
+        for task in tasks
+        if not task.completed and today > _as_date(task.due_date)
+    ]
 
 
 def weekly_minutes(tasks: list[Task], start: date | None = None) -> int:
@@ -15,8 +28,8 @@ def weekly_minutes(tasks: list[Task], start: date | None = None) -> int:
     end = start + timedelta(days=6)
     total = 0
     for task in tasks:
-        due = date.fromisoformat(task.due_date)
-        if start <= due < end:
+        due = _as_date(task.due_date)
+        if start <= due <= end:
             total += task.estimated_minutes
     return total
 

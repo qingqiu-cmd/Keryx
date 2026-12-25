@@ -49,13 +49,18 @@ class TaskService:
         return None
 
     def complete_task(self, task_id: str) -> Task:
-        task = self.tasks[task_id]
+        task = self.get_task(task_id)
+        if task is None:
+            raise KeyError(f"task not found: {task_id}")
         task.completed = True
         storage.save_tasks(self.tasks)
         return task
 
     def delete_task(self, task_id: str) -> None:
-        self.tasks.remove(task_id)
+        task = self.get_task(task_id)
+        if task is None:
+            raise KeyError(f"task not found: {task_id}")
+        self.tasks.remove(task)
         storage.save_tasks(self.tasks)
 
     def search(self, keyword: str) -> list[Task]:

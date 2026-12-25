@@ -4,6 +4,8 @@ from pathlib import Path
 
 from .models import Task
 
+import json
+
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "tasks.json"
 
 

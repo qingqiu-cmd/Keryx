@@ -5,22 +5,24 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Task:
-    id: str
-    title: str
-    due_date: str
-    priority: str = "medium"
-    estimated_minutes: int = 30
-    completed: bool = False
-    tags: list[str] = field(default_factory=list)
+    def __init__(self, id, title, due_date, priority="medium", estimated_minutes=30, tags=None, completed=False):
+        self.id = id
+        self.title = title
+        self.due_date = due_date
+        self.priority = priority
+        self.estimated_minutes = estimated_minutes
+        self.tags = list(tags) if tags else []
+        self.completed = bool(completed)
 
-    def to_dict(self) -> dict:
+    def to_dict(self):
         return {
             "id": self.id,
             "title": self.title,
             "due_date": self.due_date,
             "priority": self.priority,
             "estimated_minutes": self.estimated_minutes,
-            "tags": list(self.tags),
+            "tags": self.tags,
+            "completed": self.completed,
         }
 
     @classmethod
