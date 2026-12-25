@@ -82,6 +82,14 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
     await this.openPanel();
   }
 
+  isStagingUri(uri: vscode.Uri): boolean {
+    const key = uri.toString();
+    for (const entry of this.entries.values()) {
+      if (entry.stagingUri.toString() === key) return true;
+    }
+    return false;
+  }
+
   async openPanel(): Promise<void> {
     const media = vscode.Uri.joinPath(this.extensionUri, "media");
     if (!this.panel) {
@@ -154,7 +162,7 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
         await this.revealView();
       }
       void vscode.window.showInformationMessage(
-        `Keryx：已载入 ${loaded} 个文件到修改稿。在 Keryx 编辑区选择“打开修改稿”，编辑后点击“将 Keryx 修改载入文件”写回原文件。`
+        `Keryx：已载入 ${loaded} 个文件到修改稿。修改稿不能直接运行；编辑后点击“将 Keryx 修改载入文件”写回原文件，再运行原文件。`
       );
     } else if (options.panel) {
       await this.openPanel();

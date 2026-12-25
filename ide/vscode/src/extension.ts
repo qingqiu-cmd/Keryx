@@ -874,6 +874,17 @@ let activeWorkbenchView: KeryxAgentViewProvider | undefined;
 let activeAssistantPanel: KeryxAssistantPanel | undefined;
 const workspaceReviewRoots = new Map<string, string>();
 
+async function showStagingRunWarning(): Promise<void> {
+  const action = await vscode.window.showWarningMessage(
+    "这是 Keryx 暂存修改稿，不能直接运行。请先点击“将 Keryx 修改载入文件”把修改写回原文件，再重新运行原文件。",
+    { modal: true },
+    "写回修改稿"
+  );
+  if (action === "写回修改稿") {
+    await vscode.commands.executeCommand("keryx.applyEditArea");
+  }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -2470,6 +2481,20 @@ export function activate(context: vscode.ExtensionContext): void {
   register("keryx.editFiles", async (files: unknown) => {
     await editArea.loadFiles(Array.isArray(files) ? (files as EditSourceFile[]) : []);
   });
+  context.subscriptions.push(
+    vscode.tasks.onDidStartTask(async (event) => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || !editArea.isStagingUri(editor.document.uri)) return;
+      await event.execution.terminate();
+      await showStagingRunWarning();
+    }),
+    vscode.debug.onDidStartDebugSession(async (session) => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || !editArea.isStagingUri(editor.document.uri)) return;
+      await vscode.debug.stopDebugging(session);
+      await showStagingRunWarning();
+    })
+  );
   register("keryx.editWorkspace", async (input: unknown) => {
     const payload =
       input && typeof input === "object" ? (input as Record<string, unknown>) : {};
