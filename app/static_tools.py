@@ -33,8 +33,30 @@ def tool_status() -> dict:
 
 def _severity_for_ruff(code: str) -> str:
     code = (code or "").upper()
-    if code.startswith("F") or code.startswith("E9"):
+    # Ruff's F prefix is mostly correctness, but unused imports/variables and
+    # f-string bookkeeping are style hints.  Do not let those drown out real
+    # bugs as "high" in the low-risk card UI.
+    if code.startswith("E9"):
         return "high"
+    if code in {"F401", "F841", "F811", "F541"}:
+        return "low"
+    if code.startswith("F"):
+        # F632 ("Use == to compare constant literals") is a correctness hint
+        # rather than a hard runtime failure.
+        return "medium" if code == "F632" else "high"
+    if code.startswith("BLE"):
+        return "low"
+    if code.startswith("B"):
+        return "medium"
+    if code.startswith("S"):
+        # Hardcoded secrets / dangerous exec/serialization are high; the
+        # silent-except and general bandit hints are medium.
+        hard = {
+            "S102", "S105", "S106", "S107", "S301", "S302", "S307",
+            "S320", "S501", "S502", "S506", "S601", "S602", "S605",
+            "S608", "S609", "S610",
+        }
+        return "high" if code in hard else "medium"
     if code.startswith(("E", "W")):
         return "medium"
     return "low"

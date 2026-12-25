@@ -542,7 +542,7 @@ software_design/
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
 ├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 184 个自动化测试
+├── tests/                      # 185 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -562,7 +562,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前无 JDK 环境的结果是 **178 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 184 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 56 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 184 passed。测试覆盖：
+当前无 JDK 环境的结果是 **179 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 185 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 57 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 185 passed。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；

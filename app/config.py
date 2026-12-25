@@ -80,7 +80,7 @@ def _env_float(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Keryx"
-    version: str = "2.7.0"
+    version: str = "2.8.0"
     provider_requested: str = "auto"
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
