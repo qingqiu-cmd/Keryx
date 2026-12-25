@@ -1,0 +1,76 @@
+{
+  "split": "test",
+  "queries": 4,
+  "embedding": {
+    "enabled": true,
+    "model": "BAAI/bge-small-zh-v1.5",
+    "backend": "onnx",
+    "loaded": true,
+    "cached_candidates": 289,
+    "error": ""
+  },
+  "reranker": {
+    "type": "pairwise_linear",
+    "available": true,
+    "weights": "/mnt/d/TheSubmission/software_design/app/vivado/reranker_weights.json",
+    "features": [
+      "base",
+      "lex_recip",
+      "struct_recip",
+      "embed_recip",
+      "intent_match",
+      "exact_module",
+      "exact_symbol",
+      "top_module",
+      "kind_module",
+      "kind_port",
+      "kind_signal",
+      "kind_instance",
+      "kind_log",
+      "kind_constraint",
+      "kind_other"
+    ]
+  },
+  "summary": {
+    "lexical": {
+      "recall@1": 0.02523681697338874,
+      "recall@3": 0.07571045092016623,
+      "recall@5": 0.1261840848669437,
+      "recall@10": 0.22097540200810467,
+      "mrr": 0.78125,
+      "ndcg@10": 0.7302064110407036
+    },
+    "structural": {
+      "recall@1": 0.02051983584131327,
+      "recall@3": 0.07209044214438738,
+      "recall@5": 0.1247580208037581,
+      "recall@10": 0.26586092971633585,
+      "mrr": 0.75,
+      "ndcg@10": 0.7274458113388151
+    },
+    "embedding": {
+      "recall@1": 0.02523681697338874,
+      "recall@3": 0.07571045092016623,
+      "recall@5": 0.1261840848669437,
+      "recall@10": 0.21987842965180807,
+      "mrr": 0.7857142857142857,
+      "ndcg@10": 0.7350779779909078
+    },
+    "rrf": {
+      "recall@1": 0.02523681697338874,
+      "recall@3": 0.08733835789691041,
+      "recall@5": 0.14362594533206,
+      "recall@10": 0.23260330898484888,
+      "mrr": 0.875,
+      "ndcg@10": 0.8003857494388593
+    },
+    "reranker": {
+      "recall@1": 0.02523681697338874,
+      "recall@3": 0.08152440440853832,
+      "recall@5": 0.10258627364943346,
+      "recall@10": 0.17576078259298455,
+      "mrr": 0.8333333333333334,
+      "ndcg@10": 0.677230247030764
+    }
+  }
+}

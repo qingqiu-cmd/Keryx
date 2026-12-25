@@ -1,0 +1,87 @@
+# 用 VS Code REST Client 或 IntelliJ HTTP Client 打开本文件。
+@base = http://127.0.0.1:8000
+
+### 健康检查
+GET {{base}}/api/health
+
+### 生成：Python 二分查找
+POST {{base}}/api/generate
+Content-Type: application/json
+
+{
+  "prompt": "用 Python 实现二分查找，处理空数组并说明复杂度",
+  "language": "python",
+  "context": ""
+}
+
+### 生成：开放需求（需要配置模型）
+POST {{base}}/api/generate
+Content-Type: application/json
+
+{
+  "prompt": "写一个支持分页、排序和关键词搜索的用户查询服务",
+  "language": "python",
+  "context": ""
+}
+
+### 审查
+POST {{base}}/api/review
+Content-Type: application/json
+
+{
+  "code": "import sqlite3\ndef find_user(name, items=[]):\n    try:\n        sql = f\"SELECT * FROM users WHERE name = '{name}'\"\n        return sqlite3.connect('app.db').execute(sql).fetchall()\n    except:\n        pass\n",
+  "language": "python"
+}
+
+### 单元测试
+POST {{base}}/api/tests
+Content-Type: application/json
+
+{
+  "code": "def add(a, b):\n    return a + b\n",
+  "language": "python",
+  "requirement": "输入两个整数，返回它们的和"
+}
+
+### API 文档
+POST {{base}}/api/docs
+Content-Type: application/json
+
+{
+  "code": "def add(a: int, b: int) -> int:\n    \"\"\"返回两数之和。\"\"\"\n    return a + b\n",
+  "language": "python"
+}
+
+### 代码解释
+POST {{base}}/api/explain
+Content-Type: application/json
+
+{
+  "code": "def fibonacci(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n",
+  "language": "python"
+}
+
+### 错误诊断
+POST {{base}}/api/diagnose
+Content-Type: application/json
+
+{
+  "error": "Traceback (most recent call last):\n  File \"app.py\", line 12\nNameError: name 'total' is not defined",
+  "code": "print(total)",
+  "language": "python"
+}
+
+### 补全
+POST {{base}}/api/complete
+Content-Type: application/json
+
+{
+  "code": "def add(a, b):",
+  "language": "python"
+}
+
+### 历史记录
+GET {{base}}/api/history?limit=20
+
+### 清空历史
+DELETE {{base}}/api/history

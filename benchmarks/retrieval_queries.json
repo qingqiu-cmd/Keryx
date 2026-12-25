@@ -1,0 +1,14 @@
+[
+  {"id": "alu_interface", "query": "alu 端口与参数", "modules": ["alu"], "kinds": ["port", "parameter"], "split": "train"},
+  {"id": "gcc_error", "query": "为什么仿真找不到 GCC", "modules": [], "kinds": ["log_root"], "split": "train"},
+  {"id": "seg7_pins", "query": "seg7_scan 的时钟和引脚", "modules": ["seg7_scan", "fpga_top"], "kinds": ["pin", "clock"], "split": "train"},
+  {"id": "top_instances", "query": "顶层 fpga_top 的实例", "modules": ["fpga_top"], "kinds": ["instance"], "split": "train"},
+  {"id": "cpu_children", "query": "cpu_top_pipeline 的子模块", "modules": ["cpu_top_pipeline"], "kinds": ["instance"], "split": "train"},
+  {"id": "decoder_ports", "query": "decoder 的端口", "modules": ["decoder"], "kinds": ["port"], "split": "train"},
+  {"id": "dmem_ports", "query": "dmem 的端口", "modules": ["dmem"], "kinds": ["port"], "split": "train"},
+  {"id": "branch_inputs", "query": "branch_unit 的输入", "modules": ["branch_unit"], "kinds": ["port"], "split": "train"},
+  {"id": "clock_constraint", "query": "sys_clk_in 时钟约束", "modules": ["fpga_top"], "kinds": ["clock"], "split": "test"},
+  {"id": "pin_constraint", "query": "EGo1.xdc 引脚约束", "modules": [], "kinds": ["pin"], "split": "test"},
+  {"id": "regfile_ports", "query": "寄存器堆 regfile 端口", "modules": ["regfile"], "kinds": ["port"], "split": "test"},
+  {"id": "pipe_alu_select", "query": "pipe_id_ex 的 ALU 选择信号", "modules": ["pipe_id_ex"], "kinds": ["port", "signal"], "split": "test"}
+]

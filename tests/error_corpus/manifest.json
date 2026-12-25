@@ -1,0 +1,455 @@
+{
+  "schema": 1,
+  "description": "Keryx build-time fault corpus: paired broken/fixed files with root-cause labels.",
+  "created_for": "file-identity, cross-file diagnostics, root-cause ranking, fix verification, and training-data experiments",
+  "cases": [
+    {
+      "id": "file-format/html-as-json",
+      "title": "HTML 内容保存成 .json",
+      "category": "file-format",
+      "difficulty": "easy",
+      "language": "html",
+      "vscode_language_id": "json",
+      "expected_language": "html",
+      "expected_root_cause": "file.format-mismatch",
+      "should_flag": true,
+      "fix": "rename cat.json -> cat.html",
+      "why": "VS Code 按 .json 启用 JSON 语言服务，HTML 会被解析成大量无意义 JSON 错误。",
+      "references": [
+        "https://code.visualstudio.com/docs/languages/identifiers",
+        "https://www.rfc-editor.org/rfc/rfc8259"
+      ],
+      "broken_files": [
+        "broken/cat.json"
+      ],
+      "fixed_files": [
+        "fixed/cat.html"
+      ]
+    },
+    {
+      "id": "file-format/json-as-html",
+      "title": "JSON 内容保存成 .html",
+      "category": "file-format",
+      "difficulty": "easy",
+      "language": "json",
+      "vscode_language_id": "html",
+      "expected_language": "json",
+      "expected_root_cause": "file.format-mismatch",
+      "should_flag": true,
+      "fix": "rename data.html -> data.json",
+      "why": "HTML 语言服务会把 JSON 当作文本解析，无法给出 JSON 结构检查，且可能隐藏真实问题。",
+      "references": [
+        "https://code.visualstudio.com/docs/languages/identifiers",
+        "https://www.rfc-editor.org/rfc/rfc8259"
+      ],
+      "broken_files": [
+        "broken/data.html"
+      ],
+      "fixed_files": [
+        "fixed/data.json"
+      ]
+    },
+    {
+      "id": "file-format/python-as-json",
+      "title": "Python 代码保存成 .json",
+      "category": "file-format",
+      "difficulty": "easy",
+      "language": "python",
+      "vscode_language_id": "json",
+      "expected_language": "python",
+      "expected_root_cause": "file.format-mismatch",
+      "should_flag": true,
+      "fix": "rename main.json -> main.py",
+      "why": "扩展名决定 VS Code 的语言模式和提示词语言，错误扩展名会让解析器从头报错。",
+      "references": [
+        "https://code.visualstudio.com/docs/languages/identifiers"
+      ],
+      "broken_files": [
+        "broken/main.json"
+      ],
+      "fixed_files": [
+        "fixed/main.py"
+      ]
+    },
+    {
+      "id": "file-format/javascript-as-python",
+      "title": "JavaScript 内容保存成 .py",
+      "category": "file-format",
+      "difficulty": "easy",
+      "language": "javascript",
+      "vscode_language_id": "python",
+      "expected_language": "javascript",
+      "expected_root_cause": "file.format-mismatch",
+      "should_flag": true,
+      "fix": "rename app.py -> app.js",
+      "why": "当前 .py 被 Python 语言服务解析，JS 的 const/箭头函数全部变成语法错误。",
+      "references": [
+        "https://code.visualstudio.com/docs/languages/identifiers"
+      ],
+      "broken_files": [
+        "broken/app.py"
+      ],
+      "fixed_files": [
+        "fixed/app.js"
+      ]
+    },
+    {
+      "id": "file-format/json-with-comments",
+      "title": "JSON 文件包含注释",
+      "category": "file-format",
+      "difficulty": "medium",
+      "language": "jsonc",
+      "vscode_language_id": "json",
+      "expected_language": "jsonc",
+      "expected_root_cause": "file.format-mismatch",
+      "should_flag": true,
+      "fix": "rename settings.json -> settings.jsonc",
+      "why": "标准 JSON 不允许注释；VS Code 对 JSONC 使用单独的语言模式。",
+      "references": [
+        "https://www.rfc-editor.org/rfc/rfc8259",
+        "https://code.visualstudio.com/docs/languages/identifiers"
+      ],
+      "broken_files": [
+        "broken/settings.json"
+      ],
+      "fixed_files": [
+        "fixed/settings.jsonc"
+      ]
+    },
+    {
+      "id": "file-format/negative-json-html-string",
+      "title": "合法 JSON 中包含 HTML 字符串",
+      "category": "file-format",
+      "difficulty": "easy",
+      "language": "json",
+      "vscode_language_id": "json",
+      "expected_language": "json",
+      "expected_root_cause": "none",
+      "should_flag": false,
+      "fix": "no change",
+      "why": "JSON 字符串里出现 HTML 标签不等于文件格式错误，必须避免误报。",
+      "references": [
+        "https://www.rfc-editor.org/rfc/rfc8259"
+      ],
+      "broken_files": [
+        "broken/valid.json"
+      ],
+      "fixed_files": [
+        "fixed/valid.json"
+      ]
+    },
+    {
+      "id": "file-format/vscode-language-association",
+      "title": "用 VS Code files.associations 临时修正语言模式",
+      "category": "file-format",
+      "difficulty": "medium",
+      "language": "html",
+      "vscode_language_id": "json",
+      "expected_language": "html",
+      "expected_root_cause": "file.format-mismatch",
+      "should_flag": true,
+      "fix": "add .vscode/settings.json files.associations cat.json -> html",
+      "why": "有时不能立即改名；VS Code 的 files.associations 是可选的临时语言模式修正。",
+      "references": [
+        "https://code.visualstudio.com/docs/languages/overview#_adding-a-file-extension-to-a-language"
+      ],
+      "broken_files": [
+        "broken/cat.json"
+      ],
+      "fixed_files": [
+        "fixed/cat.json",
+        "fixed/.vscode/settings.json"
+      ]
+    },
+    {
+      "id": "python/mutable-default",
+      "title": "可变默认参数",
+      "category": "python",
+      "difficulty": "hard",
+      "language": "python",
+      "vscode_language_id": "python",
+      "expected_language": "python",
+      "expected_root_cause": "python.mutable-default",
+      "should_flag": true,
+      "fix": "use items=None and create a list per call",
+      "why": "默认参数在函数定义时只求值一次，跨调用共享同一个列表。",
+      "references": [
+        "https://docs.python.org/3/tutorial/controlflow.html#default-argument-values"
+      ],
+      "broken_files": [
+        "broken/queue.py"
+      ],
+      "fixed_files": [
+        "fixed/queue.py"
+      ]
+    },
+    {
+      "id": "python/late-binding-closure",
+      "title": "循环中闭包晚绑定",
+      "category": "python",
+      "difficulty": "hard",
+      "language": "python",
+      "vscode_language_id": "python",
+      "expected_language": "python",
+      "expected_root_cause": "python.late-binding",
+      "should_flag": true,
+      "fix": "bind i as a default/argument in each lambda",
+      "why": "闭包捕获变量本身而不是定义时的值，循环结束后所有函数看到最后一个 i。",
+      "references": [
+        "https://docs.python.org/3/faq/programming.html#why-do-lambdas-defined-in-a-loop-with-different-values-all-return-the-same-result"
+      ],
+      "broken_files": [
+        "broken/callbacks.py"
+      ],
+      "fixed_files": [
+        "fixed/callbacks.py"
+      ]
+    },
+    {
+      "id": "python/missing-import",
+      "title": "缺少同目录模块",
+      "category": "workspace",
+      "difficulty": "easy",
+      "language": "python",
+      "vscode_language_id": "python",
+      "expected_language": "python",
+      "expected_root_cause": "workspace.missing-import",
+      "should_flag": true,
+      "fix": "add helpers.py or remove the import",
+      "why": "工作区级检查应该看得到同目录文件，单文件审查看不到缺失模块。",
+      "references": [
+        "https://docs.python.org/3/tutorial/modules.html"
+      ],
+      "broken_files": [
+        "broken/main.py"
+      ],
+      "fixed_files": [
+        "fixed/main.py",
+        "fixed/helpers.py"
+      ]
+    },
+    {
+      "id": "javascript/loose-equality",
+      "title": "宽松相等导致类型转换",
+      "category": "javascript",
+      "difficulty": "medium",
+      "language": "javascript",
+      "vscode_language_id": "javascript",
+      "expected_language": "javascript",
+      "expected_root_cause": "javascript.loose-equality",
+      "should_flag": true,
+      "fix": "use === instead of ==",
+      "why": "== 会转换类型；例如空字符串和 false 会比较相等，可能导致分支误判。",
+      "references": [
+        "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Equality"
+      ],
+      "broken_files": [
+        "broken/compare.js"
+      ],
+      "fixed_files": [
+        "fixed/compare.js"
+      ]
+    },
+    {
+      "id": "javascript/this-binding",
+      "title": "回调里的 this 丢失",
+      "category": "javascript",
+      "difficulty": "hard",
+      "language": "javascript",
+      "vscode_language_id": "javascript",
+      "expected_language": "javascript",
+      "expected_root_cause": "javascript.this-binding",
+      "should_flag": true,
+      "fix": "use arrow function or bind(this)",
+      "why": "普通函数回调拥有自己的 this；在浏览器/定时器中会指向全局对象或 undefined。",
+      "references": [
+        "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this"
+      ],
+      "broken_files": [
+        "broken/counter.js"
+      ],
+      "fixed_files": [
+        "fixed/counter.js"
+      ]
+    },
+    {
+      "id": "javascript/case-mismatch-import",
+      "title": "import 大小写与文件名不一致",
+      "category": "workspace",
+      "difficulty": "hard",
+      "language": "javascript",
+      "vscode_language_id": "javascript",
+      "expected_language": "javascript",
+      "expected_root_cause": "workspace.case-mismatch",
+      "should_flag": true,
+      "fix": "import ./components (lowercase) or rename file to Components.js",
+      "why": "Windows 可能不报错，Linux 和 CI 会失败；工作区级检查才能发现。",
+      "references": [
+        "https://code.visualstudio.com/docs/languages/javascript"
+      ],
+      "broken_files": [
+        "broken/app.js",
+        "broken/components.js"
+      ],
+      "fixed_files": [
+        "fixed/app.js",
+        "fixed/components.js"
+      ]
+    },
+    {
+      "id": "java/public-class-mismatch",
+      "title": "public 类名和文件名不一致",
+      "category": "workspace",
+      "difficulty": "easy",
+      "language": "java",
+      "vscode_language_id": "java",
+      "expected_language": "java",
+      "expected_root_cause": "java.public-class-mismatch",
+      "should_flag": true,
+      "fix": "rename WrongName.java -> Cat.java",
+      "why": "Java 要求 public 顶层类名与文件名一致，否则 javac 报错。",
+      "references": [
+        "https://docs.oracle.com/javase/specs/jls/se21/html/jls-7.html#jls-7.6"
+      ],
+      "broken_files": [
+        "broken/WrongName.java"
+      ],
+      "fixed_files": [
+        "fixed/Cat.java"
+      ]
+    },
+    {
+      "id": "cpp/missing-virtual-destructor",
+      "title": "多态基类缺少虚析构函数",
+      "category": "cpp",
+      "difficulty": "hard",
+      "language": "cpp",
+      "vscode_language_id": "cpp",
+      "expected_language": "cpp",
+      "expected_root_cause": "cpp.virtual-destructor",
+      "should_flag": true,
+      "fix": "add virtual ~Shape() = default;",
+      "why": "通过基类指针 delete 派生对象时，非虚析构会导致派生析构不执行，未定义行为。",
+      "references": [
+        "https://isocpp.github.io/CppCoreGuidelines/#c35-a-base-class-destructor-should-be-public-and-virtual-or-protected-and-non-virtual"
+      ],
+      "broken_files": [
+        "broken/shape.hpp"
+      ],
+      "fixed_files": [
+        "fixed/shape.hpp"
+      ]
+    },
+    {
+      "id": "cpp/missing-header",
+      "title": "包含不存在的本地头文件",
+      "category": "workspace",
+      "difficulty": "easy",
+      "language": "cpp",
+      "vscode_language_id": "cpp",
+      "expected_language": "cpp",
+      "expected_root_cause": "workspace.missing-header",
+      "should_flag": true,
+      "fix": "add math_utils.h or remove the include",
+      "why": "工作区级检查能发现同目录头文件缺失，单文件检查只能看到 include 语句。",
+      "references": [
+        "https://isocpp.github.io/CppCoreGuidelines/#c1-organize-related-declarations-together"
+      ],
+      "broken_files": [
+        "broken/main.cpp"
+      ],
+      "fixed_files": [
+        "fixed/main.cpp",
+        "fixed/math_utils.h"
+      ]
+    },
+    {
+      "id": "verilog/output-wire-assign",
+      "title": "output wire 在 always 中赋值",
+      "category": "verilog",
+      "difficulty": "easy",
+      "language": "verilog",
+      "vscode_language_id": "verilog",
+      "expected_language": "verilog",
+      "expected_root_cause": "verilog.output-wire-assign",
+      "should_flag": true,
+      "fix": "change output wire to output reg",
+      "why": "过程赋值只能驱动变量；xvlog 会直接报错。",
+      "references": [
+        "https://docs.amd.com/r/en-US/ug901-vivado-synthesis"
+      ],
+      "broken_files": [
+        "broken/led_counter.v"
+      ],
+      "fixed_files": [
+        "fixed/led_counter.v"
+      ]
+    },
+    {
+      "id": "verilog/blocking-in-sequential",
+      "title": "时序 always 使用阻塞赋值",
+      "category": "verilog",
+      "difficulty": "hard",
+      "language": "verilog",
+      "vscode_language_id": "verilog",
+      "expected_language": "verilog",
+      "expected_root_cause": "verilog.blocking-assignment",
+      "should_flag": true,
+      "fix": "use <= inside clocked always",
+      "why": "时序逻辑应使用非阻塞赋值；阻塞赋值会在仿真/综合中引入顺序依赖和意外行为。",
+      "references": [
+        "https://docs.amd.com/r/en-US/ug901-vivado-synthesis"
+      ],
+      "broken_files": [
+        "broken/counter.v"
+      ],
+      "fixed_files": [
+        "fixed/counter.v"
+      ]
+    },
+    {
+      "id": "verilog/width-mismatch",
+      "title": "端口位宽不匹配",
+      "category": "verilog",
+      "difficulty": "medium",
+      "language": "verilog",
+      "vscode_language_id": "verilog",
+      "expected_language": "verilog",
+      "expected_root_cause": "verilog.width-mismatch",
+      "should_flag": true,
+      "fix": "connect 4-bit internal wire to 4-bit child output",
+      "why": "8 位信号连接 4 位端口会被截断，综合工具可能只警告，但功能错误常很难查。",
+      "references": [
+        "https://docs.amd.com/r/en-US/ug901-vivado-synthesis"
+      ],
+      "broken_files": [
+        "broken/top.v"
+      ],
+      "fixed_files": [
+        "fixed/top.v"
+      ]
+    },
+    {
+      "id": "xdc/duplicate-pin",
+      "title": "同一个封装引脚约束到两个端口",
+      "category": "xdc",
+      "difficulty": "medium",
+      "language": "xdc",
+      "vscode_language_id": "tcl",
+      "expected_language": "xdc",
+      "expected_root_cause": "xdc.duplicate-pin",
+      "should_flag": true,
+      "fix": "assign each port a unique PACKAGE_PIN",
+      "why": "XDC 同一物理引脚被两个端口占用时，Vivado 会报约束冲突。",
+      "references": [
+        "https://docs.amd.com/r/en-US/ug903-vivado-using-constraints"
+      ],
+      "broken_files": [
+        "broken/pins.xdc"
+      ],
+      "fixed_files": [
+        "fixed/pins.xdc"
+      ]
+    }
+  ]
+}

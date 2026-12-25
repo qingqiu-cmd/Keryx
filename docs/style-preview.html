@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vivado 报告文案风格预览 · Keryx</title>
+  <style>
+    :root {
+      --page-bg: #e9e9e6;
+      --page-text: #17191c;
+      --page-muted: #5f666e;
+      --line: #d4d7db;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--page-bg); }
+    body {
+      margin: 0;
+      color: var(--page-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .page {
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 38px 34px 56px;
+    }
+    .page-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 28px;
+      align-items: end;
+      padding-bottom: 22px;
+      border-bottom: 1px solid #c9ccd0;
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #69717a;
+      font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+      font-size: 11px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      font-weight: 650;
+      letter-spacing: -.02em;
+    }
+    .lead {
+      max-width: 760px;
+      margin: 10px 0 0;
+      color: var(--page-muted);
+      font-size: 14px;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      gap: 6px 22px;
+      margin: 0;
+      padding: 10px 14px;
+      border: 1px solid #cfd2d5;
+      background: #f4f4f1;
+      color: #4d555e;
+      font-size: 11px;
+    }
+    .facts dt { color: #7a828b; font-size: 10px; }
+    .facts dd { margin: 0 0 4px; font-family: Consolas, "SFMono-Regular", Menlo, monospace; }
+    .preview-note {
+      display: flex;
+      gap: 8px;
+      margin: 16px 0 22px;
+      color: #646b73;
+      font-size: 12px;
+    }
+    .preview-note strong { color: #3c444c; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .style-card {
+      min-width: 0;
+      border: 1px solid #c9ccd0;
+      background: #f7f7f4;
+      box-shadow: 0 1px 0 rgba(0,0,0,.04);
+    }
+    .style-head {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid #d8dadc;
+    }
+    .style-index {
+      color: #7b838c;
+      font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+      font-size: 10px;
+      padding-top: 3px;
+    }
+    .style-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+    }
+    .style-head p {
+      margin: 3px 0 0;
+      color: #66707a;
+      font-size: 11px;
+    }
+    .swatches { display: flex; gap: 4px; padding-top: 3px; }
+    .swatches i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.12); }
+    .mock {
+      margin: 14px;
+      overflow: hidden;
+      border: 1px solid var(--mock-border);
+      background: var(--mock-bg);
+      color: var(--mock-text);
+      font-family: var(--mock-font);
+      font-size: var(--mock-size);
+      line-height: 1.5;
+    }
+    .mock-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--mock-border);
+      background: var(--mock-top);
+      color: var(--mock-muted);
+      font-size: var(--mock-small);
+    }
+    .dots { display: inline-flex; gap: 3px; }
+    .dots i { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--mock-dot); }
+    .mock-title { color: var(--mock-text); font-weight: 600; }
+    .mock-top .grow { flex: 1; }
+    .mock-menu {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--mock-border);
+      background: var(--mock-menu-bg);
+    }
+    .mock-menu span {
+      padding: 2px 6px;
+      border: 1px solid var(--mock-border);
+      background: var(--mock-bg);
+      color: var(--mock-muted);
+      font-size: var(--mock-small);
+    }
+    .mock-body { padding: var(--mock-pad); }
+    .mock-kicker {
+      color: var(--mock-muted);
+      font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+      font-size: var(--mock-small);
+      letter-spacing: .03em;
+      text-transform: uppercase;
+    }
+    .mock-h {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 3px 0 2px;
+    }
+    .mock-h h3 { margin: 0; font-size: var(--mock-h3); font-weight: 650; }
+    .mock-project { color: var(--mock-muted); font-size: var(--mock-small); }
+    .status {
+      display: inline-block;
+      padding: 2px 6px;
+      border: 1px solid var(--mock-status-border);
+      background: var(--mock-status-bg);
+      color: var(--mock-status-text);
+      font-size: var(--mock-small);
+      font-weight: 600;
+    }
+    .mock-alert {
+      margin: 12px 0;
+      padding: 9px 10px;
+      border: 1px solid var(--mock-alert-border);
+      border-left: 3px solid var(--mock-alert-accent);
+      background: var(--mock-alert-bg);
+    }
+    .mock-alert strong { display: block; margin-bottom: 2px; }
+    .mock-alert p { margin: 0; color: var(--mock-muted); }
+    .mock-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .mock-btn {
+      display: inline-block;
+      padding: 4px 9px;
+      border: 1px solid var(--mock-btn-border);
+      background: var(--mock-btn-bg);
+      color: var(--mock-btn-text);
+      font-size: var(--mock-small);
+      font-weight: 600;
+    }
+    .mock-btn.primary { background: var(--mock-primary); border-color: var(--mock-primary); color: var(--mock-primary-text); }
+    .mock-facts {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin: 12px 0;
+    }
+    .mock-fact { padding: 7px; border: 1px solid var(--mock-border); background: var(--mock-panel); }
+    .mock-fact span { display: block; color: var(--mock-muted); font-size: var(--mock-small); }
+    .mock-fact strong { display: block; margin-top: 2px; font-size: var(--mock-value); font-weight: 650; }
+    .mock-section { margin-top: 12px; }
+    .mock-section-title { display: block; margin-bottom: 4px; color: var(--mock-muted); font-size: var(--mock-small); font-weight: 650; }
+    .mock-list { margin: 0; padding-left: 18px; color: var(--mock-text); }
+    .mock-list li + li { margin-top: 3px; }
+    .mock-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    .mock-table td { padding: 4px 0; border-top: 1px solid var(--mock-border); }
+    .mock-table td:last-child { text-align: right; color: var(--mock-muted); }
+    .mock-empty {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px dashed var(--mock-border);
+      color: var(--mock-muted);
+    }
+    .mock-empty p { margin: 0 0 6px; }
+    .mock-ok { color: var(--mock-ok); font-weight: 600; }
+    .mock-warn { color: var(--mock-warn); font-weight: 600; }
+    .drawio {
+      --mock-bg: #fbfbfa; --mock-panel: #f3f3f1; --mock-top: #e8e8e6; --mock-menu-bg: #f2f2f0;
+      --mock-border: #c9c9c6; --mock-text: #1c1c1c; --mock-muted: #656565; --mock-small: 10px;
+      --mock-font: "Segoe UI", "Microsoft YaHei", sans-serif; --mock-size: 11px; --mock-h3: 15px; --mock-value: 18px;
+      --mock-dot: #8e8e8b; --mock-status-bg: #f3eee3; --mock-status-border: #c8bda8; --mock-status-text: #745d28;
+      --mock-alert-bg: #f7f3e9; --mock-alert-border: #d8ceb9; --mock-alert-accent: #b79c5c;
+      --mock-btn-bg: #fff; --mock-btn-border: #bdbdb9; --mock-btn-text: #333;
+      --mock-primary: #3f6fa0; --mock-primary-text: #fff; --mock-ok: #276b3b; --mock-warn: #9b6a20; --mock-pad: 11px;
+    }
+    .github {
+      --mock-bg: #ffffff; --mock-panel: #f6f8fa; --mock-top: #f6f8fa; --mock-menu-bg: #ffffff;
+      --mock-border: #d0d7de; --mock-text: #1f2328; --mock-muted: #59636e; --mock-small: 10px;
+      --mock-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; --mock-size: 11px; --mock-h3: 15px; --mock-value: 18px;
+      --mock-dot: #afb8c1; --mock-status-bg: #ffebe9; --mock-status-border: #ffcecb; --mock-status-text: #a40e26;
+      --mock-alert-bg: #fff8f6; --mock-alert-border: #ffcecb; --mock-alert-accent: #cf222e;
+      --mock-btn-bg: #f6f8fa; --mock-btn-border: #d0d7de; --mock-btn-text: #24292f;
+      --mock-primary: #1f883d; --mock-primary-text: #fff; --mock-ok: #1a7f37; --mock-warn: #9a6700; --mock-pad: 12px;
+    }
+    .stripe {
+      --mock-bg: #ffffff; --mock-panel: #f7f7fb; --mock-top: #ffffff; --mock-menu-bg: #ffffff;
+      --mock-border: #e3e3e8; --mock-text: #1a1f36; --mock-muted: #697386; --mock-small: 10px;
+      --mock-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; --mock-size: 11px; --mock-h3: 15px; --mock-value: 18px;
+      --mock-dot: #c6c6d2; --mock-status-bg: #f4f0ff; --mock-status-border: #d8ceff; --mock-status-text: #5b45d6;
+      --mock-alert-bg: #faf9ff; --mock-alert-border: #ded6ff; --mock-alert-accent: #635bff;
+      --mock-btn-bg: #ffffff; --mock-btn-border: #d8dbe5; --mock-btn-text: #1a1f36;
+      --mock-primary: #635bff; --mock-primary-text: #fff; --mock-ok: #147d64; --mock-warn: #9a6700; --mock-pad: 14px;
+    }
+    .vscode {
+      --mock-bg: #1e1e1e; --mock-panel: #252526; --mock-top: #323233; --mock-menu-bg: #2d2d30;
+      --mock-border: #3f3f46; --mock-text: #d4d4d4; --mock-muted: #969696; --mock-small: 10px;
+      --mock-font: "Segoe UI", "Microsoft YaHei", sans-serif; --mock-size: 11px; --mock-h3: 15px; --mock-value: 18px;
+      --mock-dot: #777; --mock-status-bg: #3a2b1d; --mock-status-border: #6b4f31; --mock-status-text: #e2b36d;
+      --mock-alert-bg: #2a2118; --mock-alert-border: #5c472d; --mock-alert-accent: #d7a35c;
+      --mock-btn-bg: #333337; --mock-btn-border: #4a4a52; --mock-btn-text: #d4d4d4;
+      --mock-primary: #0e639c; --mock-primary-text: #fff; --mock-ok: #73c991; --mock-warn: #d7a35c; --mock-pad: 12px;
+    }
+    .style-foot {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 0 14px 14px;
+    }
+    .tag {
+      padding: 2px 6px;
+      border: 1px solid #cfd1d4;
+      color: #5d646c;
+      font-size: 10px;
+      background: #fbfbf9;
+    }
+    .preview-footer {
+      display: grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap: 24px;
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid #c9ccd0;
+      color: #5d656e;
+      font-size: 12px;
+    }
+    .preview-footer p { margin: 0 0 6px; }
+    .legend { font-size: 11px; color: #6b737c; }
+    code { font-family: Consolas, "SFMono-Regular", Menlo, monospace; }
+    @media (max-width: 1100px) {
+      .grid { grid-template-columns: 1fr; }
+      .page-head, .preview-footer { grid-template-columns: 1fr; }
+      .facts { grid-template-columns: auto auto; justify-self: start; }
+    }
+    @media (max-width: 600px) {
+      .page { padding: 22px 14px 36px; }
+      h1 { font-size: 24px; }
+      .facts { grid-template-columns: 1fr; }
+      .mock-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">KERYX · COPY STYLE PREVIEW</p>
+        <h1>Vivado 报告文案风格预览</h1>
+        <p class="lead">同一组事实、同一组功能，只改变文字和排版。四份都来自同一个场景：检查当前的 <code>pipeline_cpu</code> 工程。</p>
+      </div>
+      <dl class="facts">
+        <div><dt>工程</dt><dd>pipeline_cpu</dd></div>
+        <div><dt>芯片</dt><dd>xc7a35tcsg324-1</dd></div>
+        <div><dt>顶层</dt><dd>fpga_top</dd></div>
+        <div><dt>日志</dt><dd>21 errors / 1 cause</dd></div>
+        <div><dt>编译检查</dt><dd>passed</dd></div>
+        <div><dt>规则 / 时序</dt><dd>0 / 47</dd></div>
+      </dl>
+    </header>
+
+    <div class="preview-note">
+      <span><strong>看什么：</strong>菜单怎么命名，状态怎么描述，失败怎么引导，空状态怎么说明。</span>
+      <span>功能不变，只比较文风。</span>
+    </div>
+
+    <main class="grid">
+      <section class="style-card drawio">
+        <header class="style-head">
+          <div class="style-index">01</div>
+          <div><h2>draw.io / diagrams.net</h2><p>短标签。少解释。详情点开。</p></div>
+          <div class="swatches"><i style="background:#fbfbfa"></i><i style="background:#e8e8e6"></i><i style="background:#3f6fa0"></i></div>
+        </header>
+        <div class="mock">
+          <div class="mock-top"><span class="dots"><i></i><i></i><i></i></span><span class="mock-title">Vivado 工程</span><span class="grow"></span><span>pipeline_cpu</span></div>
+          <div class="mock-menu"><span>检查工程</span><span>规则与时序</span><span>打开工作台</span><span>生成代码</span></div>
+          <div class="mock-body">
+            <div class="mock-kicker">检查结果</div>
+            <div class="mock-h"><h3>Vivado 工程报告</h3><span class="status">需处理</span></div>
+            <div class="mock-project">pipeline_cpu · xc7a35tcsg324-1 · fpga_top</div>
+            <div class="mock-alert">
+              <strong>未找到 GCC</strong>
+              <p>仿真器无法启动编译。</p>
+              <div class="mock-actions"><span class="mock-btn primary">查看详情</span><span class="mock-btn">重新检查</span></div>
+            </div>
+            <div class="mock-facts">
+              <div class="mock-fact"><span>错误</span><strong>21</strong></div>
+              <div class="mock-fact"><span>原因</span><strong>1</strong></div>
+              <div class="mock-fact"><span>连带</span><strong>3</strong></div>
+              <div class="mock-fact"><span>重复提示</span><strong>228</strong></div>
+            </div>
+            <table class="mock-table">
+              <tr><td>编译检查</td><td class="mock-ok">通过</td></tr>
+              <tr><td>规则检查</td><td>0</td></tr>
+              <tr><td>时序检查</td><td>47</td></tr>
+              <tr><td>EGO1 文件</td><td>bit + hex</td></tr>
+            </table>
+            <div class="mock-empty"><p>未选择工程。</p><span class="mock-btn">打开工程</span></div>
+          </div>
+        </div>
+        <div class="style-foot"><span class="tag">标签式</span><span class="tag">命令式</span><span class="tag">细节折叠</span></div>
+      </section>
+
+      <section class="style-card github">
+        <header class="style-head">
+          <div class="style-index">02</div>
+          <div><h2>GitHub</h2><p>动作导向。开发者语气。状态一句话。</p></div>
+          <div class="swatches"><i style="background:#fff"></i><i style="background:#f6f8fa"></i><i style="background:#0969da"></i></div>
+        </header>
+        <div class="mock">
+          <div class="mock-top"><span class="dots"><i></i><i></i><i></i></span><span class="mock-title">Check current project</span><span class="grow"></span><span>main</span></div>
+          <div class="mock-menu"><span>检查当前工程</span><span>运行规则和时序</span><span>打开 Keryx</span><span>生成代码</span></div>
+          <div class="mock-body">
+            <div class="mock-kicker">Check result</div>
+            <div class="mock-h"><h3>检查失败：未找到 GCC</h3><span class="status">需处理</span></div>
+            <div class="mock-project">pipeline_cpu · 21 errors</div>
+            <div class="mock-alert">
+              <strong>Vivado 找不到仿真器需要的 GCC。</strong>
+              <p>先修复 XSim，再重新运行检查。后续错误会随这个原因一起消失。</p>
+              <div class="mock-actions"><span class="mock-btn primary">重新检查</span><span class="mock-btn">查看日志</span></div>
+            </div>
+            <div class="mock-facts">
+              <div class="mock-fact"><span>根因</span><strong>1</strong></div>
+              <div class="mock-fact"><span>连带错误</span><strong>3</strong></div>
+              <div class="mock-fact"><span>编译检查</span><strong>通过</strong></div>
+              <div class="mock-fact"><span>时序检查</span><strong>47</strong></div>
+            </div>
+            <div class="mock-section"><span class="mock-section-title">当前状态</span>
+              <table class="mock-table">
+                <tr><td>代码连接</td><td class="mock-ok">未发现问题</td></tr>
+                <tr><td>引脚和时钟</td><td class="mock-ok">未发现问题</td></tr>
+                <tr><td>规则检查</td><td>0</td></tr>
+              </table>
+            </div>
+            <div class="mock-empty"><p>未选择工程。</p><p>选择一个工程，或输入 <code>.xpr</code> 路径。</p><span class="mock-btn">选择工程</span></div>
+          </div>
+        </div>
+        <div class="style-foot"><span class="tag">动作优先</span><span class="tag">短状态</span><span class="tag">空状态明确</span></div>
+      </section>
+
+      <section class="style-card stripe">
+        <header class="style-head">
+          <div class="style-index">03</div>
+          <div><h2>Stripe Docs</h2><p>先前提。再步骤。最后下一步。</p></div>
+          <div class="swatches"><i style="background:#fff"></i><i style="background:#f7f7fb"></i><i style="background:#635bff"></i></div>
+        </header>
+        <div class="mock">
+          <div class="mock-top"><span class="dots"><i></i><i></i><i></i></span><span class="mock-title">Vivado 工程检查</span><span class="grow"></span><span>文档式</span></div>
+          <div class="mock-menu"><span>检查当前工程</span><span>运行规则与时序检查</span><span>打开工作台</span><span>生成代码</span></div>
+          <div class="mock-body">
+            <div class="mock-kicker">开始之前</div>
+            <h3 style="margin:3px 0 5px;font-size:15px;">检查当前 Vivado 工程</h3>
+            <p style="margin:0 0 10px;color:var(--mock-muted);">本检查读取当前工程，并调用本地 Vivado。开始前，确认 Keryx 后端已启动。</p>
+            <div class="mock-alert">
+              <strong>未找到用于仿真的 GCC</strong>
+              <p>Vivado 的仿真器无法启动编译步骤。</p>
+            </div>
+            <div class="mock-section"><span class="mock-section-title">检查结果</span>
+              <table class="mock-table">
+                <tr><td>错误 / 根因</td><td>21 / 1</td></tr>
+                <tr><td>编译检查</td><td class="mock-ok">通过</td></tr>
+                <tr><td>规则检查</td><td>0</td></tr>
+                <tr><td>时序检查</td><td>47</td></tr>
+              </table>
+            </div>
+            <div class="mock-section"><span class="mock-section-title">下一步</span>
+              <ol class="mock-list">
+                <li>关闭 Vivado。</li>
+                <li>从安装目录的 <code>settings64.bat</code> 启动。</li>
+                <li>在 Tools → Settings → Tool Options 中检查 GCC 路径。</li>
+                <li>修复安装后，重新运行检查。</li>
+              </ol>
+            </div>
+            <div class="mock-section"><span class="mock-section-title">可以暂时忽略</span><p style="margin:0;color:var(--mock-muted);">如果不运行仿真，可以先处理其他工作，准备仿真时再回来。</p></div>
+            <div class="mock-empty"><p>未选择工程。</p><p>从工程列表中选择一个工程，或输入 <code>.xpr</code> 路径。</p><span class="mock-btn">选择工程</span></div>
+          </div>
+        </div>
+        <div class="style-foot"><span class="tag">前提</span><span class="tag">编号步骤</span><span class="tag">Next steps</span></div>
+      </section>
+
+      <section class="style-card vscode">
+        <header class="style-head">
+          <div class="style-index">04</div>
+          <div><h2>VS Code / Microsoft Learn</h2><p>IDE 命令。短句。设置和日志入口。</p></div>
+          <div class="swatches"><i style="background:#1e1e1e"></i><i style="background:#252526"></i><i style="background:#0e639c"></i></div>
+        </header>
+        <div class="mock">
+          <div class="mock-top"><span class="dots"><i></i><i></i><i></i></span><span class="mock-title">Vivado 工程报告</span><span class="grow"></span><span>pipeline_cpu</span></div>
+          <div class="mock-menu"><span>检查工程</span><span>规则与时序</span><span>打开 Keryx</span><span>生成代码</span></div>
+          <div class="mock-body">
+            <div class="mock-kicker">问题</div>
+            <div class="mock-h"><h3>未找到 GCC。</h3><span class="status">1 个问题</span></div>
+            <div class="mock-project">21 errors · 编译检查通过</div>
+            <div class="mock-alert">
+              <strong>Vivado 找不到仿真器需要的 GCC。</strong>
+              <p>检查仿真器设置，然后重新运行检查。</p>
+              <div class="mock-actions"><span class="mock-btn primary">打开仿真器设置</span><span class="mock-btn">查看日志</span><span class="mock-btn">重新检查</span></div>
+            </div>
+            <div class="mock-facts">
+              <div class="mock-fact"><span>编译</span><strong class="mock-ok">通过</strong></div>
+              <div class="mock-fact"><span>规则</span><strong>0</strong></div>
+              <div class="mock-fact"><span>时序</span><strong>47</strong></div>
+              <div class="mock-fact"><span>EGO1</span><strong>bit + hex</strong></div>
+            </div>
+            <div class="mock-section"><span class="mock-section-title">输出</span>
+              <p style="margin:0;color:var(--mock-muted);font-family:Consolas,monospace;font-size:10px;">检查完成。规则检查 0 项，时序检查 47 项。</p>
+            </div>
+            <div class="mock-empty"><p>未打开工程。</p><span class="mock-btn">打开工程</span></div>
+          </div>
+        </div>
+        <div class="style-foot"><span class="tag">命令</span><span class="tag">设置入口</span><span class="tag">输出面板</span></div>
+      </section>
+    </main>
+
+    <footer class="preview-footer">
+      <div>
+        <p><strong>已选择：GitHub。</strong>最终实现采用 GitHub 风格页面与文案，并在问题卡片中加入 Stripe Docs 的“开始之前 / 解决步骤 / 完成后”。</p>
+        <p>功能不变。GitHub 提供页面结构与语气，Stripe Docs 提供修复步骤的写法。</p>
+      </div>
+      <div class="legend">
+        <p>参考：</p>
+        <p><a href="https://www.drawio.com/docs/manual/editor/">draw.io editor docs</a> · <a href="https://docs.github.com/en/get-started/using-github/hello-world">GitHub Docs</a> · <a href="https://docs.stripe.com/get-started/use-cases/saas-subscriptions">Stripe Docs</a> · <a href="https://code.visualstudio.com/docs">VS Code Docs</a></p>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

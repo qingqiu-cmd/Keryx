@@ -1,0 +1,111 @@
+<idea-plugin>
+    <id>com.keryx.plugin</id>
+    <name>Keryx</name>
+    <vendor>Keryx</vendor>
+    <version>1.0.0</version>
+
+    <idea-version since-build="233"/>
+
+    <description><![CDATA[
+        <p><b>The herald of executable thought.</b></p>
+        <p>Keryx 是一个基于大语言模型的编码助手。本插件把本地 Keryx 后端接入 IntelliJ，
+        在编辑器中提供：</p>
+        <ul>
+            <li>自然语言生成代码并插入光标处；</li>
+            <li>审查选中代码或当前文件；</li>
+            <li>生成单元测试、API 文档和代码解释；</li>
+            <li>诊断选中的错误信息；</li>
+            <li>检查当前 Vivado 工程，或运行规则与时序检查；</li>
+            <li>扫描项目文件，检查跨文件导入、依赖和结构；</li>
+            <li>打开 Keryx 工作台、查看后端连接状态；</li>
+            <li>设置本地后端地址。</li>
+        </ul>
+        <p>插件本身不保存 API Key；密钥只配置在后端环境的 <code>.env</code> 中。</p>
+    ]]></description>
+
+    <change-notes><![CDATA[
+        <ul>
+            <li>0.3.0：增加右侧 JCEF 工具窗口，工作台、Vivado 检查和项目检查不再强制打开系统浏览器。</li>
+            <li>0.2.0：增加 Vivado 工程/规则时序入口、项目级文件检查、打开工作台和连接状态。</li>
+            <li>0.1.0：初版原型，复用本地 Keryx HTTP API。</li>
+        </ul>
+    ]]></change-notes>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="Keryx"
+                    anchor="right"
+                    secondary="false"
+                    canCloseContents="false"
+                    icon="/icons/keryx.png"
+                    factoryClass="com.keryx.plugin.KeryxToolWindowFactory"/>
+    </extensions>
+
+    <actions>
+        <group id="Keryx.MainGroup" text="Keryx" popup="true">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+
+            <action id="Keryx.Generate"
+                    class="com.keryx.plugin.GenerateAction"
+                    text="生成代码..."
+                    description="输入需求，生成代码并插入当前编辑器"/>
+            <action id="Keryx.Review"
+                    class="com.keryx.plugin.ReviewAction"
+                    text="审查代码"
+                    description="审查选中代码或当前文件"/>
+            <action id="Keryx.Tests"
+                    class="com.keryx.plugin.TestsAction"
+                    text="生成单元测试"
+                    description="为选中代码或当前文件生成测试"/>
+            <action id="Keryx.Docs"
+                    class="com.keryx.plugin.DocsAction"
+                    text="生成 API 文档"
+                    description="生成 Markdown API 文档"/>
+            <action id="Keryx.Explain"
+                    class="com.keryx.plugin.ExplainAction"
+                    text="解释代码"
+                    description="解释选中代码或当前文件"/>
+            <action id="Keryx.Diagnose"
+                    class="com.keryx.plugin.DiagnoseAction"
+                    text="诊断错误信息"
+                    description="诊断选中的错误信息或堆栈"/>
+            <separator/>
+            <separator/>
+            <action id="Keryx.VivadoCheck"
+                    class="com.keryx.plugin.VivadoCheckAction"
+                    text="检查当前 Vivado 工程"
+                    description="打开当前 .xpr 并运行编译检查">
+                <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            </action>
+            <action id="Keryx.VivadoReports"
+                    class="com.keryx.plugin.VivadoReportsAction"
+                    text="运行 Vivado 规则与时序检查"
+                    description="运行编译、report_methodology 和 check_timing">
+                <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            </action>
+            <action id="Keryx.WorkspaceReview"
+                    class="com.keryx.plugin.WorkspaceReviewAction"
+                    text="检查项目文件"
+                    description="扫描项目文件，检查跨文件导入、依赖和结构">
+                <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            </action>
+            <action id="Keryx.OpenWorkbench"
+                    class="com.keryx.plugin.OpenWorkbenchAction"
+                    text="打开 Keryx 工作台"
+                    description="在 IDE 右侧工具窗口打开本地 Keryx 工作台">
+                <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            </action>
+            <action id="Keryx.ShowProvider"
+                    class="com.keryx.plugin.ShowProviderAction"
+                    text="查看连接状态"
+                    description="查看后端版本、模型和离线/LLM 状态"/>
+            <separator/>
+            <action id="Keryx.Settings"
+                    class="com.keryx.plugin.SettingsAction"
+                    text="设置后端地址..."
+                    description="设置本地 Keryx 后端地址"/>
+        </group>
+    </actions>
+</idea-plugin>

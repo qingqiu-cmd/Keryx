@@ -1,0 +1,376 @@
+(function () {
+  const vscode = acquireVsCodeApi();
+  const large = document.body.classList.contains("large");
+  const state = {
+    workspaces: [],
+    workspace: "",
+    workbenchUrl: "",
+    status: null,
+    editor: null,
+    messages: [],
+    busy: false,
+    tab: "assistant",
+    theme: localStorage.getItem("keryx-agent-theme") || "dark",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value == null ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+  const modeLabels = {
+    generate: "生成代码",
+    review: "审查代码",
+    explain: "解释代码",
+    tests: "生成测试",
+    docs: "API 文档",
+    diagnose: "诊断错误",
+  };
+
+  function applyTheme(theme) {
+    state.theme = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = state.theme;
+    const button = $("theme-toggle");
+    if (button) button.textContent = state.theme === "dark" ? "☀" : "☾";
+    localStorage.setItem("keryx-agent-theme", state.theme);
+  }
+
+  function setStatus(status) {
+    const node = $("status");
+    if (!node) return;
+    if (!status) {
+      node.textContent = "连接中…";
+      node.className = "top-status";
+      return;
+    }
+    const connected = status.provider === "llm";
+    node.textContent = connected ? "LLM 已连接" : "离线模式";
+    node.className = "top-status " + (connected ? "ok" : "bad");
+    node.title = status.version ? `Keryx ${status.version} · ${status.provider}` : "";
+  }
+
+  function setEditor(editor) {
+    state.editor = editor;
+    const label = $("editor-label");
+    const chipName = $("file-chip-name");
+    const selection = $("file-selection");
+    if (editor && editor.file) {
+      if (label) {
+        label.textContent = `${editor.file}${editor.language ? " · " + editor.language : ""}`;
+        label.title = editor.path || editor.file;
+      }
+      if (chipName) {
+        chipName.textContent = editor.file;
+        if (editor.path) chipName.title = editor.path;
+      }
+      if (selection) {
+        selection.textContent = editor.hasSelection ? "已选" : "";
+        selection.title = editor.hasSelection ? "当前有选区" : "";
+      }
+      if (editor.language) {
+        const language = $("language");
+        if (language && [...language.options].some((option) => option.value === editor.language)) {
+          language.value = editor.language;
+        }
+      }
+    } else {
+      if (label) label.textContent = "未打开支持的代码文件";
+      if (chipName) chipName.textContent = "未打开文件";
+      if (selection) selection.textContent = "";
+    }
+  }
+
+  function setWorkspaces(workspaces, selected) {
+    state.workspaces = Array.isArray(workspaces) ? workspaces : [];
+    if (selected) state.workspace = selected;
+    const select = $("workspace-select");
+    if (select) {
+      select.innerHTML = state.workspaces.length
+        ? state.workspaces.map((workspace) => `<option value="${esc(workspace.path)}">${esc(workspace.name)}</option>`).join("")
+        : `<option value="">当前文件</option>`;
+      if (state.workspace && state.workspaces.some((workspace) => workspace.path === state.workspace)) {
+        select.value = state.workspace;
+      } else if (state.workspaces.length) {
+        state.workspace = state.workspaces[0].path;
+        select.value = state.workspace;
+      }
+    }
+    const label = $("session-workspace");
+    if (label) {
+      const selectedWorkspace = state.workspaces.find((workspace) => workspace.path === state.workspace);
+      label.textContent = selectedWorkspace ? selectedWorkspace.name : "当前工作区";
+    }
+  }
+
+  function switchTab(tab) {
+    state.tab = tab;
+    document.querySelectorAll(".tab").forEach((button) => {
+      const active = button.dataset.tab === tab;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    $("assistant-panel")?.classList.toggle("hidden", tab !== "assistant");
+    $("workspace-panel")?.classList.toggle("hidden", tab !== "workspace");
+    if (tab === "workspace") {
+      const frame = $("workbench-frame");
+      if (frame && state.workbenchUrl && !frame.src) frame.src = state.workbenchUrl;
+    }
+  }
+
+  function actionButtons(message, index, options) {
+    const buttons = [];
+    if (options.code) {
+      buttons.push(`<button class="btn" data-action="open-code" data-index="${index}">在 VS Code 打开</button>`);
+    }
+    if (!large) {
+      buttons.push(`<button class="btn" data-action="workspace" data-index="${index}">在工作区编辑</button>`);
+    }
+    buttons.push(`<button class="btn" data-action="open-full" data-index="${index}">打开完整工作台</button>`);
+    return `<div class="actions">${buttons.join("")}</div>`;
+  }
+
+  function renderIssue(issue) {
+    const line = issue.line ? `第 ${esc(issue.line)} 行 · ` : "";
+    return `<div class="issue ${esc(issue.severity || "info")}">
+      <div class="issue-title">${line}${esc(issue.title || "")}</div>
+      <div class="issue-message">${esc(issue.message || "")}</div>
+      ${issue.suggestion ? `<div class="issue-suggestion">建议：${esc(issue.suggestion)}</div>` : ""}
+    </div>`;
+  }
+
+  function renderAssistant(message, index) {
+    if (message.error) {
+      return `<div class="msg assistant"><div class="error-box">${esc(message.error)}</div><div class="msg-meta">${esc(modeLabels[message.mode] || message.mode || "")}</div></div>`;
+    }
+    const data = message.data || {};
+    const mode = message.mode || "";
+    let body = "";
+    let code = "";
+    let title = data.title || modeLabels[mode] || "Keryx";
+    const warnings = message.meta && Array.isArray(message.meta.warnings) ? message.meta.warnings : [];
+    if (mode === "review") {
+      const issues = Array.isArray(data.issues) ? data.issues : [];
+      const optimizations = Array.isArray(data.optimizations) ? data.optimizations : [];
+      body = `<div class="score">${esc(data.score ?? "?")}/100</div>
+        <p>${esc(data.summary || "")}</p>
+        ${issues.map(renderIssue).join("")}
+        ${optimizations.length ? `<p><b>优化建议</b></p><ul>${optimizations.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}`;
+    } else if (mode === "generate") {
+      code = data.code || "";
+      body = `<p>${esc(data.explanation || "")}</p>
+        <div class="code-scroll"><pre class="code">${esc(code)}</pre></div>`;
+    } else if (mode === "tests") {
+      code = data.test_code || "";
+      const cases = Array.isArray(data.cases) ? data.cases : [];
+      body = `<p>${esc(data.title || "")}</p>
+        ${cases.length ? `<ul>${cases.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
+        <div class="code-scroll"><pre class="code">${esc(code)}</pre></div>
+        ${data.how_to_run ? `<p class="meta-line">${esc(data.how_to_run)}</p>` : ""}`;
+    } else if (mode === "docs") {
+      body = `<div class="code-scroll"><pre class="markdown">${esc(data.doc_markdown || "")}</pre></div>`;
+    } else if (mode === "explain") {
+      const points = Array.isArray(data.points) ? data.points : [];
+      body = `<p>${esc(data.summary || "")}</p>
+        ${points.length ? `<ul>${points.map((point) => `<li>${esc(point.text || "")}</li>`).join("")}</ul>` : ""}
+        ${data.complexity ? `<p class="meta-line">复杂度：${esc(data.complexity)}</p>` : ""}`;
+    } else if (mode === "diagnose") {
+      const causes = Array.isArray(data.likely_causes) ? data.likely_causes : [];
+      body = `<p>${esc(data.summary || "")}</p>
+        ${causes.length ? `<ul>${causes.map((cause) => `<li><b>${esc(cause.cause || "")}</b>：${esc(cause.explanation || "")}</li>`).join("")}</ul>` : ""}`;
+    } else {
+      body = `<pre class="markdown">${esc(JSON.stringify(data, null, 2))}</pre>`;
+    }
+    return `<div class="msg assistant">
+      <div class="card">
+        <div class="card-head"><span class="card-title">${esc(title)}</span><span class="mode-badge">${esc(modeLabels[mode] || mode)}</span></div>
+        <div class="card-body">${body}${actionButtons(message, index, { code: Boolean(code) })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
+      </div>
+    </div>`;
+  }
+
+  function renderMessages() {
+    const container = $("messages");
+    const empty = $("empty");
+    if (!container) return;
+    container.querySelectorAll(".msg").forEach((node) => node.remove());
+    if (!state.messages.length) {
+      empty?.classList.remove("hidden");
+      return;
+    }
+    empty?.classList.add("hidden");
+    const html = state.messages.map((message, index) => {
+      if (message.role === "user") {
+        return `<div class="msg user"><div class="bubble">${esc(message.text)}</div><div class="msg-meta">${esc(modeLabels[message.mode] || message.mode)}</div></div>`;
+      }
+      if (message.role === "assistant") return renderAssistant(message, index);
+      return `<div class="msg assistant"><div class="error-box">${esc(message.error || message.text || "")}</div></div>`;
+    }).join("");
+    container.insertAdjacentHTML("beforeend", html);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function setBusy(busy) {
+    state.busy = Boolean(busy);
+    const send = $("send");
+    if (send) {
+      send.disabled = state.busy;
+      send.textContent = state.busy ? "·" : "↑";
+    }
+    const hint = $("toolbar-hint");
+    if (hint) hint.textContent = state.busy ? "处理中…" : "Ctrl+Enter";
+  }
+
+  function needsPrompt(mode) {
+    return mode === "generate" || mode === "diagnose";
+  }
+
+  function run(mode) {
+    if (state.busy) return;
+    const promptNode = $("prompt");
+    const prompt = promptNode ? promptNode.value.trim() : "";
+    if (needsPrompt(mode) && !prompt) {
+      promptNode?.focus();
+      state.messages.push({
+        role: "assistant",
+        mode,
+        error: mode === "generate" ? "请先描述要生成什么。" : "请先粘贴错误信息。",
+      });
+      renderMessages();
+      return;
+    }
+    const language = $("language")?.value || "python";
+    state.messages.push({ role: "user", mode, text: prompt || `（${modeLabels[mode] || mode}当前编辑器代码）` });
+    renderMessages();
+    if (promptNode) promptNode.value = "";
+    setBusy(true);
+    vscode.postMessage({ type: "run", mode, prompt, language, workspace: state.workspace });
+  }
+
+  function bind() {
+    document.querySelectorAll(".tab").forEach((button) => {
+      button.addEventListener("click", () => switchTab(button.dataset.tab));
+    });
+    document.querySelectorAll("[data-mode]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const mode = button.dataset.mode;
+        if ($("mode")) $("mode").value = mode;
+        if (mode === "generate") $("prompt")?.focus();
+        else run(mode);
+      });
+    });
+    document.querySelectorAll("[data-action='vivado']").forEach((button) => {
+      button.addEventListener("click", () => vscode.postMessage({ type: "openVivado", workspace: state.workspace }));
+    });
+    $("theme-toggle")?.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
+    $("open-large")?.addEventListener("click", () => vscode.postMessage({
+      type: "openLarge",
+      messages: state.messages,
+      workspace: state.workspace,
+    }));
+    $("open-full")?.addEventListener("click", () => vscode.postMessage({ type: "openFull", workspace: state.workspace }));
+    $("session-workbench")?.addEventListener("click", () => vscode.postMessage({ type: "openFull", workspace: state.workspace }));
+    $("new-session")?.addEventListener("click", () => {
+      state.messages = [];
+      renderMessages();
+    });
+    $("send")?.addEventListener("click", () => run($("mode")?.value || "generate"));
+    $("prompt")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        run($("mode")?.value || "generate");
+      }
+    });
+    $("workspace-select")?.addEventListener("change", (event) => {
+      state.workspace = event.target.value;
+      vscode.postMessage({ type: "selectWorkspace", workspace: state.workspace });
+      setWorkspaces(state.workspaces, state.workspace);
+    });
+    $("messages")?.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const index = Number(button.dataset.index || "-1");
+      const message = state.messages[index];
+      const action = button.dataset.action;
+      if (action === "workspace") {
+        if (large) vscode.postMessage({ type: "openFull", workspace: state.workspace });
+        else switchTab("workspace");
+        return;
+      }
+      if (action === "open-full") {
+        vscode.postMessage({ type: "openFull", workspace: state.workspace, mode: message?.mode || "" });
+        return;
+      }
+      if (action === "open-code" && message && message.data) {
+        const data = message.data;
+        const code = message.mode === "tests" ? data.test_code || "" : data.code || "";
+        if (code) {
+          vscode.postMessage({
+            type: "openCode",
+            code,
+            language: data.language || $("language")?.value || "python",
+            title: data.title || modeLabels[message.mode] || "Keryx",
+          });
+        }
+      }
+    });
+  }
+
+  window.addEventListener("message", (event) => {
+    const message = event.data || {};
+    switch (message.type) {
+      case "init":
+        if (message.theme === "dark" || message.theme === "light") applyTheme(message.theme);
+        setStatus(message.status);
+        setWorkspaces(message.workspaces, message.workspace);
+        setEditor(message.editor);
+        if (Array.isArray(message.messages)) {
+          state.messages = message.messages;
+          renderMessages();
+        }
+        state.workbenchUrl = message.workbenchUrl || "";
+        if (state.workbenchUrl && $("workbench-frame") && !$("workbench-frame").src) {
+          $("workbench-frame").src = state.workbenchUrl;
+        }
+        break;
+      case "workspaces":
+        setWorkspaces(message.workspaces, message.workspace);
+        break;
+      case "editor":
+        setEditor(message.editor);
+        break;
+      case "status":
+        setStatus(message.status);
+        break;
+      case "busy":
+        setBusy(message.busy);
+        break;
+      case "result":
+        state.messages.push({ role: "assistant", mode: message.mode, data: message.data, meta: message.meta });
+        setBusy(false);
+        renderMessages();
+        break;
+      case "error":
+        state.messages.push({ role: "assistant", mode: message.mode, error: message.error });
+        setBusy(false);
+        renderMessages();
+        break;
+    }
+  });
+
+  // Respect the IDE theme on first open; the explicit toggle still wins afterward.
+  if (!localStorage.getItem("keryx-agent-theme")) {
+    const dark = document.body.classList.contains("vscode-dark")
+      || document.body.classList.contains("vscode-high-contrast")
+      || window.matchMedia("(prefers-color-scheme: dark)").matches;
+    applyTheme(dark ? "dark" : "light");
+  } else {
+    applyTheme(state.theme);
+  }
+  bind();
+  renderMessages();
+  setStatus(null);
+  vscode.postMessage({ type: "ready" });
+})();

@@ -1,0 +1,485 @@
+# Keryx
+
+![Keryx](app/static/logo.png)
+
+> **Keryx** · The herald of executable thought.
+> 接入真实项目现场、调用真实工具链、给出可验证证据的项目级诊断与代码助手。
+
+Keryx 现在的第一垂直领域是 **Vivado 工程诊断**：读取真实 `.xpr`、`vivado.log`、
+Verilog/SystemVerilog 和 XDC，能调用的地方调用真实 Vivado XSim（`xvlog`/`xelab`），
+把“根因、级联、噪声、源码位置、工具输出”放在同一份报告里。
+
+它仍然保留完整的代码生成/审查/测试/文档/CLI/IDE 工作流，但项目定位已经从
+“通用 AI 代码工具”转向“项目现场证据驱动的工程助手”。大模型是可选的解释层，
+不是唯一能力来源。
+
+界面采用 GitHub 风格：白色画布、细边框卡片、绿色主按钮、issue 标签和问题式报告；保留左侧工具面板、中央工作区、右侧属性面板、底部状态栏；默认浅色，可切换深色。
+
+Keryx 是一个面向课程设计和作品展示的完整工程：它不只是调用一次模型 API，
+而是把**需求解析、规范检索、代码生成、静态检查、自动修复、单文件审查、
+多文件项目检查、测试生成、API 文档、错误诊断、CLI 和 IDE 集成**串成了一条
+可执行的闭环。
+
+项目默认**不需要 API Key** 也能启动和演示；配置任意 OpenAI 兼容服务后，
+即可处理开放式的自然语言需求。
+
+![Keryx Vivado 工程诊断](docs/screenshots/vivado.png)
+
+## Vivado 工程诊断（第一垂直领域）
+
+这部分的输入不是“贴一段代码”，而是**真实工程现场**：
+
+```text
+.xpr                                → 工程/器件/顶层/文件集
+vivado.log                          → ERROR / CRITICAL WARNING / WARNING
+rtl/*.v, rtl/*.sv                   → 模块、端口、实例关系
+board/*.xdc                         → 引脚、时钟、约束冲突
+D:/CPU_Design/.../bitstreams/*.bit  → EGO1 虚拟板产物盘点
+```
+
+当前实现能做：
+
+- **工程模型**：解析 `.xpr` 的 `$PPRDIR/$PSRCDIR`、DesignSrcs/Constrs/SimulationSrcs、TopModule；
+- **日志分流**：把 `Spawn failed` 这类重复错误和上游的 `Vivado 12-13340`
+  区分开，再把 `USF-XSim-62`、`Vivado 12-4473` 标成级联；
+- **RTL 轻量跨文件检查**：重复模块、未知端口、重复端口连接、未连接输入、缺少顶层；
+- **XDC 检查**：同一端口多个 PACKAGE_PIN、同一引脚多个端口、IOSTANDARD 冲突、
+  未约束顶层端口、`create_clock` 目标不存在；
+- **真实工具链证据**：调用 Windows Vivado 的 `xvlog` + `xelab`，在临时目录中编译
+  设计源并 elaborate 顶层；结果带 exit code、耗时、原始终端输出和原文错误行；
+- **方法学与时序**：只读打开工程、使用已有 `synth run`，真实运行
+  `report_methodology` 与 `check_timing`，把规则/检查类型计数和 I/O 缺失原因展示出来；
+- **EGO1 确认式打包**：用户明确选择 `.bit`、`.hex`，可选 `.hwh/.xsa`，勾选确认后生成带
+  manifest 和 SHA256 的 ZIP；工具不替用户猜 bit/hex，也不自动烧录；
+- **Vivado 内菜单**：通过 `Vivado_init.tcl` + `create_gui_custom_command` 注册
+  `Tools > Custom Commands` 菜单，可在 Vivado 内直接打开当前工程报告或代码生成页；
+- **API / CLI / Web / VS Code / Vivado 入口**：共享同一套后端证据模型。
+
+本机实测（真实 CPU 工程 `FiveStagedPipilineCPU_20261217_seg`）：
+
+```text
+Vivado 2024.2
+器件 xc7a35tcsg324-1
+顶层 fpga_top
+13 个设计源、24 个仿真、1 个 XDC
+日志 21 个 ERROR：根因 [Vivado 12-13340] XSim 找不到 GCC ×13
+级联：[Common 17-180] ×13、[USF-XSim-62] ×4、[Vivado 12-4473] ×4
+噪声：filemgmt 56-199 ×228
+真实 xvlog/xelab：passed（exit=0）
+report_methodology：Checks found 0，违规规则 0 类
+check_timing：no_input_delay=9，no_output_delay=38（共 47 项 MEDIUM，已由 false_path 标记）
+RTL：17 个模块、16 条实例关系，未发现端口连接问题
+XDC：50 条引脚约束、1 条时钟约束，未发现约束冲突
+EGO1 标准模式：.bit + .hex 已齐备；确认式打包：standard，约 117 KB
+```
+
+这个例子体现了产品的价值：**日志里最后一条错误不是根因，模型是否聪明也不是关键；
+关键是能把证据链串起来，并让真实工具输出可复现的结论。** 报告采用 GitHub issue 式卡片：摘要、检查结果、问题说明和证据；修复步骤按 Stripe Docs 的结构分成“开始之前 / 解决步骤 / 完成后”。原始日志和规则 ID 折叠在“高级”里。
+
+### 使用
+
+网页：打开 `Vivado 工程` 视图，选择扫描到的工程或填 `.xpr` 路径。勾选
+“调用 Vivado xvlog/xelab”可以得到真实编译/elaborate 证据。
+
+```bash
+keryx vivado D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr --run-tool
+keryx vivado ... --run-reports
+keryx vivado ... --run-tool --run-reports --json
+
+# 显式确认后才打包；bit/hex 不自动选择
+keryx vivado-bundle D:/CPU_Design/.../pipeline_cpu.xpr \
+  --bit D:/CPU_Design/.../bitstreams/fpga_top_main_seg.bit \
+  --hex D:/CPU_Design/.../program/program.hex --confirm
+```
+
+VS Code：在资源管理器中右键 `.xpr` → `Keryx: 检查当前 Vivado 工程`，扩展会打开
+网页并自动运行编译检查；`Keryx: 运行 Vivado 规则与时序检查` 会再加规则和时序检查。
+
+Vivado 内：已通过 `Vivado_init.tcl` 注册 `Tools > Custom Commands` 菜单，
+可以 `Check current project`、`Run methodology and timing checks`、`Generate code` 和 `Open Keryx`。
+具体安装、卸载和路径见 [`ide/vivado/README.md`](ide/vivado/README.md)。
+
+环境变量见 `.env.example` 的 `KERYX_VIVADO_*`。Vivado 安装路径、允许扫描的工程目录、
+Windows 命令解释器和超时都可以配置。
+
+## 30 秒启动
+
+要求：Python 3.10+。离线演示不需要 Node、Java、C++ 工具链，也不需要联网。
+
+**推荐直接启动**（会自动创建虚拟环境并安装依赖）：
+
+```bash
+# Linux / WSL / macOS
+./start.sh
+
+# Windows
+start.bat
+```
+
+也可以手动启动：
+
+```bash
+# Linux / WSL 默认只有 python3，没有 python 命令
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt -e .
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+> 如果 `python3 -m venv` 报缺少 `ensurepip`，说明 Ubuntu/WSL 没装
+> `python3-venv`。可以 `sudo apt install python3-venv`，或使用已安装的 `uv`：
+> `uv venv && source .venv/bin/activate && uv pip install -r requirements.txt -e .`。
+> 项目启动脚本会优先使用 `uv`，没有 `uv` 才回退到 `python3 -m venv`。
+
+打开 <http://127.0.0.1:8000>。API 文档在 <http://127.0.0.1:8000/api/docs>。
+
+首次进入默认是 **Vivado 工程视图**；没有模型 Key 时会显示离线提示，但 Vivado 的
+工程/日志/RTL/XDC 检查和真实 `xvlog/xelab` 不依赖大模型。代码生成侧仍是离线演示模式：
+内置 6 个任务 × 4 种语言的可运行示例。开放需求请按下面的“接入模型”配置。
+
+## 接入大模型
+
+```bash
+cp .env.example .env
+```
+
+编辑 `.env`：
+
+```dotenv
+KERYX_PROVIDER=auto
+KERYX_LLM_BASE_URL=https://api.deepseek.com/v1
+KERYX_LLM_MODEL=deepseek-chat
+KERYX_LLM_API_KEY=sk-your-key-here
+```
+
+重启服务。Base URL 可以换成 OpenAI、通义、本地 vLLM 或 Ollama 的 OpenAI 兼容
+地址。模型不存在、Key 过期或网络失败时，系统会自动回退到离线引擎，并在
+`meta.warnings` 里明确说明，不会静默降级。
+
+> `.env` 已加入 `.gitignore`。不要把真实 Key 粘贴到提示词、截图或提交记录里。
+
+## keryx CLI
+
+`start.sh`（Linux/WSL/macOS）或 `start.bat`（Windows）会安装项目并提供 `keryx` 命令。手动安装后：
+
+```bash
+source .venv/bin/activate
+
+keryx --version
+keryx status
+keryx generate "用 Python 实现二分查找" -o solution.py --explain
+keryx review solution.py --fail-on high
+keryx tests solution.py -o test_solution.py
+keryx docs solution.py -o API.md
+keryx explain solution.py
+keryx diagnose "NameError: name 'total' is not defined" --code solution.py
+keryx complete solution.py
+keryx vivado D:/CPU_Design/project/vivado_project/project.xpr --run-tool
+keryx serve              # 启动网页工作台，等价于 uvicorn app.main:app
+```
+
+- `generate` 默认把代码输出到 stdout；`-o` 写入文件；`--json` 输出完整信封；
+- 除 `serve` 外的命令直接调用服务层，**不需要先启动网页服务**；
+- 省略输入文件时从 stdin 读取，适合管道和 CI；
+- `review --fail-on high` 会在发现 high/critical 时返回退出码 2；
+- 不带子命令运行 `keryx` 会显示帮助。
+
+## 从 VS Code 检查多个文件
+
+在 VS Code 扩展中运行 `Keryx: 检查多个文件（跨文件）`。扩展支持三种范围：
+
+1. 选择文件（可多选）；
+2. 当前打开的文件；
+3. 整个工作区（最多 80 个受支持文件）。
+
+检查会收集源码和依赖清单，调用 `/api/workspace/review`，把结果写入 VS Code 的
+“问题”面板，并自动在内置 Keryx 编辑器标签打开 `/?workspace=<session>#workspace`。工作台会
+载入同一批文件和结果；会话只保存在后端内存中 30 分钟，不写 SQLite。
+
+覆盖的问题包括：本地相对导入/模块缺失、Python 跨文件导入名称缺失、JavaScript 命名/默认导出缺失、
+循环导入或 require、requirements/pyproject/package.json/pom.xml 依赖重复或版本冲突、
+Java 同包类重复与包路径错误、C++ 本地头文件缺失和重复全局定义。静态规则之外，
+配置模型后可获得语义级补充。
+
+> 旧版顶部工具栏的“连接”只是 `/api/health` 健康检查。现在这个位置改为“项目”
+> 入口；健康检查仍在右侧“模型连接”面板中，也可点击“重新检测”。
+
+## 从 VS Code 检查 Vivado 工程
+
+VSIX 0.5.0 增加了内置工作台和自动检查入口。在资源管理器中右键 `.xpr` 可以：
+- `Keryx: 检查当前 Vivado 工程`：自动运行静态/日志检查和 `xvlog/xelab`；
+- `Keryx: 运行 Vivado 规则与时序检查`：再加 `report_methodology` 和 `check_timing`。
+扩展把路径交给 VS Code 内置 Keryx 编辑区并自动加载；不再打开系统浏览器。规则/时序检查使用已有综合结果。
+
+## 项目索引、AI 上下文与流式检查
+
+RTL 解析优先使用 tree-sitter 解析 Verilog/SystemVerilog，提取模块、端口、参数、信号和实例；原生语法不可用或解析失败时回退到轻量正则。真实 CPU 工程当前得到 17 个模块、183 个信号、16 条实例关系。
+
+新增：
+
+- 文件格式预检：`POST /api/file/identity` 根据内容、扩展名和当前 VS Code 语言模式判断 HTML/JSON/Python/JS/Verilog/XDC 等是否错配；工作区检查会生成 `file.format-mismatch` 根因。VS Code 打开文件时会给出“重新打开/重命名”动作。判定会优先信任扩展名与内容一致的代码文件，`README.md` 等文档中的代码片段（例如 XDC、Verilog）不会触发误报。构建期故障语料位于 `tests/error_corpus/`。
+- `POST /api/vivado/context`：按查询返回有字数上限的项目上下文，包括相关模块、端口、引脚/时钟约束、日志证据和诊断问题；AI 提示词和外部 agent 可以直接使用返回的 `text`。
+- 上下文检索是混合检索：BM25 词法排名 + tree-sitter 结构图（模块/端口/实例/约束）+ 查询意图 + line-level RRF 融合；命中端口/信号/实例后再做语法感知的模块声明/目标模块扩展。当前真实工程 633 个片段，检索约 10–12ms（不含 Vivado 分析），结果带 `retrieval` 字段用于解释排名。
+- `POST /api/vivado/review/stream`：SSE 流式返回阶段进度；静态检查完成后先发 `partial`，编译/规则检查继续运行，最后发 `result`。
+- 浏览器端显示进度条和“取消”按钮；取消会中断当前子进程（尽力而为），保留已经得到的静态结果。
+- `GET /api/health` 的 `permissions` 字段明确：默认只读、诊断不自动改文件、导出和生成代码需要用户显式触发。
+- 现有工具保留超时；超时/失败后可直接重新运行检查。
+- 可选 `KERYX_LLM_MODEL_FAST`：补全任务使用更快的模型，其余任务继续使用 `KERYX_LLM_MODEL`；留空则复用主模型。
+- `POST /api/generate` 和 `POST /api/review` 支持可选 `xpr_path`：服务端先调用 `/api/vivado/context`，把有界项目上下文注入提示词。`/api/review` 的上下文使用当前代码+静态问题作为查询。
+- 本地 embedding 排序：默认用本地 `BAAI/bge-small-zh-v1.5` ONNX（`~/.cache/keryx/bge-small-zh-v1.5`，约 90MB），作为第三路排名进入 RRF。没有模型时自动退回词法+结构，不影响基本检索。
+- 轻量 pairwise 学习重排器：在 `benchmarks/retrieval_queries.json` 的 8 条训练查询上学习词法/结构/embedding/意图特征。当前 4 条留出查询上 MRR 未超过 RRF（RRF 0.875，reranker 0.833），因此默认关闭；设置 `KERYX_RERANKER_ENABLED=true` 才启用。
+- 本地检索评测：`scripts/eval_retrieval.py` 计算 Recall@k / MRR / nDCG@k。它只是本地小样本代理评测，不等同于 RepoEval / CrossCodeEval 官方结果。
+- **未运行** RepoEval / CrossCodeEval：当前环境没有这两个 benchmark 的数据集、代码 FIM 模型和推理预算。没有伪造官方数字；只提交了本地小型检索评测结果 `benchmarks/retrieval_eval_results.json`。
+
+## 功能与实现
+
+| 能力 | 页面/接口 | 实现要点 |
+| --- | --- | --- |
+| 自然语言到代码 | `/api/generate` | LLM + RAG-lite 规范检索 + 静态检查 + 按需修复 |
+| 多语言支持 | 同上 | Python、Java、JavaScript、C++、Verilog/SystemVerilog；离线示例全部自带可运行入口 |
+| 代码补全 | `/api/complete` | 块结构与命名建议；支持 LLM 生成可插入文本 |
+| 代码审查 | `/api/review` | Python AST + 语言模式规则；LLM 补充语义问题；合并评分 |
+| 代码解释 | `/api/explain` | 结构摘要、数据流、复杂度、关键行 |
+| 单元测试 | `/api/tests` | 6 个内置任务给出 pytest/Jest/JUnit/C++ 测试；LLM 推断契约 |
+| API 文档 | `/api/docs` | 参数表、返回值、示例；离线结构解析 + LLM 语义文档 |
+| 错误诊断 | `/api/diagnose` | 常见错误规则库；LLM 结合堆栈和代码给修复顺序 |
+| 多文件项目检查 | `/api/workspace/review` | 本地导入/导出解析、依赖冲突、循环、Java/C++ 跨文件规则；LLM 可选补充 |
+| Vivado 工程诊断 | `/api/vivado/review` | `.xpr`/日志/RTL/XDC/真实 xvlog+xelab/产物清单 |
+| Vivado 工程扫描 | `/api/vivado/projects` | 扫描 `KERYX_VIVADO_ROOTS`，供网页和 IDE 快速选择 |
+| Vivado 方法学/时序 | `/api/vivado/review` + `run_reports=true` | 真实 `report_methodology`、`check_timing`，需已有 synth run |
+| EGO1 确认式打包 | `/api/vivado/bundle` | 用户确认 bit/hex/(hwh/xsa)，生成带 manifest/SHA256 的 ZIP |
+| keryx CLI | `keryx` | 生成、补全、审查、解释、测试、文档、诊断、Vivado 检查、状态、启动网页 |
+| IDE 集成 | `ide/vscode`、`ide/intellij`、`ide/vivado` | VS Code 内置 Workbench + 侧边栏；IntelliJ JCEF 工具窗口；Vivado Tcl 菜单 |
+| 本地历史 | `/api/history` | SQLite；只存动作元数据，不存代码正文或 Key |
+| 项目会话 | `/api/workspace/sessions/{id}` | 仅内存临时保存已载入文件，30 分钟过期，不写 SQLite |
+
+## 离线模式 vs 模型模式
+
+| | 离线演示 | 接入模型 |
+| --- | --- | --- |
+| 开放需求 | 只给骨架，不假装理解 | 生成完整实现 |
+| 内置任务 | 6 个任务 × 4 种语言，可运行 | 也可以，但由模型生成 |
+| 代码审查 | 规则检查 | 规则 + 语义审查 |
+| 多文件项目检查 | 本地导入/依赖/循环/结构规则 | 规则 + 模型语义补充 |
+| Vivado 工程诊断 | 工程/日志/RTL/XDC 静态 + 真实 xvlog/xelab | 同样可用；模型不是必需 |
+| 测试生成 | 内置用例或测试骨架 | 根据契约推断正常/边界/错误路径 |
+| 隐私 | 全部本地 | 请求会发给你配置的模型服务 |
+| 成本 | 0 | 按服务商计费 |
+
+> 离线引擎的价值不是“替代模型”，而是让项目**随时可运行、可测试、可演示**，
+> 并在模型失败时提供透明的安全回退。
+
+## 截图
+
+### 生成 + 静态检查 + 执行轨迹
+
+![生成结果](docs/screenshots/generate.png)
+
+### 代码审查
+
+![代码审查](docs/screenshots/review.png)
+
+### API 文档
+
+![API 文档](docs/screenshots/docs.png)
+
+### 多文件项目检查
+
+![多文件项目检查](docs/screenshots/workspace.png)
+
+### Vivado 工程诊断
+
+![Vivado 工程诊断](docs/screenshots/vivado.png)
+
+问题卡片采用 GitHub issue 样式，修复步骤分成“开始之前 / 解决步骤 / 完成后”；原始规则 ID、日志和工具输出折叠在“高级”里：
+
+![Vivado 流式进度](docs/screenshots/vivado-stream.png)
+
+![Vivado 问题卡片](docs/screenshots/vivado-issues.png)
+
+### EGO1 确认式打包
+
+![EGO1 确认式打包](docs/screenshots/vivado-bundle.png)
+
+深色主题与移动端截图在 [`docs/screenshots/`](docs/screenshots/)。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    U[浏览器工作台] --> API[FastAPI]
+    I[VS Code / IntelliJ] --> API
+    CLI[keryx CLI] --> S[Keryx Service 编排层]
+    API --> S[Keryx Service 编排层]
+
+    S --> R[知识检索 RAG-lite]
+    S --> P[Prompt 模板]
+    S --> LLM[OpenAI 兼容 LLM]
+    S --> O[离线模板/骨架]
+    S --> A[静态分析]
+    S --> W[多文件项目检查]
+    S --> V[Vivado 工程诊断]
+    S --> G[测试/文档/诊断生成]
+    S --> D[(SQLite 历史)]
+
+    A --> A1[Python AST]
+    A --> A2[语言模式规则]
+    V --> V1[.xpr / 日志 / RTL / XDC]
+    V --> V2[真实 xvlog/xelab]
+    V --> V3[EGO1 产物清单]
+    C --> J[JSON 响应解析]
+    G --> J
+```
+
+生成路径（Agent 流程）：
+
+```mermaid
+sequenceDiagram
+    participant User as 用户
+    participant API as Keryx API
+    participant KB as 规范库
+    participant LLM as 模型
+    participant SA as 静态分析
+
+    User->>API: prompt + language + context
+    API->>KB: 检索相关工程规范（RAG-lite）
+    API->>LLM: 结构化生成请求
+    LLM-->>API: JSON（code + explanation）
+    API->>SA: AST/规则检查
+    alt 发现 critical/high 问题
+        API->>LLM: 带问题列表做一次最小修复
+        LLM-->>API: 修复后的 JSON
+        API->>SA: 再检查一次
+    end
+    API-->>User: 代码 + 解释 + 轨迹 + warnings
+```
+
+关键设计：
+
+- 统一响应信封 `{ok, data, meta}`，前端和 IDE 插件用同一套解析逻辑；
+- 模型调用抽象为 OpenAI 兼容 `/chat/completions`，不绑定单一厂商；
+- Python 用 AST 找确定性问题，其他语言用保守模式规则，并明确告知边界；
+- 高严重度问题触发**最多一次**自动修复，避免无限循环和成本失控；
+- 模型失败时回退到离线引擎，并让前端清晰看到 `fallback` 与 `warnings`；
+- 历史只记录元数据，不把用户代码长期留存。
+
+更完整的设计见 [`docs/设计报告.md`](docs/设计报告.md)，完整文档索引见 [`docs/README.md`](docs/README.md)。
+
+## 项目结构
+
+```text
+software_design/
+├── app/
+│   ├── main.py                 # FastAPI 路由、静态文件、错误处理
+│   ├── config.py               # 无依赖 .env 加载与运行模式
+│   ├── schemas.py              # 请求/响应模型（同时是 OpenAPI 文档）
+│   ├── service.py              # 编排：模型/离线/静态检查/历史
+│   ├── llm.py                  # OpenAI 兼容客户端与 JSON 重试
+│   ├── prompts.py              # 生成、审查、测试、文档、诊断、补全提示词
+│   ├── knowledge.py            # 可解释的 RAG-lite 规范检索
+│   ├── offline.py              # 离线任务识别与骨架
+│   ├── offline_templates.py    # 24 个经过验证的示例
+│   ├── testgen.py / docgen.py  # 测试与文档生成
+│   ├── diagnose.py / explain.py
+│   ├── completion.py
+│   ├── workspace_*.py          # 多文件项目检查、依赖清单、会话
+│   ├── vivado/                 # .xpr、日志、RTL、XDC、真实工具、报告与 EGO1 打包
+│   └── analyzers/
+│       ├── python_analyzer.py  # AST 规则
+│       ├── generic_analyzer.py # JS/Java/C++ 模式规则
+│       └── review.py           # 合并、排序、评分
+├── app/static/                 # 无构建步骤的前端 + vendor 资源
+├── app/cli.py                  # keryx CLI（直接调用服务层）
+├── tests/                      # 135 个自动化测试
+├── docs/                       # 设计报告、学习路线、答辩手册、截图
+├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
+├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
+├── ide/intellij/               # Java 0.3.0 源码；本机无 JDK/SDK，未真实构建
+├── examples/                   # 提示词与 HTTP 请求示例
+├── scripts/                    # 辅助脚本
+├── requirements.txt
+├── start.bat / start.sh
+└── .env.example
+```
+
+## 测试
+
+```bash
+# 先激活环境（如果还没有，运行一次 ./start.sh 再按 Ctrl+C 停止服务）
+source .venv/bin/activate
+pytest -q
+```
+
+带完整工具链的本机验证结果：**135 passed**；本机未把 JDK 加入 PATH 时是 **129 passed + 6 skipped**。测试覆盖：
+
+- API 契约与错误输入；
+- 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
+- Python 生成的测试真实运行；
+- Python AST 与通用规则；
+- 模拟模型路径：自动修复、JSON 解析失败回退、测试语法错误回退；
+- CLI 的生成、文件输出、审查退出码和状态命令；
+- 多文件项目检查：Python 缺失导出/循环、JS 导出、Java 类重复/包路径、C++ 头文件/重复定义、依赖冲突；
+- 工作区会话、404/422 校验、历史只存元数据；
+- Vivado：XPR 工程解析、日志根因/级联/噪声、RTL 端口、XDC 冲突、方法学/时序解析、真实工具、真实 CPU 工程回归、确认式打包；
+- 响应结构、历史记录、OpenAPI 路径。
+
+详细结果和环境见 [`docs/测试报告.md`](docs/测试报告.md)。
+
+## 先进方法：已实现与可继续探索
+
+已实现：
+
+1. **Agent 化闭环**：生成 → 静态验证 → 按需修复 → 再检查；
+2. **RAG-lite 检索**：生成前检索团队规范，并返回命中的规范；
+3. **结构化输出**：所有模型调用要求 JSON，后端做解析与校验；
+4. **静态分析驱动**：Python AST、JS/Java/C++ 模式规则；
+5. **输出回退**：模型不可用时保留产品可用性；
+6. **可解释的 Agent 轨迹**：前端展示每一步检索/生成/检查/修复；
+7. **隐私友好的历史**：只存元数据；
+8. **IDE 适配层**：VS Code 内联补全 + Problems 集成 + Vivado 工程入口；
+9. **真实工具链证据**：不把模型输出当结论，而是把 `xvlog/xelab` 的 exit code 与原文输出纳入报告；
+10. **噪声/级联区分**：日志分析先找根因，再列出级联错误和噪声，而不是把最后一行当答案。
+
+适合继续做的方向：
+
+- 用 tree-sitter 解析多语言，替代部分正则规则；
+- 用向量检索/混合检索替换词面 RAG-lite，并做仓库上下文分块；
+- 在沙箱中真实运行测试，把“静态修复”升级为“测试驱动自修复”；
+- 用 LoRA/DPO 做小型领域模型微调，或根据任务复杂度路由不同模型；
+- 给代码补全做流式响应、取消和缓存，降低延迟；
+- 把 Vivado 的 `report_methodology`/`report_cdc`/`check_timing` 纳入可选报告阶段；
+- 为 EGO1 虚拟板补齐直接导入虚拟板工程的适配（当前已能确认式打包）；
+- 增加认证、限流、审计，支持团队部署。
+
+每种方法的直觉解释、适用场景和代价，见 [`docs/先进方法.md`](docs/先进方法.md)。
+
+## 安全与限制
+
+- 本服务默认面向**本机**使用，没有认证；不要直接暴露到公网；
+- 模型输出是不可信输入，必须经过测试和人工审查；
+- 服务端**不执行**用户代码；测试由你在本地运行；
+- Python 之外的语法错误主要依赖 IDE/编译器，规则检查是启发式的；
+- 评分是规则加权结果，不是安全认证；
+- 历史只保存元数据，但提示词仍会发送给你配置的模型服务；
+- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 0.5.0 已编译并打包，内置侧边栏和编辑器工作台；
+- Vivado 诊断默认不跑综合/实现，不替代 Vivado 的完整时序和硬件验证；
+- EGO1 虚拟板目前做产物盘点和确认式 ZIP 打包，不自动选择“哪一对 bit/hex 应该烧录”，也不自动导入/烧录；
+- 日志根因规则是保守的已知模式库，未知错误会明确标成“候选”，不会伪造确定根因。
+
+安全清单和 OWASP LLM Top 10 的对应关系见设计报告。
+
+## 配套学习文档（不属于工具界面）
+
+如果你基础较弱，建议按下面的顺序：
+
+1. [`docs/零基础学习路线.md`](docs/零基础学习路线.md)：7 步跑通并理解项目；
+2. [`docs/先进方法.md`](docs/先进方法.md)：把“为什么要这样设计”讲清楚；
+3. [`docs/答辩手册.md`](docs/答辩手册.md)：10 分钟演示脚本与问答；
+4. [`docs/Vivado工程诊断.md`](docs/Vivado工程诊断.md)：真实 Vivado 工程诊断的完整说明与证据链。
+
+> 这些学习文档独立于工具界面；工具本身只保留生成、补全、审查、解释、测试、文档、诊断、Vivado、CLI 和 IDE 这些核心工作流，不内置教学模式。
+
+## 许可证
+
+MIT。浏览器端 vendor 资源的许可证见
+[`app/static/vendor/NOTICE.md`](app/static/vendor/NOTICE.md)。

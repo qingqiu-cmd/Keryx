@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Keryx — The herald of executable thought. 智能代码生成与辅助工具">
+  <meta name="theme-color" content="#f6f8fa">
+  <title>Keryx · The herald of executable thought.</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/static/favicon.png">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/github.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 4.4L18.3 9l-4.4 1.9L12 15.3l-1.9-4.4L5.7 9l4.4-1.6L12 3Z"/><path d="M19 14.5l.8 1.9 1.9.8-1.9.8L19 20l-.8-2-1.9-.8 1.9-.8.8-1.9Z"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/><line x1="14" y1="4" x2="10" y2="20"/></symbol>
+    <symbol id="i-complete" viewBox="0 0 24 24"><path d="M5 5h14"/><path d="M12 5v14"/><path d="M8 19h8"/><path d="M19 9v6"/></symbol>
+    <symbol id="i-review" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-explain" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8M8 13h5"/></symbol>
+    <symbol id="i-tests" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7.5 15h9"/></symbol>
+    <symbol id="i-docs" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></symbol>
+    <symbol id="i-diagnose" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 1 14.9 3"/><path d="M20 20v-4h-4"/></symbol>
+    <symbol id="i-workspace" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5Z"/><path d="M8 12h8M8 15h5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 3v2M12 3v2M15 3v2M9 19v2M12 19v2M15 19v2M3 9h2M3 12h2M3 15h2M19 9h2M19 12h2M19 15h2"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <button class="brand" data-nav="generate" aria-label="回到Keryx首页">
+        <span class="brand-mark" aria-hidden="true">
+          <img class="brand-logo" src="/static/logo.png" alt="">
+        </span>
+        <span class="brand-copy">
+          <strong>Keryx</strong>
+          <small>The herald of executable thought.</small>
+        </span>
+      </button>
+      <div class="header-context">
+        <span class="header-divider"></span>
+        <span class="header-label">工作台</span>
+      </div>
+      <div class="header-actions">
+          <button class="provider-pill" id="provider-pill" type="button">
+            <span class="status-dot"></span>
+            <span id="provider-text">检测中</span>
+          </button>
+          <a class="icon-button" href="/api/docs" target="_blank" rel="noreferrer" title="Swagger API 文档" aria-label="打开 API 文档">
+            <svg class="icon"><use href="#i-external"></use></svg>
+          </a>
+          <button class="icon-button" id="theme-toggle" type="button" title="切换深色/浅色主题" aria-label="切换主题">
+            <svg class="icon" id="theme-icon"><use href="#i-moon"></use></svg>
+          </button>
+      </div>
+    </header>
+    <aside class="sidebar">
+      <div class="sidebar-head"><span class="panel-title">工具</span></div>
+      <label class="panel-search">
+        <svg class="icon"><use href="#i-search"></use></svg>
+        <input id="nav-search" type="search" placeholder="搜索工具" autocomplete="off" aria-label="搜索工具">
+      </label>
+
+      <div class="nav-label">工作台</div>
+      <nav class="nav" aria-label="主要功能">
+        <button class="nav-item active" data-nav="generate" aria-current="page">
+          <span class="nav-icon"><svg class="icon"><use href="#i-spark"></use></svg></span>
+          <span class="nav-text">生成代码</span>
+        </button>
+        <button class="nav-item" data-nav="complete">
+          <span class="nav-icon"><svg class="icon"><use href="#i-complete"></use></svg></span>
+          <span class="nav-text">智能补全</span>
+        </button>
+        <button class="nav-item" data-nav="review">
+          <span class="nav-icon"><svg class="icon"><use href="#i-review"></use></svg></span>
+          <span class="nav-text">代码审查</span>
+        </button>
+        <button class="nav-item" data-nav="explain">
+          <span class="nav-icon"><svg class="icon"><use href="#i-explain"></use></svg></span>
+          <span class="nav-text">代码解释</span>
+        </button>
+        <button class="nav-item" data-nav="tests">
+          <span class="nav-icon"><svg class="icon"><use href="#i-tests"></use></svg></span>
+          <span class="nav-text">单元测试</span>
+        </button>
+        <button class="nav-item" data-nav="docs">
+          <span class="nav-icon"><svg class="icon"><use href="#i-docs"></use></svg></span>
+          <span class="nav-text">API 文档</span>
+        </button>
+        <button class="nav-item" data-nav="diagnose">
+          <span class="nav-icon"><svg class="icon"><use href="#i-diagnose"></use></svg></span>
+          <span class="nav-text">错误诊断</span>
+        </button>
+        <button class="nav-item" data-nav="workspace">
+          <span class="nav-icon"><svg class="icon"><use href="#i-workspace"></use></svg></span>
+          <span class="nav-text">项目检查</span>
+        </button>
+      </nav>
+
+      <div class="nav-label">硬件</div>
+      <nav class="nav" aria-label="硬件工程">
+        <button class="nav-item" data-nav="vivado">
+          <span class="nav-icon"><svg class="icon"><use href="#i-chip"></use></svg></span>
+          <span class="nav-text">Vivado 工程</span>
+        </button>
+      </nav>
+
+      <div class="nav-label">本机</div>
+      <nav class="nav" aria-label="本机记录">
+        <button class="nav-item" data-nav="history">
+          <span class="nav-icon"><svg class="icon"><use href="#i-history"></use></svg></span>
+          <span class="nav-text">历史记录</span>
+        </button>
+      </nav>
+
+    </aside>
+
+    <main class="main" id="main">
+      <header class="topbar">
+        <div class="top-title">
+          <h1 id="page-title">生成代码</h1>
+          <p id="page-subtitle">自然语言生成可运行代码。</p>
+        </div>
+        <div class="workspace-toolbar" role="toolbar" aria-label="快捷操作">
+          <button class="tool-btn primary" id="toolbar-run" type="button" title="运行当前工具 (Ctrl+Enter)">
+            <svg class="icon"><use href="#i-spark"></use></svg><span>运行</span>
+          </button>
+          <button class="tool-btn" id="toolbar-clear" type="button" title="清空当前输入">
+            <svg class="icon"><use href="#i-trash"></use></svg><span>清空</span>
+          </button>
+          <span class="toolbar-divider"></span>
+          <button class="tool-btn" type="button" data-nav="history" title="历史记录">
+            <svg class="icon"><use href="#i-history"></use></svg><span>历史</span>
+          </button>
+          <button class="tool-btn" type="button" data-nav="workspace" title="项目检查">
+            <svg class="icon"><use href="#i-workspace"></use></svg><span>项目</span>
+          </button>
+          <button class="tool-btn" type="button" data-nav="vivado" title="Vivado 工程诊断">
+            <svg class="icon"><use href="#i-chip"></use></svg><span>Vivado</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="global-notice" id="global-notice" hidden>
+        <span class="notice-dot"></span>
+        <span id="global-notice-text"></span>
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- 生成代码 -->
+      <!-- ============================================================ -->
+      <section class="view active" id="view-generate" data-view="generate">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">01 / 需求</span>
+              <h2>输入</h2>
+              <p>描述目标、输入输出和边界条件。</p>
+            </div>
+
+            <div class="flow-strip" aria-label="Agent 流程">
+              <span>解析需求</span><b>→</b><span>检索规范</span><b>→</b><span>生成</span><b>→</b><span>静态检查</span><b>→</b><span>按需修复</span>
+            </div>
+
+            <form id="generate-form" class="stack" novalidate>
+              <label class="field">
+                <span class="field-row"><span class="field-label">需求描述</span><span class="field-hint"><span id="prompt-count">0</span> / 5000</span></span>
+                <textarea id="generate-prompt" class="prompt-input" rows="7" maxlength="5000" placeholder="例如：用 Python 实现二分查找。输入是升序整数数组和目标值，返回目标下标；不存在返回 -1。请处理空数组，并说明时间复杂度。" required></textarea>
+              </label>
+
+              <div class="field-grid">
+                <label class="field">
+                  <span class="field-label">目标语言</span>
+                  <select id="generate-language" class="select">
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="cpp">C++</option>
+                    <option value="verilog">Verilog/SystemVerilog</option>
+                    <option value="auto">自动识别</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">示例</span>
+                  <div class="chip-row" id="generate-presets">
+                    <button type="button" class="chip" data-preset="binary">二分查找</button>
+                    <button type="button" class="chip" data-preset="lru">LRU 缓存</button>
+                    <button type="button" class="chip" data-preset="twosum">两数之和</button>
+                    <button type="button" class="chip" data-preset="quick">快速排序</button>
+                  </div>
+                </div>
+              </div>
+
+              <details class="details-card">
+                <summary>添加上下文（可选）</summary>
+                <p class="hint">可选的代码、接口约定或项目规范。上下文随请求发送。</p>
+                <textarea id="generate-context" class="code-input" rows="6" maxlength="12000" spellcheck="false" placeholder="# 可选的上下文代码或接口说明"></textarea>
+              </details>
+
+              <div class="form-actions">
+                <button class="btn btn-primary" id="generate-submit" type="submit">
+                  <svg class="icon"><use href="#i-spark"></use></svg>
+                  <span>生成代码</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="generate-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+
+          <div class="pane output-pane" id="generate-output" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-orb"><svg class="icon"><use href="#i-spark"></use></svg></div>
+              <h3>结果</h3>
+              <p>运行后显示代码、解释、执行轨迹与参考规范。</p>
+              <div class="empty-points">
+                <span><b>01</b> 代码</span>
+                <span><b>02</b> 解释</span>
+                <span><b>03</b> 轨迹</span>
+                <span><b>04</b> 规范</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 智能补全 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-complete" data-view="complete">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">02 / 补全</span>
+              <h2>输入</h2>
+              <p>粘贴光标前的代码，生成续写建议。</p>
+            </div>
+            <form id="complete-form" class="stack">
+              <div class="field-row">
+                <label class="field grow">
+                  <span class="field-label">语言</span>
+                  <select id="complete-language" class="select">
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="cpp">C++</option>
+                    <option value="verilog">Verilog/SystemVerilog</option>
+                    <option value="auto">自动识别</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">示例前缀</span>
+                  <div class="chip-row">
+                    <button type="button" class="chip" data-complete-preset="py">Python 函数</button>
+                    <button type="button" class="chip" data-complete-preset="js">JS 函数</button>
+                    <button type="button" class="chip" data-complete-preset="java">Java 方法</button>
+                    <button type="button" class="chip" data-complete-preset="cpp">C++ main</button>
+                  </div>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-row"><span class="field-label">光标前的代码</span><span class="field-hint">补全内容会追加在末尾</span></span>
+                <textarea id="complete-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="def add(a, b):"></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="complete-submit" type="submit">
+                  <svg class="icon"><use href="#i-complete"></use></svg>
+                  <span>生成补全</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="complete-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="complete-output" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-orb"><svg class="icon"><use href="#i-complete"></use></svg></div>
+              <h3>未生成补全</h3>
+              <p>输入函数头或代码块开头，生成补全和命名建议。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 代码审查 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-review" data-view="review">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">03 / 审查</span>
+              <h2>输入</h2>
+              <p>粘贴待审查代码，或选择示例。</p>
+            </div>
+            <form id="review-form" class="stack">
+              <div class="field-row">
+                <label class="field grow">
+                  <span class="field-label">语言</span>
+                  <select id="review-language" class="select">
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="cpp">C++</option>
+                    <option value="verilog">Verilog/SystemVerilog</option>
+                    <option value="auto">自动识别</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">示例</span>
+                  <div class="chip-row">
+                    <button type="button" class="chip" data-review-preset="issues">填入问题代码</button>
+                    <button type="button" class="chip" data-review-preset="clean">填入规范代码</button>
+                  </div>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label">待审查代码</span>
+                <textarea id="review-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="# 把要审查的代码粘贴到这里"></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="review-submit" type="submit">
+                  <svg class="icon"><use href="#i-review"></use></svg>
+                  <span>开始审查</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="review-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="review-output" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-orb"><svg class="icon"><use href="#i-review"></use></svg></div>
+              <h3>未选择代码</h3>
+              <p>结果显示评分、问题列表、优化建议和修改方向。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 代码解释 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-explain" data-view="explain">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">04 / 解释</span>
+              <h2>输入</h2>
+              <p>粘贴待解释代码。</p>
+            </div>
+            <form id="explain-form" class="stack">
+              <div class="field-row">
+                <label class="field grow">
+                  <span class="field-label">语言</span>
+                  <select id="explain-language" class="select">
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="cpp">C++</option>
+                    <option value="verilog">Verilog/SystemVerilog</option>
+                    <option value="auto">自动识别</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">示例</span>
+                  <div class="chip-row">
+                    <button type="button" class="chip" data-explain-preset="binary">二分查找</button>
+                    <button type="button" class="chip" data-explain-preset="lru">LRU 缓存</button>
+                  </div>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label">待解释代码</span>
+                <textarea id="explain-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="# 把代码粘贴到这里"></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="explain-submit" type="submit">
+                  <svg class="icon"><use href="#i-explain"></use></svg>
+                  <span>解释代码</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="explain-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="explain-output" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-orb"><svg class="icon"><use href="#i-explain"></use></svg></div>
+              <h3>未选择代码</h3>
+              <p>解释会包含整体摘要、关键点与复杂度判断。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 单元测试 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-tests" data-view="tests">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">05 / 测试</span>
+              <h2>输入</h2>
+              <p>粘贴被测代码，可补充需求或契约。</p>
+            </div>
+            <form id="tests-form" class="stack">
+              <div class="field-row">
+                <label class="field grow">
+                  <span class="field-label">语言</span>
+                  <select id="tests-language" class="select">
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="cpp">C++</option>
+                    <option value="verilog">Verilog/SystemVerilog</option>
+                    <option value="auto">自动识别</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">示例</span>
+                  <div class="chip-row">
+                    <button type="button" class="chip" data-tests-preset="binary">二分查找</button>
+                    <button type="button" class="chip" data-tests-preset="lru">LRU 缓存</button>
+                  </div>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label">待测代码</span>
+                <textarea id="tests-code" class="code-input" rows="14" maxlength="20000" spellcheck="false" placeholder="def binary_search(nums, target): ..."></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">需求 / 契约（可选，帮助推断期望值）</span>
+                <input id="tests-requirement" class="input" type="text" maxlength="5000" placeholder="例如：在升序数组中查找 target；不存在时返回 -1。">
+              </label>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="tests-submit" type="submit">
+                  <svg class="icon"><use href="#i-tests"></use></svg>
+                  <span>生成单元测试</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="tests-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="tests-output" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-orb"><svg class="icon"><use href="#i-tests"></use></svg></div>
+              <h3>未选择代码</h3>
+              <p>测试会覆盖正常、边界和错误路径，并附带运行命令。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- API 文档 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-docs" data-view="docs">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">06 / 文档</span>
+              <h2>输入</h2>
+              <p>粘贴源代码。</p>
+            </div>
+            <form id="docs-form" class="stack">
+              <div class="field-row">
+                <label class="field grow">
+                  <span class="field-label">语言</span>
+                  <select id="docs-language" class="select">
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="cpp">C++</option>
+                    <option value="verilog">Verilog/SystemVerilog</option>
+                    <option value="auto">自动识别</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">示例</span>
+                  <div class="chip-row">
+                    <button type="button" class="chip" data-docs-preset="binary">二分查找</button>
+                    <button type="button" class="chip" data-docs-preset="lru">LRU 缓存</button>
+                  </div>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label">源代码</span>
+                <textarea id="docs-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="# 把要生成文档的代码粘贴到这里"></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="docs-submit" type="submit">
+                  <svg class="icon"><use href="#i-docs"></use></svg>
+                  <span>生成 API 文档</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="docs-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="docs-output" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-orb"><svg class="icon"><use href="#i-docs"></use></svg></div>
+              <h3>未选择代码</h3>
+              <p>生成的 Markdown 可以直接放入项目文档，也可以复制到仓库。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 错误诊断 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-diagnose" data-view="diagnose">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">07 / 诊断</span>
+              <h2>输入</h2>
+              <p>粘贴错误信息；可选附上相关代码。</p>
+            </div>
+            <form id="diagnose-form" class="stack">
+              <div class="field-row">
+                <label class="field grow">
+                  <span class="field-label">语言</span>
+                  <select id="diagnose-language" class="select">
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="cpp">C++</option>
+                    <option value="verilog">Verilog/SystemVerilog</option>
+                    <option value="auto">自动识别</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">示例</span>
+                  <div class="chip-row">
+                    <button type="button" class="chip" data-diagnose-preset="py-name">Python 未定义</button>
+                    <button type="button" class="chip" data-diagnose-preset="js-undef">JS 空对象</button>
+                    <button type="button" class="chip" data-diagnose-preset="java-npe">Java NPE</button>
+                    <button type="button" class="chip" data-diagnose-preset="cpp-segv">C++ 崩溃</button>
+                  </div>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label">错误信息 / 堆栈</span>
+                <textarea id="diagnose-error" class="code-input" rows="10" maxlength="10000" spellcheck="false" placeholder="Traceback (most recent call last):&#10;  File &quot;app.py&quot;, line 12, in &lt;module&gt;&#10;NameError: name 'total' is not defined"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">相关代码（可选）</span>
+                <textarea id="diagnose-code" class="code-input" rows="8" maxlength="20000" spellcheck="false" placeholder="# 与报错相关的代码片段"></textarea>
+              </label>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="diagnose-submit" type="submit">
+                  <svg class="icon"><use href="#i-diagnose"></use></svg>
+                  <span>诊断错误</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="diagnose-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="diagnose-output" aria-live="polite">
+            <div class="empty-state">
+              <div class="empty-orb"><svg class="icon"><use href="#i-diagnose"></use></svg></div>
+              <h3>未输入错误</h3>
+              <p>输入完整堆栈可定位到具体文件行。结果包含检查顺序和修复步骤。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 项目检查 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-workspace" data-view="workspace">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">08 / 项目</span>
+              <h2>项目文件</h2>
+              <p>选择多个文件或整个文件夹；VS Code 中运行项目检查后，结果也会自动载入这里。</p>
+            </div>
+            <div class="workspace-session-note" id="workspace-session-note" hidden></div>
+            <form id="workspace-form" class="stack" novalidate>
+              <div class="workspace-loader">
+                <label class="btn btn-primary" for="workspace-files">
+                  <svg class="icon"><use href="#i-upload"></use></svg>
+                  <span>选择文件</span>
+                  <input id="workspace-files" type="file" multiple hidden
+                         accept=".py,.java,.js,.jsx,.mjs,.cjs,.ts,.tsx,.c,.cc,.cpp,.cxx,.h,.hh,.hpp,.hxx,.txt,.toml,.json,.xml,.gradle,.kts">
+                </label>
+                <label class="btn" for="workspace-folder">
+                  <svg class="icon"><use href="#i-folder"></use></svg>
+                  <span>选择文件夹</span>
+                  <input id="workspace-folder" type="file" webkitdirectory directory multiple hidden>
+                </label>
+                <span class="hint">支持跨文件源码与 requirements / package.json / pom.xml</span>
+              </div>
+              <div class="workspace-drop" id="workspace-drop">
+                <svg class="icon"><use href="#i-workspace"></use></svg>
+                <strong>把代码文件拖到这里</strong>
+                <span>或从 VS Code 运行“检查多个文件”</span>
+              </div>
+              <div class="workspace-file-list" id="workspace-file-list">
+                <div class="empty-state compact workspace-empty">
+                  <div class="empty-orb"><svg class="icon"><use href="#i-workspace"></use></svg></div>
+                  <h3>未载入文件</h3>
+                  <p>选择文件或文件夹，或从 VS Code 运行项目检查。</p>
+                </div>
+              </div>
+              <div class="code-panel compact workspace-preview" id="workspace-preview" hidden>
+                <div class="code-toolbar">
+                  <div class="code-toolbar-left"><span class="code-lang" id="workspace-preview-path"></span></div>
+                  <div class="code-actions">
+                    <button class="code-button" id="workspace-preview-close" type="button" title="关闭预览" aria-label="关闭预览">
+                      <svg class="icon"><use href="#i-close"></use></svg>
+                    </button>
+                  </div>
+                </div>
+                <pre class="code-scroll"><code id="workspace-preview-code"></code></pre>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="workspace-submit" type="submit">
+                  <svg class="icon"><use href="#i-workspace"></use></svg>
+                  <span>检查项目</span>
+                </button>
+                <button class="btn btn-ghost" type="button" id="workspace-clear">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="workspace-output-pane">
+            <div class="result-loading" id="workspace-loading" hidden>
+              <div class="skeleton h18 w60"></div>
+              <div class="skeleton h12 space"></div>
+              <div class="skeleton code"></div>
+            </div>
+            <div class="empty-state" id="workspace-empty">
+              <div class="empty-orb"><svg class="icon"><use href="#i-workspace"></use></svg></div>
+              <h3>结果</h3>
+              <p>检查结果显示跨文件导入、依赖、循环和项目结构问题。</p>
+              <div class="empty-points">
+                <span><b>01</b> 导入</span>
+                <span><b>02</b> 依赖</span>
+                <span><b>03</b> 循环</span>
+                <span><b>04</b> 结构</span>
+              </div>
+            </div>
+            <div id="workspace-output" hidden aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- Vivado 工程 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-vivado" data-view="vivado">
+        <div class="workbench">
+          <div class="pane input-pane">
+            <div class="pane-head">
+              <span class="pane-kicker">VIVADO / 工程检查</span>
+              <h2>Vivado 工程</h2>
+              <p>检查工程、日志、代码、引脚和时钟。</p>
+            </div>
+            <form id="vivado-form" class="stack" novalidate>
+              <label class="field">
+                <span class="field-label">工程</span>
+                <select id="vivado-project-select" class="select">
+                  <option value="">正在扫描…</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">工程文件</span>
+                <input id="vivado-xpr-path" class="input" type="text" maxlength="2000"
+                       placeholder="D:\CPU_Design\...\vivado_project\pipeline_cpu.xpr">
+                <span class="hint">从上方选择工程，或粘贴 Windows / WSL 路径。文件只在本机读取。</span>
+              </label>
+              <details class="details-card">
+                <summary>日志与工具选项</summary>
+                <label class="field">
+                  <span class="field-label">日志路径</span>
+                  <input id="vivado-log-path" class="input" type="text" maxlength="2000"
+                         placeholder="留空则自动查找 vivado.log">
+                </label>
+                <label class="toggle-row">
+                  <input id="vivado-run-tool" type="checkbox">
+                  <span>
+                    <strong>编译检查（xvlog / xelab）</strong>
+                    <small>只做编译和连接检查。临时目录运行，不修改工程，不运行综合。</small>
+                  </span>
+                </label>
+                <label class="toggle-row">
+                  <input id="vivado-run-reports" type="checkbox">
+                  <span>
+                    <strong>规则与时序检查</strong>
+                    <small>只读打开工程，使用已有综合结果。首次约 20–30 秒。</small>
+                  </span>
+                </label>
+              </details>
+              <div class="hint" id="vivado-config-hint"></div>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="vivado-submit" type="submit">
+                  <svg class="icon"><use href="#i-chip"></use></svg>
+                  <span>运行检查</span>
+                </button>
+                <button class="btn btn-ghost" id="vivado-clear" type="button">清空</button>
+                <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
+              </div>
+            </form>
+          </div>
+          <div class="pane output-pane" id="vivado-output-pane">
+            <div class="result-loading" id="vivado-loading" hidden>
+              <div class="skeleton h18 w60"></div>
+              <div class="skeleton h12 space"></div>
+              <div class="skeleton code"></div>
+            </div>
+            <div class="vivado-progress" id="vivado-progress" hidden>
+              <div class="vivado-progress-head">
+                <strong id="vivado-progress-title">正在检查…</strong>
+                <button class="btn btn-mini" id="vivado-cancel" type="button">取消</button>
+              </div>
+              <div class="vivado-progress-track"><div class="vivado-progress-fill" id="vivado-progress-fill"></div></div>
+              <p class="vivado-progress-detail" id="vivado-progress-detail"></p>
+            </div>
+            <div class="empty-state" id="vivado-empty">
+              <div class="empty-orb"><svg class="icon"><use href="#i-chip"></use></svg></div>
+              <h3>检查结果</h3>
+              <p>显示日志、编译、规则、时序和修复步骤。原始日志保留在证据中。</p>
+              <div class="empty-points">
+                <span><b>01</b> 工程</span>
+                <span><b>02</b> 日志</span>
+                <span><b>03</b> 代码</span>
+                <span><b>04</b> 引脚/时钟</span>
+              </div>
+            </div>
+            <div id="vivado-output" hidden aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 历史记录 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-history" data-view="history">
+        <div class="page-heading">
+          <div>
+            <span class="pane-kicker">RECENT / LOCAL</span>
+            <h2>最近的操作</h2>
+            <p>只记录操作、语言、耗时和标题，不保存代码或密钥。数据保存在本机 SQLite。</p>
+          </div>
+          <div class="button-row">
+            <button class="btn btn-ghost" id="history-refresh" type="button">刷新</button>
+            <button class="btn btn-ghost danger-text" id="history-clear" type="button">清空</button>
+          </div>
+        </div>
+        <div class="history-list" id="history-list" aria-live="polite">
+          <div class="empty-state compact">
+            <div class="empty-orb"><svg class="icon"><use href="#i-history"></use></svg></div>
+            <h3>暂无记录</h3>
+            <p>完成一次生成、审查或诊断后显示记录。</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+      <aside class="inspector" aria-label="属性">
+        <div class="inspector-head">
+          <span class="panel-title">属性</span>
+          <span class="inspector-badge">The herald of executable thought.</span>
+        </div>
+        <section class="inspector-section">
+          <div class="inspector-label">当前工具</div>
+          <div class="inspector-value" id="inspector-view">生成代码</div>
+        </section>
+        <section class="inspector-section" id="sidebar-status">
+          <div class="inspector-label">模型连接</div>
+          <div class="status-line">
+            <span class="status-dot" id="status-dot"></span>
+            <strong id="status-title">正在检测运行模式</strong>
+          </div>
+          <p id="status-note">读取 /api/health ...</p>
+          <button class="btn btn-mini btn-full" id="health-check" type="button" data-health-check>重新检测</button>
+        </section>
+        <section class="inspector-section">
+          <div class="inspector-label">快捷键</div>
+          <dl class="shortcut-list">
+            <div><dt>运行当前工具</dt><dd><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dd></div>
+          </dl>
+        </section>
+        <section class="inspector-section">
+          <div class="inspector-label">命令行</div>
+          <code class="inspector-code">keryx status</code>
+          <code class="inspector-code">keryx serve</code>
+        </section>
+        <div class="inspector-foot">v2.0.1</div>
+      </aside>
+    <footer class="statusbar">
+      <div class="statusbar-left"><span class="status-dot" id="statusbar-dot"></span><span id="statusbar-mode">离线演示</span></div>
+      <div class="statusbar-center">The herald of executable thought.</div>
+      <div class="statusbar-right">keryx 2.0.1</div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/vendor/prism.js"></script>
+  <script src="/static/vendor/prism-python.js"></script>
+  <script src="/static/vendor/prism-java.js"></script>
+  <script src="/static/vendor/prism-c.js"></script>
+  <script src="/static/vendor/prism-cpp.js"></script>
+  <script src="/static/vendor/prism-json.js"></script>
+  <script src="/static/vendor/prism-markdown.js"></script>
+  <script src="/static/vendor/marked.min.js"></script>
+  <script src="/static/vendor/purify.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

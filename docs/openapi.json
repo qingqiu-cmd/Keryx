@@ -1,0 +1,3603 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Keryx API",
+    "description": "Keryx — The herald of executable thought. 支持自然语言生成、补全、审查、解释、单元测试、API 文档、错误诊断、多文件项目检查、Vivado 工程诊断/方法学时序/EGO1 打包和 keryx CLI。",
+    "version": "2.0.1"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "系统"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generate": {
+      "post": {
+        "tags": [
+          "代码生成"
+        ],
+        "summary": "Generate",
+        "operationId": "generate_api_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/complete": {
+      "post": {
+        "tags": [
+          "代码补全"
+        ],
+        "summary": "Complete",
+        "operationId": "complete_api_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/index": {
+      "post": {
+        "tags": [
+          "代码补全"
+        ],
+        "summary": "Index Workspace",
+        "operationId": "index_workspace_api_index_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndexRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/completion": {
+      "post": {
+        "tags": [
+          "代码补全"
+        ],
+        "summary": "Completion",
+        "operationId": "completion_api_completion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/completion/feedback": {
+      "post": {
+        "tags": [
+          "代码补全"
+        ],
+        "summary": "Completion Feedback",
+        "operationId": "completion_feedback_api_completion_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletionFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionStatsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/completion/cache/clear": {
+      "post": {
+        "tags": [
+          "代码补全"
+        ],
+        "summary": "Completion Cache Clear",
+        "operationId": "completion_cache_clear_api_completion_cache_clear_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionCacheResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/completion/stats": {
+      "get": {
+        "tags": [
+          "代码补全"
+        ],
+        "summary": "Completion Stats",
+        "operationId": "completion_stats_api_completion_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/review": {
+      "post": {
+        "tags": [
+          "代码审查"
+        ],
+        "summary": "Review",
+        "operationId": "review_api_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/explain": {
+      "post": {
+        "tags": [
+          "代码解释"
+        ],
+        "summary": "Explain",
+        "operationId": "explain_api_explain_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplainResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tests": {
+      "post": {
+        "tags": [
+          "单元测试"
+        ],
+        "summary": "Tests",
+        "operationId": "tests_api_tests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/docs": {
+      "post": {
+        "tags": [
+          "API 文档"
+        ],
+        "summary": "Docs",
+        "operationId": "docs_api_docs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/diagnose": {
+      "post": {
+        "tags": [
+          "错误诊断"
+        ],
+        "summary": "Diagnose",
+        "operationId": "diagnose_api_diagnose_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnoseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/identity": {
+      "post": {
+        "tags": [
+          "项目检查"
+        ],
+        "summary": "File Identity",
+        "operationId": "file_identity_api_file_identity_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileIdentityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIdentityResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspace/review": {
+      "post": {
+        "tags": [
+          "项目检查"
+        ],
+        "summary": "Workspace Review",
+        "operationId": "workspace_review_api_workspace_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspace/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "项目检查"
+        ],
+        "summary": "Workspace Session",
+        "operationId": "workspace_session_api_workspace_sessions__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/projects": {
+      "get": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado Projects",
+        "operationId": "vivado_projects_api_vivado_projects_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivadoProjectsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/review": {
+      "post": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado Review",
+        "operationId": "vivado_review_api_vivado_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivadoReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivadoReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/review/stream": {
+      "post": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado Review Stream",
+        "operationId": "vivado_review_stream_api_vivado_review_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivadoReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/context": {
+      "post": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado Context",
+        "operationId": "vivado_context_api_vivado_context_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivadoContextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivadoContextResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/bundle": {
+      "post": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado Bundle",
+        "operationId": "vivado_bundle_api_vivado_bundle_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivadoBundleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivadoBundleResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/bundles/{bundle_id}": {
+      "get": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Download Vivado Bundle",
+        "operationId": "download_vivado_bundle_api_vivado_bundles__bundle_id__get",
+        "parameters": [
+          {
+            "name": "bundle_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bundle Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "tags": [
+          "历史记录"
+        ],
+        "summary": "History",
+        "operationId": "history_api_history_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "历史记录"
+        ],
+        "summary": "Clear History",
+        "operationId": "clear_history_api_history_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearHistoryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ClearHistoryResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ClearHistoryResponse"
+      },
+      "CompleteData": {
+        "properties": {
+          "completion": {
+            "type": "string",
+            "title": "Completion",
+            "default": ""
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/CompletionSuggestion"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          },
+          "naming_tips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Naming Tips"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          },
+          "from_template": {
+            "type": "boolean",
+            "title": "From Template",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "language_label"
+        ],
+        "title": "CompleteData"
+      },
+      "CompleteRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "CompleteRequest"
+      },
+      "CompleteResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CompleteData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "CompleteResponse"
+      },
+      "CompletionCacheData": {
+        "properties": {
+          "items": {
+            "type": "integer",
+            "title": "Items",
+            "default": 0
+          },
+          "ttl_seconds": {
+            "type": "number",
+            "title": "Ttl Seconds",
+            "default": 0.0
+          },
+          "max_items": {
+            "type": "integer",
+            "title": "Max Items",
+            "default": 0
+          },
+          "cleared": {
+            "type": "boolean",
+            "title": "Cleared",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "CompletionCacheData"
+      },
+      "CompletionCacheResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CompletionCacheData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "CompletionCacheResponse"
+      },
+      "CompletionData": {
+        "properties": {
+          "completion": {
+            "type": "string",
+            "title": "Completion",
+            "default": ""
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "fim",
+              "chat-fallback",
+              "offline"
+            ],
+            "title": "Mode",
+            "default": "offline"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label",
+            "default": ""
+          },
+          "context_used": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Context Used"
+          },
+          "context_chars": {
+            "type": "integer",
+            "title": "Context Chars",
+            "default": 0
+          },
+          "index": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Index"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "CompletionData"
+      },
+      "CompletionFeedbackRequest": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted",
+            "default": true
+          },
+          "mode": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Mode",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Model",
+            "default": ""
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CompletionFeedbackRequest"
+      },
+      "CompletionRequest": {
+        "properties": {
+          "prefix": {
+            "type": "string",
+            "maxLength": 30000,
+            "title": "Prefix",
+            "default": ""
+          },
+          "suffix": {
+            "type": "string",
+            "maxLength": 30000,
+            "title": "Suffix",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "max_tokens": {
+            "type": "integer",
+            "maximum": 2048.0,
+            "minimum": 0.0,
+            "title": "Max Tokens",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "CompletionRequest"
+      },
+      "CompletionResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CompletionData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "CompletionResponse"
+      },
+      "CompletionStatsData": {
+        "properties": {
+          "shown": {
+            "type": "integer",
+            "title": "Shown",
+            "default": 0
+          },
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted",
+            "default": 0
+          },
+          "keep_rate": {
+            "type": "number",
+            "title": "Keep Rate",
+            "default": 0.0
+          },
+          "by_mode": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "By Mode"
+          }
+        },
+        "type": "object",
+        "title": "CompletionStatsData"
+      },
+      "CompletionStatsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CompletionStatsData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "CompletionStatsResponse"
+      },
+      "CompletionSuggestion": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "CompletionSuggestion"
+      },
+      "DiagnoseCause": {
+        "properties": {
+          "cause": {
+            "type": "string",
+            "title": "Cause"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cause",
+          "confidence",
+          "explanation"
+        ],
+        "title": "DiagnoseCause"
+      },
+      "DiagnoseData": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "likely_causes": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseCause"
+            },
+            "type": "array",
+            "title": "Likely Causes"
+          },
+          "fixes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fixes"
+          },
+          "example": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagnoseExample"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checklist": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Checklist"
+          },
+          "focus_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Line"
+          },
+          "focus_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Code"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          },
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "language",
+          "language_label"
+        ],
+        "title": "DiagnoseData"
+      },
+      "DiagnoseExample": {
+        "properties": {
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "DiagnoseExample"
+      },
+      "DiagnoseRequest": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Error"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Code",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "DiagnoseRequest"
+      },
+      "DiagnoseResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/DiagnoseData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "DiagnoseResponse"
+      },
+      "DocsData": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "doc_markdown": {
+            "type": "string",
+            "title": "Doc Markdown"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "default": "markdown"
+          },
+          "api_count": {
+            "type": "integer",
+            "title": "Api Count",
+            "default": 0
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "doc_markdown",
+          "language",
+          "language_label"
+        ],
+        "title": "DocsData"
+      },
+      "DocsRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "DocsRequest"
+      },
+      "DocsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/DocsData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "DocsResponse"
+      },
+      "ExplainData": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ExplainPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "complexity": {
+            "type": "string",
+            "title": "Complexity",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "language",
+          "language_label"
+        ],
+        "title": "ExplainData"
+      },
+      "ExplainPoint": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "default": 0
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ExplainPoint"
+      },
+      "ExplainRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ExplainRequest"
+      },
+      "ExplainResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/ExplainData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ExplainResponse"
+      },
+      "FileIdentityData": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "extension": {
+            "type": "string",
+            "title": "Extension",
+            "default": ""
+          },
+          "extension_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension Language"
+          },
+          "vscode_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vscode Language"
+          },
+          "detected_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Language"
+          },
+          "language_id": {
+            "type": "string",
+            "title": "Language Id",
+            "default": ""
+          },
+          "suggested_language_id": {
+            "type": "string",
+            "title": "Suggested Language Id",
+            "default": ""
+          },
+          "suggested_extension": {
+            "type": "string",
+            "title": "Suggested Extension",
+            "default": ""
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "default": 0.0
+          },
+          "mismatch": {
+            "type": "boolean",
+            "title": "Mismatch",
+            "default": false
+          },
+          "active_mismatch": {
+            "type": "boolean",
+            "title": "Active Mismatch",
+            "default": false
+          },
+          "language_id_matches": {
+            "type": "boolean",
+            "title": "Language Id Matches",
+            "default": true
+          },
+          "probes": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Probes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FileIdentityData"
+      },
+      "FileIdentityRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Content",
+            "default": ""
+          },
+          "language_id": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Language Id",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FileIdentityRequest"
+      },
+      "FileIdentityResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/FileIdentityData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "FileIdentityResponse"
+      },
+      "GenerateData": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          },
+          "task": {
+            "type": "string",
+            "title": "Task"
+          },
+          "from_template": {
+            "type": "boolean",
+            "title": "From Template",
+            "default": false
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "follow_ups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Follow Ups"
+          },
+          "retrieval": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeRef"
+            },
+            "type": "array",
+            "title": "Retrieval"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "code",
+          "explanation",
+          "language",
+          "language_label",
+          "task"
+        ],
+        "title": "GenerateData"
+      },
+      "GenerateRequest": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 12000,
+            "title": "Context",
+            "default": ""
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          },
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Xpr Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "title": "GenerateRequest"
+      },
+      "GenerateResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/GenerateData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "GenerateResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthData": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "permissions": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Permissions"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "offline"
+            ],
+            "title": "Provider"
+          },
+          "requested_provider": {
+            "type": "string",
+            "title": "Requested Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "llm_ready": {
+            "type": "boolean",
+            "title": "Llm Ready"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "history_limit": {
+            "type": "integer",
+            "title": "History Limit",
+            "default": 20
+          },
+          "fim": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fim"
+          },
+          "static_tools": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Static Tools"
+          },
+          "routes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Routes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "provider",
+          "requested_provider",
+          "model",
+          "llm_ready",
+          "note",
+          "languages",
+          "features"
+        ],
+        "title": "HealthData"
+      },
+      "HealthResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/HealthData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "HealthResponse"
+      },
+      "HistoryData": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "title": "HistoryData"
+      },
+      "HistoryItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "title": "Elapsed Ms"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "language",
+          "title",
+          "provider",
+          "status",
+          "elapsed_ms",
+          "created_at"
+        ],
+        "title": "HistoryItem"
+      },
+      "HistoryResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/HistoryData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "HistoryResponse"
+      },
+      "IndexData": {
+        "properties": {
+          "root": {
+            "type": "string",
+            "title": "Root"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "default": 0
+          },
+          "chunks": {
+            "type": "integer",
+            "title": "Chunks",
+            "default": 0
+          },
+          "symbols": {
+            "type": "integer",
+            "title": "Symbols",
+            "default": 0
+          },
+          "import_edges": {
+            "type": "integer",
+            "title": "Import Edges",
+            "default": 0
+          },
+          "call_edges": {
+            "type": "integer",
+            "title": "Call Edges",
+            "default": 0
+          },
+          "embedding": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Embedding"
+          },
+          "files_indexed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files Indexed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "root"
+        ],
+        "title": "IndexData"
+      },
+      "IndexFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 500000,
+            "title": "Content",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Language",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "IndexFile"
+      },
+      "IndexRequest": {
+        "properties": {
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/IndexFile"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Files"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "IndexRequest"
+      },
+      "IndexResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/IndexData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "IndexResponse"
+      },
+      "KnowledgeRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "content",
+          "source"
+        ],
+        "title": "KnowledgeRef"
+      },
+      "Meta": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "offline"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "title": "Elapsed Ms"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "fallback": {
+            "type": "boolean",
+            "title": "Fallback",
+            "default": false
+          },
+          "requested_provider": {
+            "type": "string",
+            "title": "Requested Provider",
+            "default": "auto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "elapsed_ms"
+        ],
+        "title": "Meta"
+      },
+      "ReviewData": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "optimizations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Optimizations"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "refactor_note": {
+            "type": "string",
+            "title": "Refactor Note",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "summary",
+          "language",
+          "language_label"
+        ],
+        "title": "ReviewData"
+      },
+      "ReviewIssue": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "title": "Severity"
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "default": 0
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "general"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "suggestion": {
+            "type": "string",
+            "title": "Suggestion"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "static"
+          }
+        },
+        "type": "object",
+        "required": [
+          "severity",
+          "title",
+          "message",
+          "suggestion"
+        ],
+        "title": "ReviewIssue"
+      },
+      "ReviewRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          },
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Xpr Path",
+            "default": ""
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ReviewRequest"
+      },
+      "ReviewResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReviewData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ReviewResponse"
+      },
+      "Step": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "detail"
+        ],
+        "title": "Step"
+      },
+      "TestsData": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "test_code": {
+            "type": "string",
+            "title": "Test Code"
+          },
+          "framework": {
+            "type": "string",
+            "title": "Framework"
+          },
+          "cases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cases"
+          },
+          "how_to_run": {
+            "type": "string",
+            "title": "How To Run"
+          },
+          "task": {
+            "type": "string",
+            "title": "Task",
+            "default": "generic"
+          },
+          "from_template": {
+            "type": "boolean",
+            "title": "From Template",
+            "default": false
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "test_code",
+          "framework",
+          "how_to_run",
+          "language",
+          "language_label"
+        ],
+        "title": "TestsData"
+      },
+      "TestsRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "python"
+          },
+          "requirement": {
+            "type": "string",
+            "maxLength": 5000,
+            "title": "Requirement",
+            "default": ""
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "TestsRequest"
+      },
+      "TestsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/TestsData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "TestsResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VivadoBundleData": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "bundle_id": {
+            "type": "string",
+            "title": "Bundle Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "download_url": {
+            "type": "string",
+            "title": "Download Url"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "configured"
+            ],
+            "title": "Mode"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Manifest"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "bundle_id",
+          "filename",
+          "download_url",
+          "file_path",
+          "size",
+          "sha256",
+          "mode"
+        ],
+        "title": "VivadoBundleData"
+      },
+      "VivadoBundleRequest": {
+        "properties": {
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Xpr Path"
+          },
+          "bit_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Bit Path"
+          },
+          "hex_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Hex Path"
+          },
+          "hwh_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Hwh Path",
+            "default": ""
+          },
+          "xsa_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Xsa Path",
+            "default": ""
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "default": false
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "xpr_path",
+          "bit_path",
+          "hex_path"
+        ],
+        "title": "VivadoBundleRequest"
+      },
+      "VivadoBundleResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/VivadoBundleData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VivadoBundleResponse"
+      },
+      "VivadoContextData": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "default": ""
+          },
+          "max_chars": {
+            "type": "integer",
+            "title": "Max Chars",
+            "default": 6000
+          },
+          "used_chars": {
+            "type": "integer",
+            "title": "Used Chars",
+            "default": 0
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "default": false
+          },
+          "top_module": {
+            "type": "string",
+            "title": "Top Module",
+            "default": ""
+          },
+          "modules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Modules"
+          },
+          "constraints": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Constraints"
+          },
+          "root_causes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Root Causes"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "sources": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "project_index": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Project Index"
+          },
+          "retrieval": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Retrieval"
+          }
+        },
+        "type": "object",
+        "title": "VivadoContextData"
+      },
+      "VivadoContextRequest": {
+        "properties": {
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Xpr Path"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Query",
+            "default": ""
+          },
+          "log_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Log Path",
+            "default": ""
+          },
+          "max_chars": {
+            "type": "integer",
+            "maximum": 20000.0,
+            "minimum": 500.0,
+            "title": "Max Chars",
+            "default": 6000
+          }
+        },
+        "type": "object",
+        "required": [
+          "xpr_path"
+        ],
+        "title": "VivadoContextRequest"
+      },
+      "VivadoContextResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/VivadoContextData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VivadoContextResponse"
+      },
+      "VivadoIssue": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "title": "Severity"
+          },
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "default": 0
+          },
+          "column": {
+            "type": "integer",
+            "title": "Column",
+            "default": 0
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "project"
+          },
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id",
+            "default": "vivado.rule"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "suggestion": {
+            "type": "string",
+            "title": "Suggestion",
+            "default": ""
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "vivado"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": "project"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "related_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Files"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence",
+            "default": "high"
+          },
+          "plain": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Plain"
+          }
+        },
+        "type": "object",
+        "required": [
+          "severity",
+          "title",
+          "message"
+        ],
+        "title": "VivadoIssue"
+      },
+      "VivadoProjectSummary": {
+        "properties": {
+          "xpr_path": {
+            "type": "string",
+            "title": "Xpr Path"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "part": {
+            "type": "string",
+            "title": "Part",
+            "default": ""
+          },
+          "top_module": {
+            "type": "string",
+            "title": "Top Module",
+            "default": ""
+          },
+          "source_count": {
+            "type": "integer",
+            "title": "Source Count",
+            "default": 0
+          },
+          "missing_count": {
+            "type": "integer",
+            "title": "Missing Count",
+            "default": 0
+          },
+          "virtual_board": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Virtual Board"
+          }
+        },
+        "type": "object",
+        "required": [
+          "xpr_path",
+          "name"
+        ],
+        "title": "VivadoProjectSummary"
+      },
+      "VivadoProjectsData": {
+        "properties": {
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/VivadoProjectSummary"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "roots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roots"
+          },
+          "vivado_home": {
+            "type": "string",
+            "title": "Vivado Home",
+            "default": ""
+          },
+          "run_enabled": {
+            "type": "boolean",
+            "title": "Run Enabled",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "VivadoProjectsData"
+      },
+      "VivadoProjectsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/VivadoProjectsData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VivadoProjectsResponse"
+      },
+      "VivadoReviewData": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "xpr_path": {
+            "type": "string",
+            "title": "Xpr Path"
+          },
+          "log_path": {
+            "type": "string",
+            "title": "Log Path",
+            "default": ""
+          },
+          "project": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Project"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/VivadoIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "modules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Modules"
+          },
+          "module_graph": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Module Graph"
+          },
+          "project_index": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Project Index"
+          },
+          "top_module": {
+            "type": "string",
+            "title": "Top Module",
+            "default": ""
+          },
+          "logs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logs"
+          },
+          "xdc": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Xdc"
+          },
+          "tool_run": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Tool Run"
+          },
+          "report_run": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Report Run"
+          },
+          "artifacts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Artifacts"
+          },
+          "virtual_board": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Virtual Board"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "plain": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Plain"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "summary",
+          "xpr_path"
+        ],
+        "title": "VivadoReviewData"
+      },
+      "VivadoReviewRequest": {
+        "properties": {
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Xpr Path"
+          },
+          "log_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Log Path",
+            "default": ""
+          },
+          "run_tool": {
+            "type": "boolean",
+            "title": "Run Tool",
+            "default": false
+          },
+          "run_reports": {
+            "type": "boolean",
+            "title": "Run Reports",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "xpr_path"
+        ],
+        "title": "VivadoReviewRequest"
+      },
+      "VivadoReviewResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/VivadoReviewData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VivadoReviewResponse"
+      },
+      "WorkspaceFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Content",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "auto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "WorkspaceFile",
+        "description": "A single file supplied by the VS Code extension or the browser.\n\nPaths are workspace-relative POSIX paths. Code content is deliberately\nnot stripped, because indentation matters for Python and C++ includes."
+      },
+      "WorkspaceFileInfo": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines",
+            "default": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes",
+            "default": 0
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "default": ""
+          },
+          "issue_count": {
+            "type": "integer",
+            "title": "Issue Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "language",
+          "language_label",
+          "role"
+        ],
+        "title": "WorkspaceFileInfo"
+      },
+      "WorkspaceIssue": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "title": "Severity"
+          },
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Line",
+            "default": 0
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Column",
+            "default": 0
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "project"
+          },
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id",
+            "default": "project.rule"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "suggestion": {
+            "type": "string",
+            "title": "Suggestion",
+            "default": ""
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "static"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "project",
+              "file"
+            ],
+            "title": "Scope",
+            "default": "project"
+          },
+          "related_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "severity",
+          "title",
+          "message"
+        ],
+        "title": "WorkspaceIssue"
+      },
+      "WorkspaceReviewData": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "root_causes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Root Causes"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceFileInfo"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "score"
+        ],
+        "title": "WorkspaceReviewData"
+      },
+      "WorkspaceReviewRequest": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceFile"
+            },
+            "type": "array",
+            "maxItems": 80,
+            "minItems": 1,
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "WorkspaceReviewRequest"
+      },
+      "WorkspaceReviewResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkspaceReviewData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WorkspaceReviewResponse"
+      }
+    }
+  }
+}

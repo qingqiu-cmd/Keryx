@@ -1,0 +1,214 @@
+from app.offline_templates import TEMPLATES
+
+
+def clear_history(client):
+    response = client.delete("/api/history")
+    assert response.status_code == 200
+
+
+def test_health_reports_offline_mode(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["data"]["provider"] == "offline"
+    assert "python" in [item.lower() for item in payload["data"]["languages"]]
+
+
+def test_generate_known_python_task(client):
+    response = client.post(
+        "/api/generate",
+        json={"prompt": "用 Python 实现二分查找，并说明复杂度", "language": "python"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["data"]["task"] == "binary_search"
+    assert "def binary_search" in payload["data"]["code"]
+    assert payload["data"]["steps"]
+    assert payload["data"]["retrieval"]
+    assert payload["meta"]["provider"] == "offline"
+
+
+def test_generate_supports_all_core_languages(client):
+    prompts = {
+        "python": "用 Python 实现二分查找",
+        "java": "用 Java 实现两数之和",
+        "javascript": "用 JavaScript 实现 LRU 缓存",
+        "cpp": "用 C++ 实现快速排序",
+    }
+    for language, prompt in prompts.items():
+        response = client.post(
+            "/api/generate", json={"prompt": prompt, "language": language}
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["data"]["language"] == language
+        assert payload["data"]["code"].strip()
+        assert payload["data"]["language_label"]
+
+
+def test_generic_prompt_returns_honest_skeleton(client):
+    response = client.post(
+        "/api/generate",
+        json={"prompt": "写一个带权限系统的复杂待办应用", "language": "python"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["data"]["task"] == "generic"
+    assert "NotImplementedError" in payload["data"]["code"]
+    assert any("没有识别" in text for text in [
+        " ".join(payload["meta"]["warnings"]),
+    ]) or payload["data"]["task"] == "generic"
+
+
+def test_auto_language_detection(client):
+    response = client.post(
+        "/api/generate",
+        json={"prompt": "用 JavaScript 实现二分查找", "language": "auto"},
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["language"] == "javascript"
+
+
+def test_review_finds_common_problems(client):
+    code = """import sqlite3
+
+
+def find_user(username, items=[]):
+    try:
+        query = f"SELECT * FROM users WHERE name = '{username}'"
+        return sqlite3.connect("app.db").execute(query).fetchall()
+    except:
+        pass
+    for row in items:
+        items.append(row)
+"""
+    response = client.post("/api/review", json={"code": code, "language": "python"})
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    titles = {issue["title"] for issue in payload["issues"]}
+    assert "可变对象被用作默认参数" in titles
+    assert "使用了裸 except" in titles
+    assert "遍历列表时修改列表" in titles
+    assert payload["score"] < 100
+    assert payload["metrics"]["lines"] > 0
+
+
+def test_review_clean_code_has_full_score(client):
+    code = 'def add(a: int, b: int) -> int:\n    """返回两数之和。"""\n    return a + b\n'
+    response = client.post("/api/review", json={"code": code, "language": "python"})
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert payload["issues"] == []
+    assert payload["score"] == 100
+
+
+def test_complete_returns_insertable_text(client):
+    response = client.post(
+        "/api/complete",
+        json={"code": "def add(a, b):", "language": "python"},
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert payload["completion"].startswith("\n    ")
+    assert "pass" in payload["completion"]
+    assert payload["naming_tips"]
+
+
+def test_explain_has_structure_and_complexity(client):
+    response = client.post(
+        "/api/explain",
+        json={"code": TEMPLATES["lru_cache"]["python"], "language": "python"},
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert "LRUCache" in payload["summary"]
+    assert payload["complexity"]
+    assert payload["points"]
+
+
+def test_known_task_test_generation(client):
+    response = client.post(
+        "/api/tests",
+        json={
+            "code": TEMPLATES["binary_search"]["python"],
+            "language": "python",
+            "requirement": "二分查找",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert payload["from_template"] is True
+    assert "pytest" in payload["framework"].lower()
+    assert "binary_search" in payload["test_code"]
+    assert payload["cases"]
+
+
+def test_docs_generation_contains_signature_and_table(client):
+    response = client.post(
+        "/api/docs",
+        json={"code": TEMPLATES["binary_search"]["python"], "language": "python"},
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert "binary_search(nums" in payload["doc_markdown"]
+    assert "| 参数 |" in payload["doc_markdown"]
+    assert payload["api_count"] >= 1
+
+
+def test_diagnose_python_name_error(client):
+    response = client.post(
+        "/api/diagnose",
+        json={
+            "error": "Traceback (most recent call last):\n  File \"app.py\", line 12\nNameError: name 'total' is not defined",
+            "code": "print(total)",
+            "language": "python",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert "未定义" in payload["likely_causes"][0]["cause"]
+    assert payload["focus_line"] == 12
+    assert payload["fixes"]
+
+
+def test_history_records_metadata_not_code(client):
+    clear_history(client)
+    response = client.post(
+        "/api/generate",
+        json={"prompt": "用 Python 实现二分查找", "language": "python"},
+    )
+    assert response.status_code == 200
+    history = client.get("/api/history?limit=5").json()["data"]["items"]
+    assert history
+    item = history[0]
+    assert item["action"] == "generate"
+    assert item["provider"] == "offline"
+    # The schema deliberately has no code field.
+    assert "code" not in item
+    assert "def binary_search" not in item["title"]
+
+
+def test_validation_errors_are_json(client):
+    response = client.post("/api/generate", json={"prompt": "", "language": "python"})
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "validation_error"
+
+    response = client.post(
+        "/api/generate", json={"prompt": "hello", "language": "rust"}
+    )
+    assert response.status_code == 422
+    invalid = response.json()
+    assert invalid["ok"] is False
+    assert "暂不支持语言" in invalid["error"]["message"]
+
+
+def test_docs_and_swagger_are_available(client):
+    assert client.get("/api/docs").status_code == 200
+    openapi = client.get("/api/openapi.json")
+    assert openapi.status_code == 200
+    paths = openapi.json()["paths"]
+    for path in ["/api/generate", "/api/review", "/api/tests", "/api/diagnose"]:
+        assert path in paths

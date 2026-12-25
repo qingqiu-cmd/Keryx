@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{csp}} 'unsafe-inline'; script-src 'nonce-{{nonce}}'; frame-src {{frameSource}}; img-src {{csp}} data:;">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="{{css}}">
+  <title>Keryx</title>
+</head>
+<body class="{{largeClass}}">
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="{{assistantIcon}}" alt="">
+        </span>
+        <span class="brand-text"><b>Keryx</b><small>The herald of executable thought.</small></span>
+      </div>
+      <span class="top-status" id="status">连接中…</span>
+      <div class="top-actions">
+        <button class="icon-btn" id="theme-toggle" title="切换深色/浅色" aria-label="切换主题">☾</button>
+        <button class="icon-btn compact-only" id="open-large" title="在编辑器里打开大助手" aria-label="打开大助手">⤢</button>
+        <button class="icon-btn" id="open-full" title="在编辑器里打开完整工作台" aria-label="打开完整工作台">▣</button>
+      </div>
+    </header>
+
+    <div class="nav-row">
+      <div class="tabs compact-only" role="tablist">
+        <button class="tab active" data-tab="assistant" role="tab" aria-selected="true">助手</button>
+        <button class="tab" data-tab="workspace" role="tab" aria-selected="false">工作区</button>
+      </div>
+      <div class="workspace-inline">
+        <label for="workspace-select">工作区</label>
+        <select id="workspace-select"></select>
+        <span class="editor-label" id="editor-label"></span>
+      </div>
+    </div>
+
+    <div class="body-area">
+      <aside class="sessions" id="sessions">
+        <div class="sessions-head">会话</div>
+        <button class="sessions-new" id="new-session">＋ 新建会话</button>
+        <div class="session-item active">当前会话</div>
+        <div class="sessions-foot">
+          <span id="session-workspace">当前工作区</span>
+          <button class="link-btn" id="session-workbench">打开完整工作台</button>
+        </div>
+      </aside>
+
+      <main class="panel assistant-panel" id="assistant-panel">
+        <div class="messages" id="messages">
+          <div class="empty" id="empty">
+            <div class="empty-eyebrow">KERYX</div>
+            <h2>开始和 Keryx 聊天</h2>
+            <p>选择工作区，审查当前代码、生成测试和 API 文档；结果可以回到 VS Code 查看。</p>
+            <div class="empty-actions">
+              <button class="chip" data-mode="review">审查当前代码</button>
+              <button class="chip" data-mode="explain">解释当前代码</button>
+              <button class="chip" data-mode="generate">生成代码</button>
+              <button class="chip" data-action="vivado">Vivado 工程</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="composer">
+            <div class="file-chip" id="file-chip" title="当前编辑器文件">
+              <span class="file-icon">▣</span>
+              <span id="file-chip-name">未打开文件</span>
+              <span class="file-selection" id="file-selection"></span>
+            </div>
+            <textarea id="prompt" rows="3" placeholder="描述你想让 Keryx 做什么"></textarea>
+            <div class="composer-toolbar">
+              <div class="toolbar-left">
+                <select id="mode" aria-label="操作">
+                  <option value="generate">生成代码</option>
+                  <option value="review">审查代码</option>
+                  <option value="explain">解释代码</option>
+                  <option value="tests">生成测试</option>
+                  <option value="docs">API 文档</option>
+                  <option value="diagnose">诊断错误</option>
+                </select>
+                <select id="language" aria-label="语言">
+                  <option value="python">Python</option>
+                  <option value="java">Java</option>
+                  <option value="javascript">JavaScript</option>
+                  <option value="cpp">C++</option>
+                  <option value="verilog">Verilog/SystemVerilog</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <span class="toolbar-hint" id="toolbar-hint">Ctrl+Enter</span>
+                <button class="send-btn" id="send" aria-label="发送" title="发送">↑</button>
+              </div>
+            </div>
+          </div>
+          <div class="composer-foot" id="meta-hint">当前文件会自动作为上下文</div>
+        </div>
+      </main>
+
+      <section class="panel workspace-panel hidden" id="workspace-panel">
+        <iframe id="workbench-frame" title="Keryx 工作区"></iframe>
+      </section>
+    </div>
+  </div>
+  <script nonce="{{nonce}}" src="{{js}}"></script>
+</body>
+</html>

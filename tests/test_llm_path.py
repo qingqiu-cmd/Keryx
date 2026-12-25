@@ -1,0 +1,174 @@
+import json
+
+from app.config import Settings
+from app.db import HistoryStore
+from app.llm import ChatResult
+from app.service import KeryxService
+
+
+class FakeLLM:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def chat(self, *, system, user, json_mode=True, max_tokens=None, temperature=None):
+        self.calls.append(user)
+        content = self.responses.pop(0) if self.responses else "{}"
+        return ChatResult(content=content, model="fake-model")
+
+
+def make_service(tmp_path, responses):
+    settings = Settings(
+        provider_requested="llm",
+        llm_api_key="test-key",
+        llm_base_url="http://example.invalid/v1",
+        llm_model="fake-model",
+        database_path=tmp_path / "history.db",
+    )
+    service = KeryxService(settings, HistoryStore(settings.database_path))
+    fake = FakeLLM(responses)
+    service.llm = fake
+    return service, fake
+
+
+def generation_payload(code, title="生成结果"):
+    return json.dumps(
+        {
+            "title": title,
+            "code": code,
+            "explanation": "这是解释。",
+            "follow_ups": ["一", "二", "三"],
+        },
+        ensure_ascii=False,
+    )
+
+
+def test_generation_runs_one_repair_after_security_finding(tmp_path):
+    bad = "def run(user):\n    return eval(user)\n"
+    good = "def run(user):\n    return str(user)\n"
+    service, fake = make_service(
+        tmp_path,
+        [generation_payload(bad), generation_payload(good, "修复后")],
+    )
+
+    data, meta = service.generate("写一个处理用户输入的函数", "python", "")
+
+    assert len(fake.calls) == 2
+    assert meta["provider"] == "llm"
+    assert meta["fallback"] is False
+    assert data["title"] == "修复后"
+    assert "eval" not in data["code"]
+    assert any(step["title"] == "自动修复" for step in data["steps"])
+
+
+def test_generation_falls_back_when_model_returns_invalid_json(tmp_path):
+    service, _fake = make_service(tmp_path, ["this is not json"])
+
+    data, meta = service.generate("用 Python 实现二分查找", "python", "")
+
+    assert meta["provider"] == "offline"
+    assert meta["fallback"] is True
+    assert data["task"] == "binary_search"
+    assert "def binary_search" in data["code"]
+
+
+def test_review_merges_model_findings_with_static_findings(tmp_path):
+    review_json = json.dumps(
+        {
+            "summary": "整体可用，但边界处理不足。",
+            "extra_issues": [
+                {
+                    "severity": "medium",
+                    "line": 2,
+                    "category": "correctness",
+                    "title": "未处理除零",
+                    "message": "x 为 0 时会抛异常。",
+                    "suggestion": "先判断 x == 0。",
+                }
+            ],
+            "optimizations": ["把校验提取成独立函数"],
+            "refactor_note": "先补参数校验。",
+        },
+        ensure_ascii=False,
+    )
+    service, _fake = make_service(tmp_path, [review_json])
+
+    data, meta = service.review("def reciprocal(x):\n    return 1 / x\n", "python")
+
+    assert meta["provider"] == "llm"
+    assert any(issue["source"] == "llm" for issue in data["issues"])
+    assert data["refactor_note"] == "先补参数校验。"
+    assert data["score"] < 100
+
+
+def test_completion_preserves_leading_indentation(tmp_path):
+    completion_json = json.dumps(
+        {
+            "suggestions": [
+                {"label": "函数体", "text": "    pass\n", "detail": "演示"}
+            ],
+            "naming_tips": ["使用表达用途的名字"],
+        },
+        ensure_ascii=False,
+    )
+    service, _fake = make_service(tmp_path, [completion_json])
+
+    data, meta = service.complete("def add(a, b):\n", "python")
+
+    assert meta["provider"] == "llm"
+    assert data["completion"] == "    pass\n"
+
+
+def test_invalid_python_test_code_falls_back(tmp_path):
+    tests_json = json.dumps(
+        {
+            "title": "坏测试",
+            "test_code": "def broken(:\n",
+            "framework": "pytest",
+            "cases": [],
+            "how_to_run": "pytest",
+            "notes": "",
+        },
+        ensure_ascii=False,
+    )
+    service, _fake = make_service(tmp_path, [tests_json])
+
+    data, meta = service.tests("def add(a, b):\n    return a + b\n", "python", "加法")
+
+    assert meta["provider"] == "offline"
+    assert meta["fallback"] is True
+    assert data["test_code"]
+
+
+def test_example_placeholder_key_is_not_treated_as_configured() -> None:
+    settings = Settings(provider_requested="auto", llm_api_key="sk-your-key-here")
+    assert settings.llm_ready is False
+    assert settings.active_provider == "offline"
+
+
+def test_fast_model_routing_is_opt_in() -> None:
+    settings = Settings(
+        provider_requested="auto",
+        llm_model="base-model",
+        llm_model_fast="fast-model",
+    )
+    assert settings.model_for("complete") == "fast-model"
+    assert settings.model_for("review") == "base-model"
+    assert Settings(provider_requested="auto", llm_model="base-model").model_for("complete") == "base-model"
+
+
+def test_verilog_language_support() -> None:
+    from app.offline import generate_offline
+    from app.testgen import generate_tests_offline
+    from app.utils import detect_language, detect_language_from_code, normalize_language
+
+    assert normalize_language("verilog") == "verilog"
+    assert normalize_language("sv") == "verilog"
+    assert normalize_language("systemverilog") == "verilog"
+    assert detect_language("写一个 Verilog LED 计数器") == "verilog"
+    assert detect_language_from_code("module foo; endmodule") == "verilog"
+
+    generated = generate_offline("写一个 LED 计数器", "verilog")
+    assert "module" in generated["code"]
+    tests = generate_tests_offline("module foo; endmodule", "verilog")
+    assert "testbench" in tests["framework"]

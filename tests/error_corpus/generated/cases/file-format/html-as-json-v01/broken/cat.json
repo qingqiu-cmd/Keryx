@@ -1,0 +1,4 @@
+<!-- keryx variant 1 -->
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>3D Cat</title></head>
+<body><h1>3D Cat</h1><script>console.log('cat');</script></body></html>

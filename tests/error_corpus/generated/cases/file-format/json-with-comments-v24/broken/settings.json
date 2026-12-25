@@ -1,0 +1,6 @@
+// keryx variant 24
+// editor settings
+{
+  "editor.fontSize": 14,
+  "files.autoSave": "onFocusChange"
+}

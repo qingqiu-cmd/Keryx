@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D 赛车小游戏</title>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+    #gameCanvas { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <script>
+    (function () {
+      'use strict';
+
+      const CONFIG = {
+        roadWidth: 2000,
+        segmentLength: 200,
+        rumbleLength: 3,
+        lanes: 3,
+        fieldOfView: 100,
+        cameraHeight: 1000,
+        drawDistance: 300,
+        fogDensity: 5,
+        maxSpeed: 12000,
+        accel: 3000,
+        breaking: -6000,
+        decel: -1500,
+        offRoadDecel: -4000,
+        offRoadLimit: 4000,
+        centrifugal: 0.3,
+        playerZ: 0,
+        cameraDepth: 1 / Math.tan((100 / 2) * Math.PI / 180),
+        roadColor: { light: '#6B6B6B', dark: '#5A5A5A' },
+        grassColor: { light: '#10AA10', dark: '#009A00' },
+        rumbleColor: { light: '#FFFFFF', dark: '#BBBBBB' },
+        laneColor: '#FFFFFF',
+        fogColor: '#87CEEB',
+        skyColor: '#87CEEB'
+      };
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function interpolate(a, b, percent) {
+        return a + (b - a) * percent;
+      }
+
+      function easeIn(a, b, percent) {
+        return a + (b - a) * Math.pow(percent, 2);
+      }
+
+      function easeInOut(a, b, percent) {
+        return a + (b - a) * (-Math.cos(percent * Math.PI) / 2 + 0.5);
+      }
+
+      function exponentialFog(distance, density) {
+        return 1 / Math.pow(Math.E, distance * distance * density);
+      }
+
+      function increase(start, increment, max) {
+        let result = start + increment;
+        while (result >= max) result -= max;
+        while (result < 0) result += max;
+        return result;
+      }
+
+      function lastY(segments) {
+        return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+      }
+
+      function addSegment(segments, curve, y) {
+        const n = segments.length;
+        const isDark = Math.floor(n / CONFIG.rumbleLength) % 2 === 1;
+        segments.push({
+          index: n,
+          p1: { world: { y: lastY(segments), z: n * CONFIG.segmentLength }, camera: {}, screen: {} },
+          p2: { world: { y: y, z: (n + 1) * CONFIG.segmentLength }, camera: {}, screen: {} },
+          curve: curve,
+          color: isDark ? CONFIG.roadColor.dark : CONFIG.roadColor.light,
+          grassColor: isDark ? CONFIG.grassColor.dark : CONFIG.grassColor.light,
+          rumbleColor: isDark ? CONFIG.rumbleColor.dark : CONFIG.rumbleColor.light
+        });
+      }
+
+      function addRoad(segments, enter, hold, leave, curve, y) {
+        const startY = lastY(segments);
+        const endY = startY + (y || 0) * CONFIG.segmentLength;
+        const total = enter + hold + leave;
+        for (let n = 0; n < enter; n++) {
+          addSegment(segments, easeIn(0, curve, n / enter), easeInOut(startY, endY, n / total));
+        }
+        for (let n = 0; n < hold; n++) {
+          addSegment(segments, curve, easeInOut(startY, endY, (enter + n) / total));
+        }
+        for (let n = 0; n < leave; n++) {
+          addSegment(segments, easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total));
+        }
+      }
+
+      function buildTrack() {
+        const segments = [];
+        addRoad(segments, 50, 50, 50, 0, 0);
+        addRoad(segments, 50, 50, 50, 2, 0);
+        addRoad(segments, 50, 50, 50, -2, 0);
+        addRoad(segments, 50, 50, 50, 0, 20);
+        addRoad(segments, 50, 50, 50, 0, -20);
+        addRoad(segments, 50, 50, 50, 3, 0);
+        addRoad(segments, 50, 50, 50, -3, 0);
+        addRoad(segments, 100, 100, 100, 0, 0);
+        return segments;
+      }
+
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      let width = canvas.width;
+      let height = canvas.height;
+
+      function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      const segments = buildTrack();
+      const trackLength = segments.length * CONFIG.segmentLength;
+
+      let position = 0;
+      let speed = 0;
+      let playerX = 0;
+      const keys = Object.create(null);
+      let mouseX = 0;
+      let useMouse = false;
+      let lastTime = 0;
+
+      document.addEventListener('keydown', (e) => {
+        keys[e.key] = true;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+          e.preventDefault();
+        }
+        useMouse = false;
+      });
+
+      document.addEventListener('keyup', (e) => {
+        keys[e.key] = false;
+      });
+
+      canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width;
+        mouseX = clamp((x - 0.5) * 2, -1, 1);
+        useMouse = true;
+      });
+
+      canvas.addEventListener('mouseleave', () => {
+        useMouse = false;
+      });
+
+      function project(p, cameraX, cameraY, cameraZ, cameraDepth, w, h, roadWidth) {
+        p.camera.x = (p.world.x || 0) - cameraX;
+        p.camera.y = (p.world.y || 0) - cameraY;
+        p.camera.z = (p.world.z || 0) - cameraZ;
+        p.screen.scale = cameraDepth / p.camera.z;
+        p.screen.x = Math.round((w / 2) + (p.screen.scale * p.camera.x * w / 2));
+        p.screen.y = Math.round((h / 2) - (p.screen.scale * p.camera.y * h / 2));
+        p.screen.w = Math.round(p.screen.scale * roadWidth * w / 2);
+      }
+
+      function findSegment(z) {
+        return segments[Math.floor(z / CONFIG.segmentLength) % segments.length];
+      }
+
+      function renderSegment(segment) {
+        const p1 = segment.p1.screen;
+        const p2 = segment.p2.screen;
+
+        ctx.fillStyle = segment.grassColor;
+        ctx.fillRect(0, p2.y, width, p1.y - p2.y);
+
+        const r1 = p1.w / 5;
+        const r2 = p2.w / 5;
+        ctx.fillStyle = segment.rumbleColor;
+        ctx.beginPath();
+        ctx.moveTo(p1.x - p1.w - r1, p1.y);
+        ctx.lineTo(p1.x - p1.w, p1.y);
+        ctx.lineTo(p2.x - p2.w, p2.y);
+        ctx.lineTo(p2.x - p2.w - r2, p2.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(p1.x + p1.w + r1, p1.y);
+        ctx.lineTo(p1.x + p1.w, p1.y);
+        ctx.lineTo(p2.x + p2.w, p2.y);
+        ctx.lineTo(p2.x + p2.w + r2, p2.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = segment.color;
+        ctx.beginPath();
+        ctx.moveTo(p1.x - p1.w, p1.y);
+        ctx.lineTo(p1.x + p1.w, p1.y);
+        ctx.lineTo(p2.x + p2.w, p2.y);
+        ctx.lineTo(p2.x - p2.w, p2.y);
+        ctx.closePath();
+        ctx.fill();
+
+        if (segment.index % 2 === 0) {
+          const laneWidth1 = (p1.w * 2) / CONFIG.lanes;
+          const laneWidth2 = (p2.w * 2) / CONFIG.lanes;
+          ctx.fillStyle = CONFIG.laneColor;
+          for (let lane = 1; lane < CONFIG.lanes; lane++) {
+            const lx1 = p1.x - p1.w + laneWidth1 * lane;
+            const lx2 = p2.x - p2.w + laneWidth2 * lane;
+            ctx.beginPath();
+            ctx.moveTo(lx1 - 2, p1.y);
+            ctx.lineTo(lx1 + 2, p1.y);
+            ctx.lineTo(lx2 + 2, p2.y);
+            ctx.lineTo(lx2 - 2, p2.y);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        if (segment.fog < 1) {
+          ctx.globalAlpha = 1 - segment.fog;
+          ctx.fillStyle = CONFIG.fogColor;
+          ctx.fillRect(0, p2.y, width, p1.y - p2.y);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function renderPlayer() {
+        const scale = CONFIG.cameraDepth / 1;
+        const destW = (200 * scale) * (width / 2);
+        const destH = (100 * scale) * (height / 2);
+        const destX = width / 2 - destW / 2;
+        const destY = height / 2 - destH / 2 + 50;
+
+        ctx.save();
+        ctx.translate(destX + destW / 2, destY + destH / 2);
+
+        ctx.fillStyle = '#FF0000';
+        ctx.fillRect(-destW / 2, -destH / 2, destW, destH);
+
+        ctx.fillStyle = '#333333';
+        ctx.fillRect(-destW / 3, -destH / 2, destW * 2 / 3, destH / 3);
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(-destW / 2 - 10, -destH / 4, 15, destH / 2);
+        ctx.fillRect(destW / 2 - 5, -destH / 4, 15, destH / 2);
+
+        ctx.fillStyle = '#FFFF00';
+        ctx.fillRect(-destW / 2 + 5, -destH / 2 + 5, 10, 10);
+        ctx.fillRect(destW / 2 - 15, -destH / 2 + 5, 10, 10);
+
+        ctx.restore();
+      }
+
+      function renderHUD() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(10, 10, 200, 80);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '16px monospace';
+        ctx.fillText('速度: ' + Math.round(speed / 100) + ' km/h', 20, 35);
+        ctx.fillText('位置: ' + Math.round(position / 100) + ' m', 20, 60);
+        ctx.fillText(useMouse ? '控制: 鼠标' : '控制: 方向键', 20, 85);
+      }
+
+      function render() {
+        const baseSegment = findSegment(position);
+        const basePercent = (position % CONFIG.segmentLength) / CONFIG.segmentLength;
+        const playerSegment = findSegment(position + CONFIG.playerZ);
+        const playerPercent = ((position + CONFIG.playerZ) % CONFIG.segmentLength) / CONFIG.segmentLength;
+        const playerY = interpolate(playerSegment.p1.world.y, playerSegment.p2.world.y, playerPercent);
+        let maxy = height;
+        let x = 0;
+        let dx = -(baseSegment.curve * basePercent);
+
+        ctx.fillStyle = CONFIG.skyColor;
+        ctx.fillRect(0, 0, width, height);
+
+        const skyGradient = ctx.createLinearGradient(0, 0, 0, height / 2);
+        skyGradient.addColorStop(0, '#1E90FF');
+        skyGradient.addColorStop(1, CONFIG.skyColor);
+        ctx.fillStyle = skyGradient;
+        ctx.fillRect(0, 0, width, height / 2);
+
+        for (let n = 0; n < CONFIG.drawDistance; n++) {
+          const segment = segments[(baseSegment.index + n) % segments.length];
+          segment.looped = segment.index < baseSegment.index;
+          segment.fog = exponentialFog(n / CONFIG.drawDistance, CONFIG.fogDensity);
+          segment.clip = maxy;
+
+          project(segment.p1, (playerX * CONFIG.roadWidth) - x, playerY + CONFIG.cameraHeight, position - (segment.looped ? trackLength : 0), CONFIG.cameraDepth, width, height, CONFIG.roadWidth);
+          project(segment.p2, (playerX * CONFIG.roadWidth) - x - dx, playerY + CONFIG.cameraHeight, position - (segment.looped ? trackLength : 0), CONFIG.cameraDepth, width, height, CONFIG.roadWidth);
+
+          x += dx;
+          dx += segment.curve;
+
+          if (segment.p1.camera.z <= CONFIG.cameraDepth || segment.p2.screen.y >= segment.p1.screen.y || segment.p2.screen.y >= maxy) {
+            continue;
+          }
+
+          renderSegment(segment);
+          maxy = segment.p2.screen.y;
+        }
+
+        renderPlayer();
+        renderHUD();
+      }
+
+      function update(dt) {
+        const playerSegment = findSegment(position + CONFIG.playerZ);
+        const speedPercent = speed / CONFIG.maxSpeed;
+        const dx = dt * 2 * speedPercent;
+
+        if (useMouse) {
+          const targetX = mouseX;
+          playerX += (targetX - playerX) * Math.min(1, dt * 10);
+        } else {
+          if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
+            playerX -= dx;
+          }
+          if (keys['ArrowRight'] || keys['d'] || keys['D']) {
+            playerX += dx;
+          }
+        }
+
+        playerX -= dx * speedPercent * playerSegment.curve * CONFIG.centrifugal;
+
+        if (keys['ArrowUp'] || keys['w'] || keys['W']) {
+          speed = increase(speed, CONFIG.accel * dt, CONFIG.maxSpeed);
+        } else if (keys['ArrowDown'] || keys['s'] || keys['S']) {
+          speed = increase(speed, CONFIG.breaking * dt, CONFIG.maxSpeed);
+        } else {
+          speed = increase(speed, CONFIG.decel * dt, CONFIG.maxSpeed);
+        }
+
+        if ((playerX < -1 || playerX > 1) && speed > CONFIG.offRoadLimit) {
+          speed = increase(speed, CONFIG.offRoadDecel * dt, CONFIG.maxSpeed);
+        }
+
+        playerX = clamp(playerX, -2, 2);
+        position = increase(position, dt * speed, trackLength);
+      }
+
+      function gameLoop(time) {
+        if (!lastTime) lastTime = time;
+        const dt = Math.min(1, (time - lastTime) / 1000);
+        lastTime = time;
+
+        update(dt);
+        render();
+
+        window.requestAnimationFrame(gameLoop);
+      }
+
+      window.requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
