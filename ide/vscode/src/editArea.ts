@@ -99,10 +99,10 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
         enableScripts: true,
         localResourceRoots: [media],
       };
-      this.panel.webview.html = this.renderHtml(this.panel.webview);
       this.panel.webview.onDidReceiveMessage((message: Record<string, unknown>) => {
         void this.handleViewMessage(message);
       });
+      this.panel.webview.html = this.renderHtml(this.panel.webview);
       this.panel.onDidDispose(
         () => {
           this.panel = undefined;
@@ -123,10 +123,10 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
       enableScripts: true,
       localResourceRoots: [media],
     };
-    webviewView.webview.html = this.renderHtml(webviewView.webview);
     webviewView.webview.onDidReceiveMessage((message: Record<string, unknown>) => {
       void this.handleViewMessage(message);
     });
+    webviewView.webview.html = this.renderHtml(webviewView.webview);
     webviewView.onDidDispose(() => {
       this.view = undefined;
     });
