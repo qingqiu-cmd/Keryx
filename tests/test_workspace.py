@@ -304,3 +304,56 @@ def test_cpp_file_scope_statement_is_flagged(client):
     assert response.status_code == 200
     payload = response.json()
     assert "cpp.file-scope-statement" in rules(payload)
+
+
+def test_workspace_runs_ruff_external_checks(client):
+    import pytest
+
+    from app.static_tools import tool_status
+
+    if not tool_status()["ruff"]:
+        pytest.skip("ruff is not installed in this environment")
+    response = review(
+        client,
+        [
+            {
+                "path": "lint_target.py",
+                "content": "def f():\n    unused = 1\n    return 2\n",
+                "language": "auto",
+            }
+        ],
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["metrics"]["external_tool_issues"] >= 1
+    assert any(
+        issue.get("source") == "ruff"
+        and "F841" in str(issue.get("title") or "")
+        for issue in data["issues"]
+    )
+
+
+def test_workspace_runs_node_syntax_checks(client):
+    import pytest
+
+    from app.static_tools import tool_status
+
+    if not tool_status()["node"]:
+        pytest.skip("node is not installed in this environment")
+    response = review(
+        client,
+        [
+            {
+                "path": "broken.js",
+                "content": "function broken( { return 1;\n",
+                "language": "auto",
+            }
+        ],
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert any(
+        issue.get("source") == "node"
+        and issue.get("category") == "syntax"
+        for issue in data["issues"]
+    )

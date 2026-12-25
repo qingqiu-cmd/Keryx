@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 
 from .analyzers.review import review_code
+from .static_tools import run_static_tools
 from .file_identity import detect_mismatch
 from .utils import language_label
 from .workspace_common import (
@@ -57,6 +58,7 @@ def analyze_workspace(files: list[dict]) -> dict:
         )
 
     issues: list[dict] = []
+    external_tool_issues = 0
     for item in items:
         identity = detect_mismatch(item["path"], item["content"])
         if identity["mismatch"]:
@@ -94,6 +96,9 @@ def analyze_workspace(files: list[dict]) -> dict:
             continue
         for issue in result.get("issues", []):
             issues.append(_file_issue(item, issue))
+        for issue in run_static_tools(item["content"], item["language"]):
+            issues.append(_file_issue(item, issue))
+            external_tool_issues += 1
 
     dep_issues, dep_metrics = analyze_dependencies(items)
     py_issues, py_metrics = analyze_python(items)
@@ -146,6 +151,7 @@ def analyze_workspace(files: list[dict]) -> dict:
         ),
         "project_issue_count": sum(1 for issue in issues if issue.get("scope") != "file"),
         "file_issue_count": sum(1 for issue in issues if issue.get("scope") == "file"),
+        "external_tool_issues": external_tool_issues,
         **dep_metrics,
         **py_metrics,
         **js_metrics,
@@ -154,7 +160,8 @@ def analyze_workspace(files: list[dict]) -> dict:
     }
 
     notes = (
-        "项目检查只分析本次载入的文件，不下载依赖、不执行代码，也不替代编译器/类型检查器。"
+        "项目检查只分析本次载入的文件，不下载依赖、不执行代码，也不替代编译器/类型检查器；"
+        "已运行可用的 ruff / Node 语法检查。"
         "循环依赖、包解析、C++ 全局定义和 Java 类解析是启发式规则；"
         "不是所有动态导入、反射、生成代码或宏展开都能被识别。"
     )
