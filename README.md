@@ -1,6 +1,6 @@
 # Keryx
 
-![Keryx](app/static/logo.png)
+![Keryx repository cover](docs/social-preview.png)
 
 > **Keryx** · The herald of executable thought.
 > 接入真实项目现场、调用真实工具链、给出可验证证据的项目级诊断与代码助手。
