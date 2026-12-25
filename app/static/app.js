@@ -3159,7 +3159,7 @@ def find_user(username, items=[]):
       : vivadoParam
         ? "vivado"
         : window.location.hash.replace("#", "");
-    setView(VIEW_META[initialView] ? initialView : "vivado", { silent: true, noScroll: true });
+    setView(VIEW_META[initialView] ? initialView : "diagnose", { silent: true, noScroll: true });
     loadHealth();
     loadHistory();
     if (workspaceParam) loadWorkspaceSession(workspaceParam);
