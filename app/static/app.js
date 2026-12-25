@@ -2021,10 +2021,31 @@ def find_user(username, items=[]):
     }
   }
 
+  function runWorkspaceTests() {
+    if (!state.workspaceSessionId) {
+      toast("请先在 VS Code 中运行项目检查，再从结果中运行测试；浏览器独立页面不能执行本地项目代码。", "error");
+      return;
+    }
+    if (window.parent === window) {
+      toast("运行测试需要在 VS Code 的 Keryx 工作台中进行。", "error");
+      return;
+    }
+    window.parent.postMessage(
+      {
+        source: "keryx-web",
+        type: "runTests",
+        sessionId: state.workspaceSessionId,
+      },
+      "*"
+    );
+    toast("已请求 VS Code 运行项目测试；请在弹窗中确认命令和项目路径。");
+  }
+
   function initWorkspace() {
     const form = $("#workspace-form");
     if (!form) return;
     form.addEventListener("submit", submitWorkspace);
+    $("#workspace-run-tests")?.addEventListener("click", runWorkspaceTests);
 
     const fileInput = $("#workspace-files");
     const folderInput = $("#workspace-folder");

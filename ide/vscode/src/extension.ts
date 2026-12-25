@@ -353,12 +353,19 @@ function keryxFrameHtml(url: string): string {
     window.addEventListener("message", (event) => {
       if (event.origin !== ${JSON.stringify(origin)}) return;
       const message = event.data || {};
-      if (message.source !== "keryx-web" || message.type !== "editWorkspace") return;
-      vscode.postMessage({
-        type: "editWorkspace",
-        sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
-        files: Array.isArray(message.files) ? message.files : [],
-      });
+      if (message.source !== "keryx-web") return;
+      if (message.type === "editWorkspace") {
+        vscode.postMessage({
+          type: "editWorkspace",
+          sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
+          files: Array.isArray(message.files) ? message.files : [],
+        });
+      } else if (message.type === "runTests") {
+        vscode.postMessage({
+          type: "runTests",
+          sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
+        });
+      }
     });
   </script>
 </body>
@@ -389,8 +396,11 @@ class KeryxWorkbenchPanel {
     );
     this.panel.webview.html = keryxFrameHtml(url);
     this.panel.webview.onDidReceiveMessage((message: Record<string, unknown>) => {
-      if (message && message.type === "editWorkspace") {
+      if (!message) return;
+      if (message.type === "editWorkspace") {
         void vscode.commands.executeCommand("keryx.editWorkspace", message);
+      } else if (message.type === "runTests") {
+        void vscode.commands.executeCommand("keryx.runProjectTestsForSession", message.sessionId);
       }
     });
     this.panel.onDidDispose(
@@ -2846,6 +2856,21 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   register("keryx.workspaceReview", () => runWorkspaceReview(output, workspaceDiagnostics));
   register("keryx.runProjectTests", () => runProjectTests(output));
+  register("keryx.runProjectTestsForSession", async (sessionId) => {
+    const root = workspaceReviewRoots.get(String(sessionId || ""));
+    if (!root) {
+      vscode.window.showWarningMessage(
+        "Keryx：这个网页项目检查无法关联到本地项目根目录。请在 VS Code 中先运行“检查多个文件（跨文件）”。"
+      );
+      return;
+    }
+    const folder = vscode.workspace.workspaceFolders?.find((item) => item.uri.fsPath === root);
+    if (!folder) {
+      vscode.window.showWarningMessage("Keryx：找不到对应的 VS Code 工作区文件夹，无法运行测试。");
+      return;
+    }
+    await runProjectTests(output, folder);
+  });
   register("keryx.vivadoReview", (target) =>
     runVivadoReview(output, target instanceof vscode.Uri ? target : undefined, "check")
   );
