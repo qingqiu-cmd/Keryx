@@ -119,7 +119,10 @@ exports.run = async function run() {
       "这段代码做什么？"
     );
     result.quickAsk = String(askSelfTest || "").slice(0, 800);
-    result.checks.quickAsk = String(askSelfTest || "").length > 30;
+    result.checks.quickAsk =
+      String(askSelfTest || "").length > 30 &&
+      !String(askSelfTest || "").includes("无法完成") &&
+      !String(askSelfTest || "").includes("请求已取消或超时");
 
     const defaultLenses = await vscode.commands.executeCommand(
       "vscode.executeCodeLensProvider",

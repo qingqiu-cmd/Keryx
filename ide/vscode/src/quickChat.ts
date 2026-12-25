@@ -1,4 +1,3 @@
-import * as fs from "node:fs";
 import * as vscode from "vscode";
 
 /**
@@ -113,16 +112,6 @@ export interface QuickChatHost {
 
 type QuickMode = "ask" | "explain" | "fix" | "test" | "doc" | "review" | "rewrite";
 const QUICK_MODES: QuickMode[] = ["ask", "explain", "fix", "test", "doc", "review", "rewrite"];
-
-function debugLog(message: string): void {
-  const file = process.env.KERYX_QUICK_DEBUG_FILE;
-  if (!file) return;
-  try {
-    fs.appendFileSync(file, `${new Date().toISOString()} ${message}\n`, "utf8");
-  } catch {
-    // Debug logging must never affect chat handling.
-  }
-}
 
 function isQuickMode(value: string): value is QuickMode {
   return (QUICK_MODES as string[]).includes(value);
@@ -307,9 +296,7 @@ async function post<T>(
   body: unknown,
   signal: AbortSignal
 ): Promise<QuickChatEnvelope<T>> {
-  debugLog(`post start ${path}`);
   const envelope = await host.post<T>(path, body, 120000, signal);
-  debugLog(`post done ${path}`);
   host.output.appendLine(
     `[quick-chat] ${command} provider=${envelope.meta.provider} model=${envelope.meta.model} elapsed=${envelope.meta.elapsed_ms}ms`
   );
@@ -333,7 +320,6 @@ async function handleKeryxChat(
     language,
     ...(source ? host.fileContext(source) : {}),
   };
-  debugLog(`enter mode=${mode} source=${Boolean(source)} codeChars=${code.length}`);
   const controller = new AbortController();
   const cancellation = token.onCancellationRequested(() => controller.abort());
   const needsCode: QuickMode[] = ["explain", "fix", "test", "doc", "review", "rewrite"];
@@ -352,16 +338,13 @@ async function handleKeryxChat(
         return;
       }
       if (diagnostics.length) {
-        debugLog(`fix diagnostics=${diagnostics.length} prompt=${prompt.length}`);
         stream.progress("Keryx 正在分析当前诊断……");
         const error = [...diagnostics, prompt].filter(Boolean).join("\n");
-        debugLog("fix before diagnose post");
         const response = await post<DiagnoseData>(host, mode, "/api/diagnose", {
           error,
           code,
           ...base,
         }, controller.signal);
-        debugLog("fix after diagnose post");
         const warning = formatMeta(response.meta);
         if (warning) stream.markdown(`> ${warning}\n\n`);
         if (truncated) stream.markdown("> 代码超过 20000 字符，已截取前面的部分。\n\n");
@@ -607,7 +590,6 @@ async function selfTestQuickChat(command: unknown, prompt: unknown): Promise<str
   } as unknown as vscode.ChatRequest;
   const context = { history: [] } as unknown as vscode.ChatContext;
   const cancellation = new vscode.CancellationTokenSource();
-  debugLog(`selftest start ${String(command)} prompt=${String(prompt).slice(0, 40)}`);
   try {
     await handleKeryxChat(
       selfTestHost,
@@ -619,7 +601,6 @@ async function selfTestQuickChat(command: unknown, prompt: unknown): Promise<str
   } finally {
     cancellation.dispose();
   }
-  debugLog(`selftest end ${String(command)} chars=${parts.join("\n").trim().length}`);
   return `${parts.join("\n").trim()}${buttons.length ? `\n\nBUTTONS: ${buttons.join(", ")}` : ""}`;
 }
 

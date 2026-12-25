@@ -3,7 +3,7 @@
   "info": {
     "title": "Keryx API",
     "description": "Keryx — The herald of executable thought. 支持自然语言生成、补全、审查、解释、单元测试、API 文档、错误诊断、多文件项目检查、Vivado 工程诊断/方法学时序/EGO1 打包和 keryx CLI。",
-    "version": "2.9.0"
+    "version": "2.10.0"
   },
   "paths": {
     "/api/health": {
@@ -267,6 +267,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CompletionStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ask": {
+      "post": {
+        "tags": [
+          "快捷问答"
+        ],
+        "summary": "Ask",
+        "operationId": "ask_api_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -973,6 +1014,96 @@
   },
   "components": {
     "schemas": {
+      "AskData": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "language",
+          "language_label"
+        ],
+        "title": "AskData"
+      },
+      "AskRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Question"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Code",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "auto"
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "File Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AskRequest"
+      },
+      "AskResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AskData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "AskResponse"
+      },
       "ClearHistoryResponse": {
         "properties": {
           "ok": {

@@ -193,8 +193,8 @@ async function checkAgentComposer(browser, baseUrl) {
       };
     });
 
-  const defaultLanguage = await page.locator("#language").inputValue();
-  if (defaultLanguage !== "auto") throw new Error(`default language is not auto: ${defaultLanguage}`);
+  const languageSelects = await page.locator("#language").count();
+  if (languageSelects !== 0) throw new Error("assistant language selector should be removed");
   const initial = await measure();
   if (initial.promptHeight > 31) throw new Error(`default composer is too tall: ${initial.promptHeight}`);
   if (initial.share > 0.2) throw new Error(`default composer share is too high: ${initial.share}`);
