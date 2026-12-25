@@ -193,6 +193,8 @@ async function checkAgentComposer(browser, baseUrl) {
       };
     });
 
+  const defaultLanguage = await page.locator("#language").inputValue();
+  if (defaultLanguage !== "auto") throw new Error(`default language is not auto: ${defaultLanguage}`);
   const initial = await measure();
   if (initial.promptHeight > 31) throw new Error(`default composer is too tall: ${initial.promptHeight}`);
   if (initial.share > 0.2) throw new Error(`default composer share is too high: ${initial.share}`);
@@ -300,6 +302,15 @@ async function checkAssistantDiagnosis(browser, baseUrl) {
       status: { version: "test", provider: "llm" },
     }, "*");
   });
+  const editCurrent = page.locator("#edit-current");
+  if (!(await editCurrent.isVisible())) throw new Error("edit current file action missing");
+  if (await editCurrent.isDisabled()) throw new Error("edit current file action disabled");
+  await editCurrent.click();
+  await page.waitForTimeout(40);
+  const editCurrentMessages = await page.evaluate(() => window.__messages.slice());
+  if (!editCurrentMessages.some((message) => message.type === "editFiles")) {
+    throw new Error("edit current file message missing");
+  }
   const data = {
     summary: "第 10 行的 printf(add(x,y)); 位于函数外，编译器把它当成了函数原型。",
     likely_causes: [

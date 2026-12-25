@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Keryx UI — light-first workbench; GitHub theme is loaded from github.css
+   Keryx UI — dark-default / light-toggle workbench; GitHub theme is loaded from github.css
    ========================================================================== */
 
 :root {
@@ -228,6 +228,7 @@ a {
 /* App shell ----------------------------------------------------------- */
 .app-shell {
   height: 100vh;
+  position: relative;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--inspector-width);
   grid-template-rows: var(--header-height) minmax(0, 1fr) var(--status-height);
@@ -237,6 +238,49 @@ a {
     "status status status";
   overflow: hidden;
   background: var(--canvas-bg);
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: var(--header-height);
+  bottom: var(--status-height);
+  left: var(--sidebar-width);
+  width: 9px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.sidebar-resizer::before {
+  content: "";
+  width: 2px;
+  height: 42px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  opacity: .45;
+  transition: opacity .15s ease, background .15s ease, height .15s ease;
+}
+
+.sidebar-resizer:hover::before,
+.sidebar-resizer:focus-visible::before,
+body.sidebar-resizing .sidebar-resizer::before {
+  opacity: 1;
+  height: 64px;
+  background: var(--accent);
+}
+
+body.sidebar-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.app-shell.sidebar-collapsed .sidebar {
+  display: none;
 }
 
 /* Header -------------------------------------------------------------- */
@@ -3567,6 +3611,10 @@ kbd {
   }
 
   .header-context {
+    display: none;
+  }
+
+  .sidebar-resizer {
     display: none;
   }
 

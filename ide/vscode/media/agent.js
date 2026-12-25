@@ -74,16 +74,19 @@
         selection.textContent = editor.hasSelection ? "已选" : "";
         selection.title = editor.hasSelection ? "当前有选区" : "";
       }
-      if (editor.language) {
-        const language = $("language");
-        if (language && [...language.options].some((option) => option.value === editor.language)) {
-          language.value = editor.language;
-        }
-      }
     } else {
       if (label) label.textContent = "未打开支持的代码文件";
       if (chipName) chipName.textContent = "未打开文件";
       if (selection) selection.textContent = "";
+    }
+    const editCurrent = $("edit-current");
+    if (editCurrent) {
+      const supported = Boolean(editor?.supported && editor?.path);
+      editCurrent.hidden = !supported;
+      editCurrent.disabled = !supported;
+      editCurrent.title = supported
+        ? `把 ${editor.file} 载入 Keryx 编辑区`
+        : "请先在编辑器中打开受支持的代码文件";
     }
   }
 
@@ -281,7 +284,7 @@
       renderMessages();
       return;
     }
-    const language = $("language")?.value || "python";
+    const language = $("language")?.value || "auto";
     state.messages.push({ role: "user", mode, text: prompt || `（${modeLabels[mode] || mode}当前编辑器代码）` });
     renderMessages();
     if (promptNode) promptNode.value = "";
@@ -405,6 +408,15 @@
         run($("mode")?.value || "generate");
       }
     });
+    $("edit-current")?.addEventListener("click", () => {
+      const editor = state.editor;
+      if (!editor?.path) return;
+      vscode.postMessage({
+        type: "editFiles",
+        files: [{ path: editor.path }],
+        workspace: state.workspace,
+      });
+    });
     $("workspace-select")?.addEventListener("change", (event) => {
       state.workspace = event.target.value;
       vscode.postMessage({ type: "selectWorkspace", workspace: state.workspace });
@@ -437,7 +449,7 @@
           vscode.postMessage({
             type: "openCode",
             code,
-            language: data.language || $("language")?.value || "python",
+            language: data.language || $("language")?.value || "auto",
             title: data.title || modeLabels[message.mode] || "Keryx",
           });
         }

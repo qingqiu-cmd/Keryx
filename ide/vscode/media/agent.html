@@ -33,14 +33,15 @@
         <label for="workspace-select">工作区</label>
         <select id="workspace-select"></select>
         <span class="editor-label" id="editor-label"></span>
+        <button class="editor-edit-btn" id="edit-current" type="button" title="把当前编辑器文件载入 Keryx 编辑区" hidden>编辑当前文件</button>
       </div>
     </div>
 
     <div class="body-area">
       <aside class="sessions" id="sessions">
-        <div class="sessions-head">会话</div>
-        <button class="sessions-new" id="new-session">＋ 新建会话</button>
-        <div class="session-item active">当前会话</div>
+        <div class="sessions-head">本次对话</div>
+        <button class="sessions-new" id="new-session">清空本次对话</button>
+        <div class="session-item active">当前对话（不保存）</div>
         <div class="sessions-foot">
           <span id="session-workspace">当前工作区</span>
           <button class="link-btn" id="session-workbench">打开完整工作台</button>
@@ -84,6 +85,7 @@
                   <option value="diagnose">诊断错误</option>
                 </select>
                 <select id="language" aria-label="语言">
+                  <option value="auto" selected>自动识别</option>
                   <option value="python">Python</option>
                   <option value="java">Java</option>
                   <option value="javascript">JavaScript</option>

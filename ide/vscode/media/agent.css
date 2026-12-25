@@ -76,6 +76,9 @@ button { cursor: pointer; }
 .workspace-inline label { font-size: 10px; color: var(--muted); }
 .workspace-inline select { max-width: 170px; min-width: 92px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); padding: 4px 6px; font-size: 11px; }
 .editor-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 10.5px; }
+.editor-edit-btn { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); padding: 4px 8px; font-size: 10.5px; cursor: pointer; white-space: nowrap; }
+.editor-edit-btn:hover { background: var(--surface-2); }
+.editor-edit-btn:disabled { opacity: .5; cursor: not-allowed; }
 .body-area { flex: 1 1 0; min-height: 0; display: flex; overflow: hidden; }
 .panel { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .assistant-panel { background: var(--bg); overflow: hidden; --prompt-height: 30px; }

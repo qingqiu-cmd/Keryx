@@ -411,7 +411,7 @@ def find_user(username, items=[]):
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", normalized === "dark" ? "#1f2328" : "#f5f5f5");
     try {
-      localStorage.setItem("keryx-theme-v2", normalized);
+      localStorage.setItem("keryx-theme-v3", normalized);
     } catch (_error) {
       /* private mode or file protocol: ignore */
     }
@@ -420,11 +420,11 @@ def find_user(username, items=[]):
   function initTheme() {
     let saved = "";
     try {
-      saved = localStorage.getItem("keryx-theme-v2") || "";
+      saved = localStorage.getItem("keryx-theme-v3") || "";
     } catch (_error) {
       saved = "";
     }
-    applyTheme(saved || "light");
+    applyTheme(saved || "dark");
     const toggle = $("#theme-toggle");
     if (toggle) {
       toggle.addEventListener("click", () => {
@@ -776,6 +776,18 @@ def find_user(username, items=[]):
     `;
   }
 
+  function revealResult(container) {
+    if (!container) return;
+    window.requestAnimationFrame(() => {
+      if (container.hidden) return;
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      container.scrollIntoView({
+        behavior: reduce ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+  }
+
   function showError(container, error) {
     container.innerHTML = `
       <div class="result-error">
@@ -783,6 +795,7 @@ def find_user(username, items=[]):
         <p>${escapeHtml(error?.message || String(error))}</p>
       </div>
     `;
+    revealResult(container);
   }
 
   function setLoading(button, loading) {
@@ -888,18 +901,19 @@ def find_user(username, items=[]):
         method: "POST",
         body: {
           prompt,
-          language: $("#generate-language")?.value || "python",
+          language: $("#generate-language")?.value || "auto",
           context: $("#generate-context")?.value || "",
         },
       });
       state.lastGeneration = {
         code: payload.data.code || "",
-        language: payload.data.language || "python",
+        language: payload.data.language || "auto",
         prompt,
         title: payload.data.title || "生成结果",
       };
       output.innerHTML = renderGeneration(payload.data, payload.meta);
       highlight(output);
+      revealResult(output);
       loadHealth();
       if (payload.data.task === "generic" && state.health?.provider === "offline") {
         toast("离线模式未识别该任务，已生成骨架。接入模型后生成完整实现。", "info");
@@ -1003,11 +1017,12 @@ def find_user(username, items=[]):
     try {
       const payload = await api("/api/complete", {
         method: "POST",
-        body: { code, language: $("#complete-language")?.value || "python" },
+        body: { code, language: $("#complete-language")?.value || "auto" },
       });
       state.lastComplete = payload.data;
       output.innerHTML = renderComplete(payload.data, payload.meta);
       highlight(output);
+      revealResult(output);
     } catch (error) {
       showError(output, error);
     } finally {
@@ -1109,11 +1124,12 @@ def find_user(username, items=[]):
     try {
       const payload = await api("/api/review", {
         method: "POST",
-        body: { code, language: $("#review-language")?.value || "python" },
+        body: { code, language: $("#review-language")?.value || "auto" },
       });
-      state.lastReview = { code, language: $("#review-language")?.value || "python" };
+      state.lastReview = { code, language: $("#review-language")?.value || "auto" };
       output.innerHTML = renderReview(payload.data, payload.meta);
       highlight(output);
+      revealResult(output);
     } catch (error) {
       showError(output, error);
     } finally {
@@ -1174,11 +1190,12 @@ def find_user(username, items=[]):
     try {
       const payload = await api("/api/explain", {
         method: "POST",
-        body: { code, language: $("#explain-language")?.value || "python" },
+        body: { code, language: $("#explain-language")?.value || "auto" },
       });
-      state.lastExplain = { code, language: $("#explain-language")?.value || "python" };
+      state.lastExplain = { code, language: $("#explain-language")?.value || "auto" };
       output.innerHTML = renderExplain(payload.data, payload.meta);
       highlight(output);
+      revealResult(output);
     } catch (error) {
       showError(output, error);
     } finally {
@@ -1238,13 +1255,14 @@ def find_user(username, items=[]):
         method: "POST",
         body: {
           code,
-          language: $("#tests-language")?.value || "python",
+          language: $("#tests-language")?.value || "auto",
           requirement: $("#tests-requirement")?.value || "",
         },
       });
-      state.lastTests = { code, language: $("#tests-language")?.value || "python" };
+      state.lastTests = { code, language: $("#tests-language")?.value || "auto" };
       output.innerHTML = renderTests(payload.data, payload.meta);
       highlight(output);
+      revealResult(output);
     } catch (error) {
       showError(output, error);
     } finally {
@@ -1297,7 +1315,7 @@ def find_user(username, items=[]):
     try {
       const payload = await api("/api/docs", {
         method: "POST",
-        body: { code, language: $("#docs-language")?.value || "python" },
+        body: { code, language: $("#docs-language")?.value || "auto" },
       });
       state.lastDocs = {
         markdown: payload.data.doc_markdown || "",
@@ -1305,6 +1323,7 @@ def find_user(username, items=[]):
       };
       output.innerHTML = renderDocs(payload.data, payload.meta);
       highlight(output);
+      revealResult(output);
     } catch (error) {
       showError(output, error);
     } finally {
@@ -1428,11 +1447,12 @@ def find_user(username, items=[]):
         body: {
           error,
           code: $("#diagnose-code")?.value || "",
-          language: $("#diagnose-language")?.value || "python",
+          language: $("#diagnose-language")?.value || "auto",
         },
       });
       output.innerHTML = renderDiagnose(payload.data, payload.meta);
       highlight(output);
+      revealResult(output);
       loadHealth();
     } catch (err) {
       showError(output, err);
@@ -1895,6 +1915,7 @@ def find_user(username, items=[]):
       output.innerHTML = renderWorkspaceResult(data, meta);
       output.hidden = false;
       highlight(output);
+      revealResult(output);
     }
     updateWorkspaceSessionNote();
     setWorkspaceUrl(state.workspaceSessionId);
@@ -2513,6 +2534,7 @@ def find_user(username, items=[]):
               });
               output.hidden = false;
               highlight(output);
+      revealResult(output);
               initVivadoBundle(payload);
             }
           } else if (event === "result") {
@@ -2524,6 +2546,7 @@ def find_user(username, items=[]):
               output.innerHTML = renderVivado(data, payload?.meta || {});
               output.hidden = false;
               highlight(output);
+      revealResult(output);
               initVivadoBundle(data);
             }
             if (empty) empty.hidden = true;
@@ -2996,6 +3019,94 @@ def find_user(username, items=[]):
     });
   }
 
+  function initSidebarResize() {
+    const shell = $(".app-shell");
+    const resizer = $("#sidebar-resizer");
+    const toggle = $("#sidebar-toggle");
+    if (!shell || !resizer || !toggle) return;
+    const STORAGE_KEY = "keryx-sidebar-width";
+    const DEFAULT_WIDTH = 208;
+    const MIN_WIDTH = 160;
+    const MAX_WIDTH = 380;
+    const COLLAPSE_BELOW = 72;
+    let lastExpanded = DEFAULT_WIDTH;
+    let currentWidth = DEFAULT_WIDTH;
+    let dragging = false;
+    const rawStored = localStorage.getItem(STORAGE_KEY);
+    const stored = rawStored === null ? Number.NaN : Number(rawStored);
+    if (Number.isFinite(stored) && stored >= 0) {
+      if (stored === 0) currentWidth = 0;
+      else currentWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, stored));
+    }
+    if (currentWidth > 0) lastExpanded = currentWidth;
+
+    const applyWidth = (width, persist = true) => {
+      const next =
+        width <= COLLAPSE_BELOW ? 0 : Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
+      shell.style.setProperty("--sidebar-width", `${next}px`);
+      shell.classList.toggle("sidebar-collapsed", next === 0);
+      resizer.setAttribute("aria-valuenow", String(next));
+      const expanded = next > 0;
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.title = expanded ? "折叠工具导航" : "展开工具导航";
+      toggle.setAttribute("aria-label", expanded ? "折叠工具导航" : "展开工具导航");
+      if (expanded && !dragging) lastExpanded = next;
+      currentWidth = next;
+      if (persist) localStorage.setItem(STORAGE_KEY, String(next));
+    };
+
+    applyWidth(currentWidth, false);
+
+    let pointerId = null;
+    const stopDrag = (event) => {
+      if (!dragging) return;
+      dragging = false;
+      document.body.classList.remove("sidebar-resizing");
+      if (pointerId !== null && resizer.hasPointerCapture?.(pointerId)) {
+        resizer.releasePointerCapture(pointerId);
+      }
+      pointerId = null;
+      applyWidth(currentWidth, true);
+      event?.preventDefault?.();
+    };
+
+    resizer.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 && event.pointerType !== "touch") return;
+      if (currentWidth > 0) lastExpanded = currentWidth;
+      dragging = true;
+      pointerId = event.pointerId;
+      resizer.setPointerCapture?.(event.pointerId);
+      document.body.classList.add("sidebar-resizing");
+      event.preventDefault();
+    });
+    resizer.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const left = shell.getBoundingClientRect().left;
+      applyWidth(event.clientX - left, false);
+    });
+    resizer.addEventListener("pointerup", stopDrag);
+    resizer.addEventListener("pointercancel", stopDrag);
+    resizer.addEventListener("dblclick", () => applyWidth(DEFAULT_WIDTH));
+    resizer.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        applyWidth(currentWidth - 16);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        applyWidth(currentWidth === 0 ? MIN_WIDTH : currentWidth + 16);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        applyWidth(0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        applyWidth(MAX_WIDTH);
+      }
+    });
+    toggle.addEventListener("click", () => {
+      applyWidth(currentWidth > 0 ? 0 : Math.max(lastExpanded, MIN_WIDTH));
+    });
+  }
+
   function initNavSearch() {
     const input = $("#nav-search");
     if (!input) return;
@@ -3021,6 +3132,7 @@ def find_user(username, items=[]):
     initForms();
     initDemos();
     initNavSearch();
+    initSidebarResize();
     initGlobalClicks();
     initWorkspace();
     initVivado();
