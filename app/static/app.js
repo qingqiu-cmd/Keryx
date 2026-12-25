@@ -21,6 +21,13 @@
     workspacePreviewPath: "",
     copyStore: new Map(),
     codeCounter: 0,
+    uiLanguage: (() => {
+      try {
+        return localStorage.getItem("keryx-ui-language") === "en" ? "en" : "zh";
+      } catch (_error) {
+        return "zh";
+      }
+    })(),
   };
 
   const VIEW_META = {
@@ -363,6 +370,7 @@ def find_user(username, items=[]):
       config.headers["Content-Type"] = "application/json";
       config.body = JSON.stringify(options.body);
     }
+    if (state.uiLanguage === "en") config.headers["X-Keryx-UI-Language"] = "en";
 
     let response;
     try {
@@ -2886,6 +2894,20 @@ def find_user(username, items=[]):
     });
   }
 
+  function applyWebLanguage() {
+    const i18n = window.KeryxWebI18n;
+    if (!i18n) return;
+    state.uiLanguage = i18n.language;
+    i18n.translateDom(document.body);
+  }
+
+  function toggleWebLanguage() {
+    const i18n = window.KeryxWebI18n;
+    if (!i18n) return;
+    i18n.setLanguage(i18n.language === "en" ? "zh" : "en");
+    applyWebLanguage();
+  }
+
   function initForms() {
     $("#generate-form")?.addEventListener("submit", submitGenerate);
     $("#complete-form")?.addEventListener("submit", submitComplete);
@@ -2894,6 +2916,7 @@ def find_user(username, items=[]):
     $("#tests-form")?.addEventListener("submit", submitTests);
     $("#docs-form")?.addEventListener("submit", submitDocs);
     $("#diagnose-form")?.addEventListener("submit", submitDiagnose);
+    $("#language-toggle")?.addEventListener("click", toggleWebLanguage);
     $("#diagnose-locate")?.addEventListener("click", () => {
       void locateDiagnoseError({ fill: true });
     });
@@ -3203,6 +3226,8 @@ def find_user(username, items=[]):
   }
 
   function init() {
+    window.KeryxWebI18n?.install();
+    applyWebLanguage();
     initTheme();
     initForms();
     initDemos();

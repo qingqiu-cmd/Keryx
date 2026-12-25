@@ -633,6 +633,7 @@ body.sidebar-resizing {
   color: var(--accent);
 }
 
+.language-mark { font-family: var(--mono); font-weight: 700; font-size: 13px; letter-spacing: -.03em; }
 .nav-text {
   flex: 1;
   min-width: 0;
