@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import PROJECT_ROOT, settings
+from .ui_language import ui_language
 from .db import HistoryStore
 from .schemas import (
     AskRequest,
@@ -85,6 +86,16 @@ app = FastAPI(
 # The product is designed to run on localhost. Do not expose an unauthenticated
 # instance to the public internet. CORS is intentionally limited to local
 # development origins; non-browser clients (IDE extensions) are unaffected.
+@app.middleware("http")
+async def keryx_ui_language_middleware(request: Request, call_next):
+    requested = (request.headers.get("x-keryx-ui-language") or "").strip().lower()
+    token = ui_language.set("en" if requested.startswith("en") else "zh")
+    try:
+        return await call_next(request)
+    finally:
+        ui_language.reset(token)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[

@@ -265,9 +265,13 @@ class KeryxClient {
 
     let response: Response;
     try {
+      const uiLanguage = vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh");
+      const headers: Record<string, string> = {};
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (uiLanguage === "en") headers["X-Keryx-UI-Language"] = "en";
       response = await fetch(url, {
         method,
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        headers: Object.keys(headers).length ? headers : undefined,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
@@ -549,6 +553,7 @@ class KeryxAgentSession {
       editor: this.editorInfo(),
       status,
       theme: this.currentTheme(),
+      uiLanguage: vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh"),
     };
     if (this.initialMessages !== undefined) message.messages = this.initialMessages;
     void this.webview.postMessage(message);
@@ -581,6 +586,12 @@ class KeryxAgentSession {
       this.selectedWorkspace = String(message.workspace || "");
     } else if (type === "run") {
       await this.runAgent(message);
+    } else if (type === "setUiLanguage") {
+      const language = String(message.language || "").toLowerCase() === "en" ? "en" : "zh";
+      await vscode.workspace
+        .getConfiguration("keryx")
+        .update("uiLanguage", language, vscode.ConfigurationTarget.Global);
+      await this.sendInit();
     } else if (type === "copyCode") {
       const code = String(message.code || "");
       if (code) {

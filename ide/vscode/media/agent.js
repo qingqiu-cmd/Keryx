@@ -33,6 +33,161 @@
     diagnose: "诊断错误",
   };
 
+  let uiLanguage = "zh";
+  try {
+    uiLanguage = localStorage.getItem("keryx-agent-language") === "en" ? "en" : "zh";
+  } catch (_error) {
+    uiLanguage = "zh";
+  }
+
+  const UI_EN = {
+    "连接中…": "Connecting…",
+    "LLM 已连接": "LLM connected",
+    "离线模式": "Offline mode",
+    "切换深色/浅色": "Toggle dark/light",
+    "切换主题": "Toggle theme",
+    "切换语言": "Switch language",
+    "在编辑器里打开大助手": "Open large assistant in editor",
+    "打开大助手": "Open large assistant",
+    "在编辑器里打开完整工作台": "Open full workbench in editor",
+    "打开完整工作台": "Open full workbench",
+    "工作区": "Workspace",
+    "当前工作区": "Current workspace",
+    "当前文件": "Current file",
+    "当前编辑器文件": "Current editor file",
+    "未打开文件": "No file open",
+    "未打开支持的代码文件": "No supported code file open",
+    "已选": "Selected",
+    "当前有选区": "Selection active",
+    "编辑当前文件": "Edit current file",
+    "把当前编辑器文件载入 Keryx 编辑区": "Load the current editor file into the Keryx edit area",
+    "折叠工作区": "Collapse workspace",
+    "展开工作区": "Expand workspace",
+    "本次对话": "This conversation",
+    "清空本次对话": "Clear conversation",
+    "当前对话（不保存）": "Current conversation (not saved)",
+    "开始和 Keryx 聊天": "Start chatting with Keryx",
+    "选择工作区，审查当前代码、生成测试和 API 文档；结果可以回到 VS Code 查看。": "Choose a workspace to review code, generate tests and API docs; results can be viewed back in VS Code.",
+    "审查当前代码": "Review current code",
+    "解释当前代码": "Explain current code",
+    "生成代码": "Generate code",
+    "Vivado 工程": "Vivado project",
+    "调整输入框高度": "Resize composer",
+    "拖动调整输入框高度，双击恢复默认": "Drag to resize; double-click to reset",
+    "描述你想让 Keryx 做什么": "Describe what you want Keryx to do",
+    "当前文件会自动作为上下文": "The current file is included as context",
+    "快捷问答": "Quick Q&A",
+    "审查代码": "Review code",
+    "解释代码": "Explain code",
+    "生成测试": "Generate tests",
+    "API 文档": "API docs",
+    "诊断错误": "Diagnose error",
+    "发送": "Send",
+    "操作": "Action",
+    "处理中…": "Working…",
+    "请先描述要生成什么。": "Describe what to generate first.",
+    "请先输入问题。": "Enter a question first.",
+    "请先粘贴错误信息。": "Paste an error first.",
+    "在 VS Code 打开": "Open in VS Code",
+    "编辑错误文件": "Edit error files",
+    "在工作区编辑": "Edit in workspace",
+    "复制完整代码": "Copy full code",
+    "复制完整文档": "Copy full document",
+    "已复制": "Copied",
+    "给初学者的提示": "Beginner tip",
+    "错误路径": "Error path",
+    "最可能的原因": "Most likely cause",
+    "错误路径分析": "Error-path analysis",
+    "修改方法": "Fixes",
+    "修改前后对照": "Before / after",
+    "修改前": "Before",
+    "修改后": "After",
+    "修改后验证": "Verify",
+    "接下来检查": "Next checks",
+    "优化建议": "Suggestions",
+    "置信度": "Confidence",
+    "建议：": "Suggestion: ",
+    "复杂度：": "Complexity: ",
+    "涉及文件：": "Files involved: ",
+  };
+
+  const UI_PATTERNS = [
+    [/^第 (\d+) 行 · /, "Line $1 · "],
+    [/^优先检查第 (\d+) 行$/, "Check line $1 first"],
+    [/^置信度 (\d+)%$/, "Confidence $1%"],
+    [/^把 (.+) 载入 Keryx 编辑区$/, "Load $1 into the Keryx edit area"],
+    [/^（(.+)当前编辑器代码）$/, "($1 current editor code)"],
+    [/^第 (\d+) 行$/, "Line $1"],
+  ];
+
+  function translateCore(core) {
+    if (uiLanguage !== "en") return core;
+    if (Object.prototype.hasOwnProperty.call(UI_EN, core)) return UI_EN[core];
+    for (const [pattern, replacement] of UI_PATTERNS) {
+      if (pattern.test(core)) return core.replace(pattern, replacement);
+    }
+    if (core.startsWith("建议：")) return "Suggestion: " + core.slice(3);
+    if (core.startsWith("复杂度：")) return "Complexity: " + core.slice(3);
+    if (core.startsWith("涉及文件：")) return "Files involved: " + core.slice(5);
+    return core;
+  }
+
+  function translatePhrase(value) {
+    const leading = (value.match(/^\s*/) || [""])[0];
+    const trailing = (value.match(/\s*$/) || [""])[0];
+    const core = value.trim();
+    if (!core) return value;
+    return leading + translateCore(core) + trailing;
+  }
+
+  const textOriginals = new WeakMap();
+  const attrOriginals = new WeakMap();
+  const SKIP_TEXT = ".msg.user .bubble, pre, code, textarea, script, style";
+
+  function translateDom(root = document.body) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node.parentElement && node.parentElement.closest(SKIP_TEXT)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      if (!textOriginals.has(node)) textOriginals.set(node, node.nodeValue || "");
+      const source = textOriginals.get(node) || "";
+      const next = uiLanguage === "en" ? translatePhrase(source) : source;
+      if (node.nodeValue !== next) node.nodeValue = next;
+    }
+    for (const element of root.querySelectorAll("*")) {
+      for (const attr of ["title", "aria-label", "placeholder"]) {
+        if (!element.hasAttribute(attr)) continue;
+        let store = attrOriginals.get(element);
+        if (!store) {
+          store = {};
+          attrOriginals.set(element, store);
+        }
+        if (!(attr in store)) store[attr] = element.getAttribute(attr);
+        const source = store[attr] || "";
+        const next = uiLanguage === "en" ? translatePhrase(source) : source;
+        if (element.getAttribute(attr) !== next) element.setAttribute(attr, next);
+      }
+    }
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = uiLanguage === "en" ? "en" : "zh-CN";
+    document.body.dataset.uiLanguage = uiLanguage;
+    const button = $("language-toggle");
+    if (button) {
+      const title = uiLanguage === "en" ? "切换到中文 / Switch to Chinese" : "切换到 English / Switch to English";
+      button.title = title;
+      button.setAttribute("aria-label", title);
+    }
+    translateDom(document.body);
+  }
+
   function applyTheme(theme) {
     state.theme = theme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = state.theme;
@@ -53,6 +208,7 @@
     node.textContent = connected ? "LLM 已连接" : "离线模式";
     node.className = "top-status " + (connected ? "ok" : "bad");
     node.title = status.version ? `Keryx ${status.version} · ${status.provider}` : "";
+    translateDom(document.body);
   }
 
   function setEditor(editor) {
@@ -255,6 +411,7 @@
     }).join("");
     container.insertAdjacentHTML("beforeend", html);
     container.scrollTop = container.scrollHeight;
+    translateDom(document.body);
   }
 
   function setBusy(busy) {
@@ -266,6 +423,7 @@
     }
     const hint = $("toolbar-hint");
     if (hint) hint.textContent = state.busy ? "处理中…" : "Ctrl+Enter";
+    translateDom(document.body);
   }
 
   function needsPrompt(mode) {
@@ -394,6 +552,17 @@
       button.addEventListener("click", () => vscode.postMessage({ type: "openVivado", workspace: state.workspace }));
     });
     $("theme-toggle")?.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
+    $("language-toggle")?.addEventListener("click", () => {
+      uiLanguage = uiLanguage === "en" ? "zh" : "en";
+      try {
+        localStorage.setItem("keryx-agent-language", uiLanguage);
+      } catch (_error) {
+        // Storage can be unavailable in restricted webviews.
+      }
+      applyLanguage();
+      renderMessages();
+      vscode.postMessage({ type: "setUiLanguage", language: uiLanguage });
+    });
     $("open-large")?.addEventListener("click", () => vscode.postMessage({
       type: "openLarge",
       messages: state.messages,
@@ -483,6 +652,17 @@
         }
         break;
       case "init":
+        if (message.uiLanguage === "en") {
+          uiLanguage = "en";
+        } else if (message.uiLanguage === "zh") {
+          uiLanguage = "zh";
+        }
+        try {
+          localStorage.setItem("keryx-agent-language", uiLanguage);
+        } catch (_error) {
+          // Storage can be unavailable in restricted webviews.
+        }
+        applyLanguage();
         if (message.theme === "dark" || message.theme === "light") applyTheme(message.theme);
         setStatus(message.status);
         setWorkspaces(message.workspaces, message.workspace);
@@ -542,6 +722,7 @@
       const label = collapsed ? "展开工作区" : "折叠工作区";
       toggle.title = label;
       toggle.setAttribute("aria-label", label);
+      translateDom(document.body);
       try {
         localStorage.setItem(key, collapsed ? "1" : "0");
       } catch {

@@ -407,6 +407,41 @@ async function checkAssistantCodeCopy(browser, baseUrl) {
   console.log("PASS assistant code copy: top-right button sends the full code to the extension");
 }
 
+async function checkAssistantLanguage(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 900 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  const toggle = page.locator("#language-toggle");
+  await toggle.waitFor();
+  await toggle.click();
+  await page.waitForTimeout(80);
+  const after = await page.evaluate(() => ({
+    lang: document.documentElement.lang,
+    bodyLang: document.body.dataset.uiLanguage,
+    status: document.querySelector("#status")?.textContent || "",
+    message: window.__messages.some((item) => item.type === "setUiLanguage" && item.language === "en"),
+  }));
+  if (after.lang !== "en" || after.bodyLang !== "en") throw new Error("assistant language did not switch to en");
+  if (!after.message) throw new Error("setUiLanguage message missing");
+  if (!/Connecting|connected|Offline/i.test(after.status)) {
+    throw new Error(`assistant status was not translated: ${after.status}`);
+  }
+  await toggle.click();
+  await page.waitForTimeout(80);
+  const zh = await page.evaluate(() => document.documentElement.lang);
+  if (zh !== "zh-CN") throw new Error(`assistant language did not switch back: ${zh}`);
+  if (errors.length) throw new Error(`assistant language console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant language: zh/en toggle, translated status and extension message");
+}
+
 async function checkSymbolPanel(browser, baseUrl) {
   const context = await browser.newContext({ viewport: { width: 980, height: 760 } });
   await addStub(context);
@@ -710,6 +745,7 @@ async function checkEditArea(browser, baseUrl) {
     await checkAgentComposer(browser, baseUrl);
     await checkAssistantDiagnosis(browser, baseUrl);
     await checkAssistantCodeCopy(browser, baseUrl);
+    await checkAssistantLanguage(browser, baseUrl);
     await checkSymbolPanel(browser, baseUrl);
     await checkEditArea(browser, baseUrl);
   } finally {

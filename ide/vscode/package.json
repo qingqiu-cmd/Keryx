@@ -2,7 +2,7 @@
   "name": "keryx",
   "displayName": "Keryx",
   "description": "The herald of executable thought. 在 VS Code 中使用 Keryx：生成、补全、审查、跨文件项目检查、Vivado 工程诊断、单元测试、文档和错误诊断。",
-  "version": "1.8.4",
+  "version": "1.8.5",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {
@@ -371,6 +371,19 @@
           "type": "boolean",
           "default": true,
           "description": "在顶层函数/类上方显示 Keryx 快捷 CodeLens（解释、生成测试）。内联聊天和右键菜单始终可用。"
+        },
+        "keryx.uiLanguage": {
+          "type": "string",
+          "enum": [
+            "zh",
+            "en"
+          ],
+          "default": "zh",
+          "description": "Keryx 界面与助手回答语言。切换后新的请求会用英文/中文生成说明；命令面板标题等 VS Code 原生 UI 由 VS Code 语言包控制。",
+          "enumDescriptions": [
+            "中文",
+            "English"
+          ]
         }
       }
     },

@@ -300,3 +300,16 @@ def test_ask_prompt_and_llm_payload(tmp_path):
     assert data["answer"].startswith("total 在 print")
     assert data["points"][0] == "Python 按顺序执行赋值语句。"
     assert data["language"] == "python"
+
+
+def test_english_system_prompt():
+    from app.prompts import build_explain_messages
+    from app.ui_language import ui_language
+
+    token = ui_language.set("en")
+    try:
+        system, _user = build_explain_messages("def add(a, b):\n    return a + b\n", "python")
+        assert system.startswith("You are Keryx's senior software engineer")
+        assert "The UI language is English" in system
+    finally:
+        ui_language.reset(token)
