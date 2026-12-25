@@ -6,6 +6,11 @@ import { SymbolContextController, type SymbolApi } from "./symbolContext";
 import { KeryxEditArea, type EditSourceFile } from "./editArea";
 import { registerQuickChat } from "./quickChat";
 
+function uiText(zh: string, en: string): string {
+  const language = vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh");
+  return language === "en" ? en : zh;
+}
+
 type Language = "python" | "java" | "javascript" | "cpp" | "verilog";
 type Severity = "critical" | "high" | "medium" | "low" | "info";
 
@@ -277,10 +282,13 @@ class KeryxClient {
       });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
-        throw new Error("Keryx 请求已取消或超时。");
+        throw new Error(uiText("Keryx 请求已取消或超时。", "Keryx request was cancelled or timed out."));
       }
       throw new Error(
-        `无法连接 Keryx 后端（${this.endpoint}）。请在项目根目录运行 ./start.sh（Windows 用 start.bat），或激活环境后运行 python -m uvicorn app.main:app。`
+        uiText(
+          `无法连接 Keryx 后端（${this.endpoint}）。请在项目根目录运行 ./start.sh（Windows 用 start.bat），或激活环境后运行 python -m uvicorn app.main:app。`,
+          `Cannot connect to the Keryx backend (${this.endpoint}). Start it with ./start.sh (start.bat on Windows), or run python -m uvicorn app.main:app after activating your environment.`
+        )
       );
     } finally {
       clearTimeout(timer);
@@ -1743,13 +1751,13 @@ class KeryxDiagnosticCodeActionProvider implements vscode.CodeActionProvider {
       if (seen.has(key)) continue;
       seen.add(key);
       const action = new vscode.CodeAction(
-        "Keryx：分析错误路径并给出修改方法",
+        uiText("Keryx：分析错误路径并给出修改方法", "Keryx: analyze the error path and suggest fixes"),
         vscode.CodeActionKind.QuickFix
       );
       action.diagnostics = [diagnostic];
       action.command = {
         command: "keryx.diagnoseDiagnostic",
-        title: "Keryx 错误路径分析",
+        title: uiText("Keryx 错误路径分析", "Keryx error-path analysis"),
         arguments: [
           document.uri.toString(),
           diagnostic.range.start.line,
@@ -1761,7 +1769,7 @@ class KeryxDiagnosticCodeActionProvider implements vscode.CodeActionProvider {
       };
       actions.push(action);
       const inline = new vscode.CodeAction(
-        "Keryx：在内联聊天中修复此问题",
+        uiText("Keryx：在内联聊天中修复此问题", "Keryx: fix this in inline chat"),
         vscode.CodeActionKind.QuickFix
       );
       inline.diagnostics = [diagnostic];
@@ -1772,7 +1780,7 @@ class KeryxDiagnosticCodeActionProvider implements vscode.CodeActionProvider {
       );
       inline.command = {
         command: "keryx.quickFix",
-        title: "Keryx 内联修复",
+        title: uiText("Keryx 内联修复", "Keryx inline fix"),
         arguments: [
           {
             uri: document.uri.toString(),
@@ -2115,26 +2123,33 @@ async function runProjectTests(
   const folder =
     explicitFolder ||
     (await vscode.window.showWorkspaceFolderPick({
-      placeHolder: "选择要运行测试的 Keryx 工作区",
+      placeHolder: uiText("选择要运行测试的 Keryx 工作区", "Choose a Keryx workspace to run tests"),
     }));
   if (!folder) return;
   const root = folder.uri.fsPath;
   const plan = detectTestPlan(root);
   if (!plan) {
     vscode.window.showWarningMessage(
-      "Keryx：没有识别到测试配置（package.json 的 test 脚本、tests 目录或 Maven/Gradle）。请在终端手动运行测试。"
+      uiText(
+        "Keryx：没有识别到测试配置（package.json 的 test 脚本、tests 目录或 Maven/Gradle）。请在终端手动运行测试。",
+        "Keryx: no test configuration detected (package.json test script, tests directory, or Maven/Gradle). Run tests manually in a terminal."
+      )
     );
     return;
   }
+  const runTestsLabel = uiText("运行测试", "Run tests");
   const confirmed = await vscode.window.showWarningMessage(
-    `Keryx 将在本地运行项目测试。\n\n项目：${root}\n命令：${plan.label}\n\n这会执行项目代码，可能产生构建/数据副作用。请确认后运行。`,
+    uiText(
+      `Keryx 将在本地运行项目测试。\n\n项目：${root}\n命令：${plan.label}\n\n这会执行项目代码，可能产生构建/数据副作用。请确认后运行。`,
+      `Keryx will run project tests locally.\n\nProject: ${root}\nCommand: ${plan.label}\n\nThis executes project code and may cause build/data side effects. Confirm to continue.`
+    ),
     { modal: true },
-    "运行测试"
+    runTestsLabel
   );
-  if (confirmed !== "运行测试") return;
+  if (confirmed !== runTestsLabel) return;
 
-  output.appendLine(`[tests] 项目：${root}`);
-  output.appendLine(`[tests] 命令：${plan.label}`);
+  output.appendLine(`[tests] ${uiText("项目", "project")}: ${root}`);
+  output.appendLine(`[tests] ${uiText("命令", "command")}: ${plan.label}`);
   console.log(`[Keryx] run project tests ${plan.label} in ${root}`);
   const result = await new Promise<{ code: number; text: string }>((resolve) => {
     let text = "";
@@ -2152,8 +2167,8 @@ async function runProjectTests(
       resolve({ code, text });
     };
     const timer = setTimeout(() => {
-      text += "\n[Keryx] 测试超过 120 秒，已终止。\n";
-      output.appendLine("[tests] 超时，终止测试进程。");
+      text += `\n[Keryx] ${uiText("测试超过 120 秒，已终止。", "Tests exceeded 120 seconds; terminated.")}\n`;
+      output.appendLine(uiText("[tests] 超时，终止测试进程。", "[tests] timeout; test process terminated."));
       child.kill();
     }, 120_000);
     child.stdout?.on("data", (chunk) => {
@@ -2167,22 +2182,26 @@ async function runProjectTests(
       output.append(value);
     });
     child.on("error", (error) => {
-      text += `\n[Keryx] 启动测试失败：${errorMessage(error)}\n`;
+      text += `\n[Keryx] ${uiText("启动测试失败：", "Failed to start tests: ")}${errorMessage(error)}\n`;
       finish(-1);
     });
     child.on("close", (code) => finish(code ?? -1));
   });
   const clean = result.text.trim();
-  output.appendLine(`[tests] 退出码：${result.code}`);
+  output.appendLine(`[tests] ${uiText("退出码", "exit code")}: ${result.code}`);
   if (result.code === 0) {
-    vscode.window.showInformationMessage("Keryx：项目测试通过。");
+    vscode.window.showInformationMessage(uiText("Keryx：项目测试通过。", "Keryx: project tests passed."));
     return;
   }
+  const diagnoseLabel = uiText("用 Keryx 诊断", "Diagnose with Keryx");
   const action = await vscode.window.showWarningMessage(
-    `Keryx：项目测试失败（退出码 ${result.code}）。完整输出已写入 Keryx 输出面板。`,
-    "用 Keryx 诊断"
+    uiText(
+      `Keryx：项目测试失败（退出码 ${result.code}）。完整输出已写入 Keryx 输出面板。`,
+      `Keryx: project tests failed (exit code ${result.code}). Full output is in the Keryx output panel.`
+    ),
+    diagnoseLabel
   );
-  if (action === "用 Keryx 诊断") {
+  if (action === diagnoseLabel) {
     await vscode.commands.executeCommand("workbench.view.extension.keryx");
     activeWorkbenchView?.quickRun("diagnose", clean.slice(0, 9000), root);
   }
@@ -2288,28 +2307,31 @@ async function runWorkspaceReview(
   output.appendLine(`[workspace] ${response.data.summary}`);
   output.appendLine(`[workspace] notes=${response.data.notes}`);
 
-  const message = `Keryx 项目检查完成：${projectCount} 个跨文件问题，${fileCount} 个单文件问题。请查看“问题”面板。`;
+  const message = uiText(
+    `Keryx 项目检查完成：${projectCount} 个跨文件问题，${fileCount} 个单文件问题。请查看“问题”面板。`,
+    `Keryx project check finished: ${projectCount} cross-file issues and ${fileCount} single-file issues. See the Problems panel.`
+  );
   const sessionId = response.data.session_id;
   if (sessionId) workspaceReviewRoots.set(sessionId, folder.uri.fsPath);
   const openBrowser = configValue<boolean>("workspaceOpenBrowser", true);
   if (sessionId && openBrowser) {
     await openWorkspaceSession(sessionId);
     const action = await vscode.window.showInformationMessage(
-      `${message} 已尝试在工作台打开项目结果。`,
-      "运行测试"
+      uiText(`${message} 已尝试在工作台打开项目结果。`, `${message} The project result was opened in the workbench.`),
+      uiText("运行测试", "Run tests")
     );
     if (action === "运行测试") await runProjectTests(output, folder);
   } else if (sessionId) {
     const action = await vscode.window.showInformationMessage(
-      `${message} 项目结果已生成。`,
-      "打开工作台",
-      "运行测试"
+      uiText(`${message} 项目结果已生成。`, `${message} Project result generated.`),
+      uiText("打开工作台", "Open workbench"),
+      uiText("运行测试", "Run tests")
     );
-    if (action === "打开工作台") await openWorkspaceSession(sessionId);
-    if (action === "运行测试") await runProjectTests(output, folder);
+    if (action === uiText("打开工作台", "Open workbench")) await openWorkspaceSession(sessionId);
+    if (action === uiText("运行测试", "Run tests")) await runProjectTests(output, folder);
   } else {
-    const action = await vscode.window.showInformationMessage(message, "运行测试");
-    if (action === "运行测试") await runProjectTests(output, folder);
+    const action = await vscode.window.showInformationMessage(message, uiText("运行测试", "Run tests"));
+    if (action === uiText("运行测试", "Run tests")) await runProjectTests(output, folder);
   }
 }
 
@@ -2325,11 +2347,11 @@ async function refreshStatus(
   const client = new KeryxClient(getEndpoint());
   try {
     const payload = await client.get<HealthData>("/api/health", 8000);
-    const provider = payload.data.provider === "llm" ? "LLM" : "离线";
+    const provider = payload.data.provider === "llm" ? "LLM" : uiText("离线", "offline");
     const fim = payload.data.fim;
     const fimNote = fim?.enabled
-      ? `\nFIM=${fim.model || ""} ${fim.available ? "可用" : "未就绪"}`
-      : "\nFIM=关闭";
+      ? `\nFIM=${fim.model || ""} ${fim.available ? uiText("可用", "available") : uiText("未就绪", "not ready")}`
+      : `\nFIM=${uiText("关闭", "off")}`;
     formatStatus(
       statusBar,
       `$(code) Keryx: ${provider}`,
@@ -2339,8 +2361,8 @@ async function refreshStatus(
   } catch (error) {
     formatStatus(
       statusBar,
-      "$(error) Keryx: 未连接",
-      `无法连接 ${getEndpoint()}。点击查看。`
+      uiText("$(error) Keryx: 未连接", "$(error) Keryx: disconnected"),
+      uiText(`无法连接 ${getEndpoint()}。点击查看。`, `Cannot connect to ${getEndpoint()}. Click for details.`)
     );
     output.appendLine(`[health] ${errorMessage(error)}`);
   }
@@ -2860,13 +2882,21 @@ export function activate(context: vscode.ExtensionContext): void {
     const root = workspaceReviewRoots.get(String(sessionId || ""));
     if (!root) {
       vscode.window.showWarningMessage(
-        "Keryx：这个网页项目检查无法关联到本地项目根目录。请在 VS Code 中先运行“检查多个文件（跨文件）”。"
+        uiText(
+          "Keryx：这个网页项目检查无法关联到本地项目根目录。请在 VS Code 中先运行“检查多个文件（跨文件）”。",
+          "Keryx: this web project check cannot be linked to a local project root. Run 'Check multiple files (cross-file)' in VS Code first."
+        )
       );
       return;
     }
     const folder = vscode.workspace.workspaceFolders?.find((item) => item.uri.fsPath === root);
     if (!folder) {
-      vscode.window.showWarningMessage("Keryx：找不到对应的 VS Code 工作区文件夹，无法运行测试。");
+      vscode.window.showWarningMessage(
+        uiText(
+          "Keryx：找不到对应的 VS Code 工作区文件夹，无法运行测试。",
+          "Keryx: no matching VS Code workspace folder was found; tests cannot be run."
+        )
+      );
       return;
     }
     await runProjectTests(output, folder);

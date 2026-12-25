@@ -90,6 +90,10 @@ interface GenerateData {
   language: string;
 }
 
+function uiText(zh: string, en: string): string {
+  return vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh") === "en" ? en : zh;
+}
+
 export interface QuickChatHost {
   extensionUri: vscode.Uri;
   output: vscode.OutputChannel;
@@ -531,18 +535,18 @@ async function quickActions(host: QuickChatHost): Promise<void> {
     command?: string;
   }
   const actions: ActionItem[] = [
-    { label: "询问此处", description: "打开 Keryx 助手视图，输入你的问题", mode: "ask" },
-    { label: "解释当前代码", description: "解释选区或当前文件", mode: "explain" },
-    { label: "修复当前诊断", description: "读取光标处的诊断并给出修复", mode: "fix" },
-    { label: "生成测试", description: "为当前函数或选区生成测试", mode: "test" },
-    { label: "生成文档", description: "为当前函数或选区生成文档", mode: "doc" },
-    { label: "审查当前代码", description: "静态工具 + 模型审查", mode: "review" },
-    { label: "按指令改写选区", description: "输入改写要求，生成差异建议", mode: "rewrite" },
-    { label: "在完整工作台继续", description: "打开网页工作台", command: "keryx.openWorkbenchPanel" },
-    { label: "打开 Keryx 助手", description: "打开完整助手面板", command: "keryx.openAssistantPanel" },
+    { label: uiText("询问此处", "Ask here"), description: uiText("打开 Keryx 助手视图，输入你的问题", "Open the Keryx assistant view and ask a question"), mode: "ask" },
+    { label: uiText("解释当前代码", "Explain current code"), description: uiText("解释选区或当前文件", "Explain the selection or current file"), mode: "explain" },
+    { label: uiText("修复当前诊断", "Fix current diagnostic"), description: uiText("读取光标处的诊断并给出修复", "Read the diagnostic at the cursor and suggest a fix"), mode: "fix" },
+    { label: uiText("生成测试", "Generate tests"), description: uiText("为当前函数或选区生成测试", "Generate tests for the current function or selection"), mode: "test" },
+    { label: uiText("生成文档", "Generate docs"), description: uiText("为当前函数或选区生成文档", "Generate docs for the current function or selection"), mode: "doc" },
+    { label: uiText("审查当前代码", "Review current code"), description: uiText("静态工具 + 模型审查", "Static tools + model review"), mode: "review" },
+    { label: uiText("按指令改写选区", "Rewrite selection"), description: uiText("输入改写要求，生成差异建议", "Describe the rewrite and generate a diff"), mode: "rewrite" },
+    { label: uiText("在完整工作台继续", "Continue in full workbench"), description: uiText("打开网页工作台", "Open the web workbench"), command: "keryx.openWorkbenchPanel" },
+    { label: uiText("打开 Keryx 助手", "Open Keryx assistant"), description: uiText("打开完整助手面板", "Open the full assistant panel"), command: "keryx.openAssistantPanel" },
   ];
   const picked = await vscode.window.showQuickPick(actions, {
-    placeHolder: "Keryx 快捷操作",
+    placeHolder: uiText("Keryx 快捷操作", "Keryx quick actions"),
     matchOnDescription: true,
   });
   if (!picked) return;
@@ -633,17 +637,17 @@ class QuickCodeLensProvider implements vscode.CodeLensProvider {
         const range = new vscode.Range(startLine, 0, startLine, 0);
         lenses.push(
           new vscode.CodeLens(range, {
-            title: "Keryx: 解释",
+            title: uiText("Keryx: 解释", "Keryx: Explain"),
             command: "keryx.quickExplain",
-            tooltip: `用 Keryx 解释 ${item.name}`,
+            tooltip: uiText(`用 Keryx 解释 ${item.name}`, `Explain ${item.name} with Keryx`),
             arguments: [argument],
           })
         );
         lenses.push(
           new vscode.CodeLens(range, {
-            title: "Keryx: 生成测试",
+            title: uiText("Keryx: 生成测试", "Keryx: Generate tests"),
             command: "keryx.quickTests",
-            tooltip: `为 ${item.name} 生成测试`,
+            tooltip: uiText(`为 ${item.name} 生成测试`, `Generate tests for ${item.name}`),
             arguments: [argument],
           })
         );

@@ -2,7 +2,7 @@
   "name": "keryx",
   "displayName": "Keryx",
   "description": "The herald of executable thought. 在 VS Code 中使用 Keryx：生成、补全、审查、跨文件项目检查、Vivado 工程诊断、单元测试、文档和错误诊断。",
-  "version": "1.8.6",
+  "version": "1.8.7",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {

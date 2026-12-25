@@ -133,6 +133,22 @@ exports.run = async function run() {
     ).length;
     result.checks.quickCodeLensDefault = result.defaultKeryxCodeLens > 0;
 
+    await config.update("uiLanguage", "en", vscode.ConfigurationTarget.Global);
+    await sleep(900);
+    const englishLenses = await vscode.commands.executeCommand(
+      "vscode.executeCodeLensProvider",
+      document.uri
+    );
+    result.englishKeryxCodeLens = (englishLenses || [])
+      .map((lens) => lens.command?.title)
+      .filter(Boolean)
+      .slice(0, 10);
+    result.checks.quickCodeLensEnglish = result.englishKeryxCodeLens.some(
+      (title) => title === "Keryx: Explain" || title === "Keryx: Generate tests"
+    );
+    await config.update("uiLanguage", "zh", vscode.ConfigurationTarget.Global);
+    await sleep(250);
+
     // CodeLens is opt-in now. Enable it explicitly to verify the provider still
     // works, then remove the override so the package default stays testable.
     await config.update("symbolCodeLens", true, vscode.ConfigurationTarget.Global);
