@@ -31,15 +31,33 @@ API Key；模型配置全部在后端的 `.env` 里完成。
 | `Keryx: 在编辑器标签打开大助手` | 打开大助手聊天页面 |
 | `Keryx: 在编辑器标签打开工作台` | 在编辑器标签打开完整工作台 |
 | `Keryx: 查看连接状态` | 查看当前是 LLM 还是离线模式 |
+| `Keryx: 打开光标上下文` | 在编辑器侧边打开当前符号的可折叠上下文面板（默认 `Ctrl+Alt+K`） |
 
 还包含：
 
 - 内联补全（`InlineCompletionItemProvider`），带防抖和取消检查；
 - 代码审查结果写入 `DiagnosticCollection`，可以在“问题”面板查看；
 - 状态栏显示 `LLM` / `离线` / `未连接`；
+- 光标悬停 Hover、顶层声明 CodeLens、命令 `Keryx: 打开光标上下文`（`Ctrl+Alt+K`，macOS `Cmd+Alt+K`）、编辑器右键菜单；
+- 光标上下文面板：当前符号、调用关系、诊断、相关上下文、按需 AI 解读；区块可折叠并记忆状态；
 - 命令面板、编辑器右键菜单、快捷键 `Ctrl+Alt+G`（macOS 为 `Cmd+Alt+G`）；
 - Explorer 标题栏的“检查多个文件”入口；检查结果会写入独立的 `keryx-workspace`
   诊断集合，不会覆盖单文件审查的诊断。
+
+## 光标上下文
+
+在受支持的代码文件（Python、JavaScript/TypeScript、Java、C/C++）里：
+
+- 把鼠标悬停在函数、方法、类、接口、变量或参数名上，会显示签名、类型、文档、调用计数和
+  “打开完整上下文”链接；
+- 顶层函数/类/接口/类型上方有 `Keryx 上下文` CodeLens；
+- 命令面板运行 `Keryx: 打开光标上下文`，或按 `Ctrl+Alt+K` / 右键菜单；
+- 展开后在编辑器右侧打开 WebviewPanel，支持折叠全部、跟随光标/固定当前符号、定位、
+  生成测试入口和打开完整助手。
+
+悬停只调用确定性后端接口，不请求大模型；AI 解读在面板里按需点击，异步加载、可取消。
+调用关系是名称级静态解析，TypeScript/Java/C++ 的类型信息不是完整类型检查；当前用例覆盖
+支持的代码语言，Verilog 仍使用 Vivado 专用视图。
 
 ## 跨文件项目检查
 
@@ -101,8 +119,12 @@ python -m uvicorn app.main:app --reload --port 8000
 ```bash
 cd ide/vscode
 npm install
+npm test          # tsc + Chromium Webview 冒烟
 npm run compile
 ```
+
+`test/extension-host.test.js` 还需要本机 VS Code GUI 和后端，用于验证真实
+`HoverProvider`、`CodeLensProvider` 与 `keryx.openSymbolInsight`。
 
 然后用 VS Code 打开 `ide/vscode` 文件夹，按 `F5` 启动“扩展开发宿主”。
 在新窗口里打开一个 `.py` / `.java` / `.js` / `.cpp` 文件，按 `Ctrl+Shift+P`，
@@ -115,7 +137,7 @@ npm install -g @vscode/vsce
 vsce package
 ```
 
-项目根目录的 `ide/vscode/keryx-1.0.3.vsix` 是预构建版本（如果存在），
+项目根目录的 `ide/vscode/keryx-1.1.0.vsix` 是预构建版本（如果存在），
 可以通过“扩展 → 从 VSIX 安装”安装。
 
 ## 设置
@@ -124,9 +146,11 @@ vsce package
 | --- | --- | --- |
 | `keryx.endpoint` | `http://127.0.0.1:8000` | 后端地址 |
 | `keryx.enableInlineCompletion` | `true` | 是否启用内联补全 |
-| `keryx.inlineCompletionDelay` | `450` | 内联补全防抖毫秒数 |
+| `keryx.inlineCompletionDelay` | `300` | 内联补全防抖毫秒数 |
 | `keryx.generatedCodeAction` | `openNew` | 生成代码后新开文件或插入光标处 |
 | `keryx.workspaceOpenBrowser` | `true` | 项目检查完成后自动打开内置 Keryx 工作台（字段名保留兼容） |
+| `keryx.symbolHover` | `true` | 光标悬停显示符号签名/文档/调用摘要（不调用大模型） |
+| `keryx.symbolCodeLens` | `true` | 顶层声明上方显示 `Keryx 上下文` CodeLens |
 
 修改后端地址后，状态栏会自动重新检测。
 

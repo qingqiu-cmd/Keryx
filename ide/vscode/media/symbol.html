@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{csp}} 'unsafe-inline'; script-src 'nonce-{{nonce}}'; img-src {{csp}} data:;">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="{{agentCss}}">
+  <link rel="stylesheet" href="{{symbolCss}}">
+  <title>Keryx 光标上下文</title>
+</head>
+<body class="symbol-panel">
+  <div class="symbol-shell">
+    <header class="topbar symbol-topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="{{assistantIcon}}" alt="">
+        </span>
+        <span class="brand-text"><b>Keryx</b><small>光标上下文</small></span>
+      </div>
+      <span class="top-status" id="status" aria-live="polite">准备中…</span>
+      <div class="top-actions">
+        <button class="icon-btn" id="follow-toggle" type="button" aria-pressed="true" title="跟随光标（关闭即固定当前符号）" aria-label="跟随光标">◎</button>
+        <button class="icon-btn" id="collapse-all" type="button" title="折叠全部区块" aria-label="折叠全部区块">⇱</button>
+        <button class="icon-btn" id="open-beside" type="button" title="在侧边打开" aria-label="在侧边打开">⇥</button>
+        <button class="icon-btn" id="close" type="button" title="关闭光标上下文" aria-label="关闭光标上下文">✕</button>
+      </div>
+    </header>
+
+    <section class="symbol-head" aria-label="当前符号">
+      <div class="symbol-location" id="symbol-location">等待光标…</div>
+      <div class="symbol-name-row">
+        <span class="kind-badge" id="kind-badge">未选择</span>
+        <h1 id="symbol-name">光标上下文</h1>
+        <span class="symbol-resolution" id="symbol-resolution"></span>
+      </div>
+      <div class="symbol-actions">
+        <button class="btn" id="refresh" type="button">重新检查</button>
+        <button class="btn" id="generate-tests" type="button">生成测试</button>
+        <button class="btn" id="open-assistant" type="button">打开完整助手</button>
+      </div>
+    </section>
+
+    <div class="symbol-loading hidden" id="loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>正在读取符号上下文…
+    </div>
+
+    <main class="symbol-scroll" id="symbol-scroll">
+      <div class="error-box hidden" id="error" role="alert"></div>
+      <div class="empty-note" id="empty-note">把光标放到一个符号上，或在编辑器中悬停后点击“打开完整上下文”。</div>
+      <div id="sections" hidden>
+        <details class="insight-section" data-section="symbol" open>
+          <summary><span>当前符号</span><span class="section-meta" id="symbol-meta"></span></summary>
+          <div class="section-body" id="symbol-body"></div>
+        </details>
+        <details class="insight-section" data-section="relations" open>
+          <summary><span>调用关系</span><span class="section-meta" id="relations-meta"></span></summary>
+          <div class="section-body" id="relations-body"></div>
+        </details>
+        <details class="insight-section" data-section="diagnostics" open>
+          <summary><span>诊断</span><span class="section-meta" id="diagnostics-meta"></span></summary>
+          <div class="section-body" id="diagnostics-body"></div>
+        </details>
+        <details class="insight-section" data-section="context" open>
+          <summary><span>相关上下文</span><span class="section-meta" id="context-meta"></span></summary>
+          <div class="section-body" id="context-body"></div>
+        </details>
+        <details class="insight-section" data-section="ai">
+          <summary><span>AI 解读</span><span class="section-meta" id="ai-meta">按需生成</span></summary>
+          <div class="section-body">
+            <p class="muted">模型解读只在需要时生成，可取消；结果必须人工复核。</p>
+            <div class="ai-actions">
+              <button class="btn primary" id="ai-run" type="button">生成 AI 解读</button>
+              <button class="btn" id="ai-cancel" type="button" hidden>取消</button>
+            </div>
+            <div id="ai-content"></div>
+          </div>
+        </details>
+        <ul class="note-list" id="notes"></ul>
+      </div>
+    </main>
+
+    <footer class="symbol-footer">
+      <span id="footer-provider">确定性分析</span>
+      <span class="footer-note">悬停不调用大模型；模型输出不可信，请人工复核。</span>
+    </footer>
+  </div>
+  <script nonce="{{nonce}}" src="{{js}}"></script>
+</body>
+</html>

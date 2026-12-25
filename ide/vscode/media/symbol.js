@@ -1,0 +1,600 @@
+(function () {
+  const vscode = acquireVsCodeApi();
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) =>
+    String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  const SECTION_KEY = "keryx-symbol-sections-v1";
+  const KIND_LABELS = {
+    function: "函数",
+    method: "方法",
+    class: "类",
+    interface: "接口",
+    type: "类型",
+    enum: "枚举",
+    variable: "变量",
+    parameter: "参数",
+    field: "字段",
+    reference: "引用",
+  };
+  const RESOLUTION_LABELS = {
+    definition: "定义",
+    current: "当前文件",
+    index: "项目索引",
+    local: "局部符号",
+    reference: "引用",
+  };
+  const SEVERITY_LABELS = {
+    critical: "严重",
+    high: "高",
+    medium: "中",
+    low: "低",
+    info: "提示",
+  };
+  const state = {
+    data: null,
+    meta: null,
+    loading: false,
+    error: "",
+    aiLoading: false,
+    aiError: "",
+    aiMeta: null,
+    aiNotice: "",
+    follow: true,
+    theme: "dark",
+  };
+
+  function kindLabel(kind) {
+    return KIND_LABELS[kind] || kind || "符号";
+  }
+
+  function resolutionLabel(resolution) {
+    return RESOLUTION_LABELS[resolution] || resolution || "符号";
+  }
+
+  function severityLabel(severity) {
+    return SEVERITY_LABELS[severity] || severity || "提示";
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = state.theme;
+  }
+
+  function setFollow(value) {
+    state.follow = Boolean(value);
+    const button = $("follow-toggle");
+    if (!button) return;
+    button.setAttribute("aria-pressed", String(state.follow));
+    button.title = state.follow ? "跟随光标（点击固定当前符号）" : "已固定当前符号（点击恢复跟随）";
+    button.setAttribute("aria-label", state.follow ? "关闭跟随光标" : "开启跟随光标");
+  }
+
+  function setStatus() {
+    const node = $("status");
+    if (!node) return;
+    if (state.loading) {
+      node.textContent = "读取中…";
+      node.className = "top-status";
+    } else if (state.error) {
+      node.textContent = "读取失败";
+      node.className = "top-status bad";
+    } else if (state.data && state.data.found) {
+      node.textContent = "已就绪";
+      node.className = "top-status ok";
+    } else {
+      node.textContent = "等待光标";
+      node.className = "top-status";
+    }
+  }
+
+  function setLoading(loading) {
+    state.loading = Boolean(loading);
+    if (state.loading) {
+      state.error = "";
+      const error = $("error");
+      if (error) error.classList.add("hidden");
+    }
+    const node = $("loading");
+    if (node) node.classList.toggle("hidden", !state.loading);
+    if (state.loading && !state.data) {
+      const empty = $("empty-note");
+      if (empty) empty.classList.add("hidden");
+      const sections = $("sections");
+      if (sections) sections.hidden = true;
+    }
+    setStatus();
+  }
+
+  function readSectionState() {
+    try {
+      const raw = localStorage.getItem(SECTION_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function saveSectionState() {
+    const values = {};
+    document.querySelectorAll("details.insight-section").forEach((details) => {
+      const key = details.dataset.section;
+      if (key) values[key] = Boolean(details.open);
+    });
+    try {
+      localStorage.setItem(SECTION_KEY, JSON.stringify(values));
+    } catch (_error) {
+      // Webviews may disable storage; the current UI still works.
+    }
+  }
+
+  function restoreSections() {
+    const saved = readSectionState();
+    document.querySelectorAll("details.insight-section").forEach((details) => {
+      const key = details.dataset.section;
+      if (key && typeof saved[key] === "boolean") details.open = saved[key];
+    });
+  }
+
+  function symRef(item) {
+    const name = item.name || item.symbol || "未命名";
+    const path = item.path || "";
+    return `<button class="sym-ref" type="button" data-locate-path="${esc(path)}" data-locate-line="${esc(item.start_line || 1)}" data-locate-column="${esc(item.start_column || 1)}">
+      <span class="sym-ref-kind">${esc(kindLabel(item.kind))}</span>
+      <span class="sym-ref-name">${esc(name)}</span>
+      <span class="sym-ref-path">${esc(path ? `${path}:${item.start_line || 1}` : "")}</span>
+    </button>`;
+  }
+
+  function renderEmpty() {
+    const empty = $("empty-note");
+    const sections = $("sections");
+    const error = $("error");
+    if (state.loading) {
+      if (sections) sections.hidden = true;
+      if (empty) empty.classList.add("hidden");
+      if (error) error.classList.add("hidden");
+      return;
+    }
+    if (state.error) {
+      if (error) {
+        error.textContent = state.error;
+        error.classList.remove("hidden");
+      }
+      if (sections) sections.hidden = true;
+      if (empty) empty.classList.add("hidden");
+      return;
+    }
+    if (error) error.classList.add("hidden");
+    if (!state.data || !state.data.found) {
+      if (sections) sections.hidden = true;
+      if (empty) {
+        empty.classList.remove("hidden");
+        const word = state.data && state.data.word ? `“${state.data.word}”` : "当前光标";
+        empty.textContent = state.data
+          ? `${word} 未定位到本地符号。可使用项目索引、检查文件类型，或把光标放到函数、类、方法、变量上。`
+          : "把光标放到一个符号上，或在编辑器中悬停后点击“打开完整上下文”。";
+      }
+      return;
+    }
+    const sectionsNode = $("sections");
+    if (sectionsNode) sectionsNode.hidden = false;
+    if (empty) empty.classList.add("hidden");
+  }
+
+  function renderHeader() {
+    const data = state.data;
+    const symbol = data && data.found ? data.symbol : null;
+    const name = $("symbol-name");
+    const kind = $("kind-badge");
+    const resolution = $("symbol-resolution");
+    const location = $("symbol-location");
+    if (name) name.textContent = symbol ? symbol.name : "光标上下文";
+    if (kind) {
+      kind.textContent = symbol ? kindLabel(symbol.kind) : "未选择";
+      kind.hidden = !symbol;
+    }
+    if (resolution) {
+      const resolutionText = symbol ? resolutionLabel(symbol.resolution) : "";
+      resolution.textContent = symbol
+        ? symbol.is_definition && symbol.resolution !== "definition"
+          ? `${resolutionText} · 定义`
+          : resolutionText
+        : "";
+    }
+    if (location) {
+      if (symbol) {
+        const target = `${symbol.path || data.path}:${symbol.start_line || 1}`;
+        const cursor = `${data.path}:${data.cursor.line}`;
+        location.textContent = target === cursor ? target : `${target} · 光标 ${cursor}`;
+      } else {
+        location.textContent = "等待光标…";
+      }
+    }
+    const footer = $("footer-provider");
+    if (footer) {
+      if (state.aiMeta && state.aiMeta.provider === "llm") {
+        footer.textContent = `AI 解读 · ${state.aiMeta.model || "model"}`;
+      } else if (state.meta) {
+        footer.textContent = state.meta.provider === "llm"
+          ? `LLM · ${state.meta.model || ""}`
+          : "确定性分析";
+      } else {
+        footer.textContent = "确定性分析";
+      }
+    }
+  }
+
+  function renderSymbol() {
+    const data = state.data;
+    const symbol = data && data.symbol;
+    const target = $("symbol-body");
+    const meta = $("symbol-meta");
+    if (!target || !symbol) {
+      if (target) target.innerHTML = "";
+      if (meta) meta.textContent = "";
+      return;
+    }
+    if (meta) {
+      meta.textContent = symbol.start_line
+        ? `第 ${symbol.start_line}${symbol.end_line && symbol.end_line !== symbol.start_line ? `–${symbol.end_line}` : ""} 行`
+        : "";
+    }
+    const parts = [];
+    parts.push(`<pre class="symbol-code"><code>${esc(symbol.signature || symbol.name)}</code></pre>`);
+    if (symbol.type) {
+      parts.push(`<p class="muted"><b>类型</b> <code>${esc(symbol.type)}</code></p>`);
+    }
+    if (symbol.doc) {
+      parts.push(`<p class="symbol-doc">${esc(symbol.doc)}</p>`);
+    }
+    if (data.enclosing) {
+      parts.push(
+        `<p class="muted">所在：${esc(kindLabel(data.enclosing.kind))} ${esc(data.enclosing.name)} · 第 ${esc(data.enclosing.start_line)} 行</p>`
+      );
+    }
+    const targetPath = symbol.path || data.path;
+    parts.push(`<dl class="meta-grid">
+      <dt>位置</dt><dd><button class="sym-link" type="button" data-locate-path="${esc(targetPath)}" data-locate-line="${esc(symbol.start_line || 1)}" data-locate-column="${esc(symbol.start_column || 1)}">${esc(targetPath)}:${esc(symbol.start_line || 1)}</button></dd>
+      <dt>来源</dt><dd>${esc(resolutionLabel(symbol.resolution))}</dd>
+    </dl>`);
+    if (symbol.code) {
+      parts.push(
+        `<details class="code-details"><summary>代码片段</summary><pre class="symbol-code"><code>${esc(symbol.code)}</code></pre></details>`
+      );
+    }
+    if (data.candidates && data.candidates.length > 1) {
+      parts.push('<p class="ai-label">同名候选</p>');
+      parts.push(
+        `<div>${data.candidates
+          .map((item) => symRef(item))
+          .join("")}</div>`
+      );
+    }
+    target.innerHTML = parts.join("");
+  }
+
+  function renderRelations() {
+    const data = state.data;
+    const target = $("relations-body");
+    const meta = $("relations-meta");
+    if (!target || !data) return;
+    if (meta) meta.textContent = `调用 ${data.callers_total || 0} · 被调 ${data.callees_total || 0}`;
+    const parts = [];
+    if (data.callers && data.callers.length) {
+      parts.push(
+        `<div class="relation-group"><p class="relation-title">调用方 · ${esc(data.callers_total)}</p>${data.callers.map(symRef).join("")}</div>`
+      );
+    } else {
+      parts.push('<div class="relation-group"><p class="relation-title">调用方 · 0</p><p class="relations-none">没有找到调用方。</p></div>');
+    }
+    if (data.callees && data.callees.length) {
+      parts.push(
+        `<div class="relation-group"><p class="relation-title">被调用方 · ${esc(data.callees_total)}</p>${data.callees.map(symRef).join("")}</div>`
+      );
+    } else {
+      parts.push('<div class="relation-group"><p class="relation-title">被调用方 · 0</p><p class="relations-none">没有找到被调用方。</p></div>');
+    }
+    if (data.imports && data.imports.length) {
+      parts.push(
+        `<div class="relation-group"><p class="relation-title">相关 import</p><div class="tag-row">${data.imports.slice(0, 20).map((item) => `<span class="tag">${esc(item)}</span>`).join("")}</div></div>`
+      );
+    }
+    if (data.related_files && data.related_files.length) {
+      parts.push(
+        `<div class="relation-group"><p class="relation-title">相关文件</p><div class="tag-row">${data.related_files.slice(0, 12).map((item) => `<button class="sym-link" type="button" data-locate-path="${esc(item)}" data-locate-line="1" data-locate-column="1"><span class="tag">${esc(item)}</span></button>`).join("")}</div></div>`
+      );
+    }
+    target.innerHTML = parts.join("");
+  }
+
+  function renderDiagnostics() {
+    const data = state.data;
+    const target = $("diagnostics-body");
+    const meta = $("diagnostics-meta");
+    if (!target || !data) return;
+    const diagnostics = data.diagnostics;
+    if (!diagnostics) {
+      if (meta) meta.textContent = "";
+      target.innerHTML = '<p class="diag-empty">未运行诊断。</p>';
+      return;
+    }
+    const issues = Array.isArray(diagnostics.issues) ? diagnostics.issues : [];
+    if (meta) meta.textContent = `${issues.length}`;
+    const sources = Array.isArray(diagnostics.sources) ? diagnostics.sources : ["static"];
+    const parts = [];
+    parts.push(
+      `<div class="tag-row">${sources.map((item) => `<span class="tag ran">${esc(item)}</span>`).join("")}${issues.length ? "" : '<span class="tag">无问题</span>'}</div>`
+    );
+    if (diagnostics.summary) {
+      parts.push(`<p class="muted">${esc(diagnostics.summary)}</p>`);
+    }
+    if (!issues.length) {
+      parts.push('<p class="diag-empty">当前符号与光标行未发现确定性诊断问题。</p>');
+      if (diagnostics.file_issue_count > 0) {
+        parts.push(`<p class="muted">文件中另有 ${esc(diagnostics.file_issue_count)} 个问题未被当前符号覆盖。</p>`);
+      }
+    } else {
+      for (const issue of issues) {
+        const severity = String(issue.severity || "info").toLowerCase();
+        parts.push(`<div class="diag-item ${esc(severity)}">
+          <div class="diag-meta">${esc(severityLabel(severity))} · 第 ${esc(issue.line || 0)} 行${issue.source ? ` · ${esc(issue.source)}` : ""}</div>
+          <div class="diag-title">${esc(issue.title || "")}</div>
+          ${issue.message ? `<div class="diag-message">${esc(issue.message)}</div>` : ""}
+          ${issue.suggestion ? `<div class="diag-suggestion">建议：${esc(issue.suggestion)}</div>` : ""}
+        </div>`);
+      }
+    }
+    if (diagnostics.notes) {
+      parts.push(`<p class="muted">${esc(diagnostics.notes)}</p>`);
+    }
+    target.innerHTML = parts.join("");
+  }
+
+  function renderContext() {
+    const data = state.data;
+    const target = $("context-body");
+    const meta = $("context-meta");
+    if (!target || !data) return;
+    const context = data.context;
+    const blocks = context && Array.isArray(context.blocks) ? context.blocks : [];
+    if (meta) meta.textContent = `${blocks.length}`;
+    const parts = [];
+    if (context && context.indexed === false) {
+      parts.push('<p class="muted">当前工作区尚未建立索引，暂时没有跨文件上下文。</p>');
+    }
+    if (!blocks.length) {
+      parts.push('<p class="muted">没有额外的相关上下文块。</p>');
+    } else {
+      for (const block of blocks) {
+        const code = block.code || "";
+        parts.push(`<details class="context-block">
+          <summary><span class="context-title">${esc(block.symbol || "代码块")}</span><span class="context-path">${esc(block.path || "")}:${esc(block.start_line || 1)}</span></summary>
+          <pre class="symbol-code"><code>${esc(code)}</code></pre>
+        </details>`);
+      }
+    }
+    target.innerHTML = parts.join("");
+  }
+
+  function renderAI() {
+    const data = state.data;
+    const target = $("ai-content");
+    const meta = $("ai-meta");
+    const run = $("ai-run");
+    const cancel = $("ai-cancel");
+    if (!target) return;
+    const ai = data && data.ai;
+    if (meta) {
+      const warnings = state.aiMeta && Array.isArray(state.aiMeta.warnings) ? state.aiMeta.warnings : [];
+      meta.textContent = state.aiLoading
+        ? "生成中…"
+        : ai
+          ? "已生成"
+          : state.aiError || warnings.length
+            ? "不可用"
+            : state.aiNotice
+              ? state.aiNotice
+              : "按需生成";
+    }
+    if (run) run.disabled = state.aiLoading || !data || !data.found;
+    if (cancel) cancel.hidden = !state.aiLoading;
+    if (state.aiLoading) {
+      target.innerHTML = '<p class="muted">正在请求模型，可随时取消。</p>';
+      return;
+    }
+    const parts = [];
+    if (state.aiError) {
+      parts.push(`<div class="error-box">${esc(state.aiError)}</div>`);
+    }
+    if (ai) {
+      if (ai.summary) parts.push(`<p class="ai-summary">${esc(ai.summary)}</p>`);
+      if (Array.isArray(ai.risks) && ai.risks.length) {
+        parts.push('<p class="ai-label">风险</p>');
+        for (const risk of ai.risks) {
+          parts.push(`<div class="ai-risk ${esc(String(risk.severity || "medium").toLowerCase())}">
+            <div class="ai-risk-title">${esc(risk.title || "风险")}</div>
+            ${risk.detail ? `<div class="ai-risk-detail">${esc(risk.detail)}</div>` : ""}
+          </div>`);
+        }
+      }
+      if (Array.isArray(ai.suggestions) && ai.suggestions.length) {
+        parts.push('<p class="ai-label">建议</p>');
+        parts.push(`<ul class="ai-list">${ai.suggestions.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`);
+      }
+      if (Array.isArray(ai.test_ideas) && ai.test_ideas.length) {
+        parts.push('<p class="ai-label">测试建议</p>');
+        parts.push(`<ul class="ai-list">${ai.test_ideas.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`);
+      }
+      if (ai.model) {
+        parts.push(`<p class="muted">模型：${esc(ai.model)} · 结果需人工复核。</p>`);
+      }
+    }
+    if (state.aiNotice && !ai && !state.aiError) {
+      parts.push(`<p class="muted">${esc(state.aiNotice)}</p>`);
+    }
+    if (state.aiMeta && Array.isArray(state.aiMeta.warnings) && state.aiMeta.warnings.length) {
+      parts.push(
+        `<ul class="note-list">${state.aiMeta.warnings.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`
+      );
+    }
+    if (!parts.length) {
+      parts.push('<p class="muted">暂无 AI 解读。</p>');
+    }
+    target.innerHTML = parts.join("");
+  }
+
+  function renderNotes() {
+    const data = state.data;
+    const target = $("notes");
+    if (!target || !data || !Array.isArray(data.notes) || !data.notes.length) {
+      if (target) target.innerHTML = "";
+      return;
+    }
+    target.innerHTML = data.notes.map((note) => `<li>${esc(note)}</li>`).join("");
+  }
+
+  function render() {
+    renderHeader();
+    renderEmpty();
+    if (state.data && state.data.found && state.data.symbol) {
+      renderSymbol();
+      renderRelations();
+      renderDiagnostics();
+      renderContext();
+    }
+    renderAI();
+    renderNotes();
+    setStatus();
+  }
+
+  function send(message) {
+    vscode.postMessage(message);
+  }
+
+  function bind() {
+    $("follow-toggle")?.addEventListener("click", () => {
+      setFollow(!state.follow);
+      send({ type: "follow", value: state.follow });
+    });
+    $("collapse-all")?.addEventListener("click", () => {
+      document.querySelectorAll("details.insight-section").forEach((details) => {
+        details.open = false;
+      });
+      saveSectionState();
+    });
+    $("open-beside")?.addEventListener("click", () => send({ type: "openBeside" }));
+    $("close")?.addEventListener("click", () => send({ type: "close" }));
+    $("refresh")?.addEventListener("click", () => send({ type: "refresh" }));
+    $("generate-tests")?.addEventListener("click", () => send({ type: "generateTests" }));
+    $("open-assistant")?.addEventListener("click", () => send({ type: "openAssistant" }));
+    $("ai-run")?.addEventListener("click", () => send({ type: "ai" }));
+    $("ai-cancel")?.addEventListener("click", () => send({ type: "cancel-ai" }));
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-locate-path]");
+      if (!button) return;
+      send({
+        type: "locate",
+        path: button.dataset.locatePath || "",
+        line: Number(button.dataset.locateLine || 1),
+        column: Number(button.dataset.locateColumn || 1),
+      });
+    });
+    document.addEventListener(
+      "toggle",
+      (event) => {
+        if (event.target instanceof HTMLDetailsElement && event.target.classList.contains("insight-section")) {
+          saveSectionState();
+        }
+      },
+      true
+    );
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !event.defaultPrevented) send({ type: "close" });
+    });
+  }
+
+  window.addEventListener("message", (event) => {
+    const message = event.data || {};
+    switch (message.type) {
+      case "init":
+        if (message.theme === "dark" || message.theme === "light") applyTheme(message.theme);
+        setFollow(Boolean(message.follow));
+        break;
+      case "theme":
+        if (message.value === "dark" || message.value === "light") applyTheme(message.value);
+        break;
+      case "follow":
+        setFollow(Boolean(message.value));
+        break;
+      case "loading":
+        setLoading(true);
+        break;
+      case "insight":
+        state.data = message.data;
+        state.meta = message.meta || null;
+        state.loading = false;
+        state.error = "";
+        state.aiLoading = false;
+        state.aiError = "";
+        state.aiMeta = null;
+        state.aiNotice = "";
+        setLoading(false);
+        render();
+        break;
+      case "insight-error":
+        state.loading = false;
+        state.error = String(message.error || "读取符号上下文失败。");
+        setLoading(false);
+        render();
+        break;
+      case "ai-loading":
+        state.aiLoading = true;
+        state.aiError = "";
+        state.aiNotice = "";
+        renderAI();
+        break;
+      case "ai":
+        state.aiLoading = false;
+        state.aiMeta = message.meta || null;
+        state.aiError = message.error ? String(message.error) : "";
+        state.aiNotice = "";
+        if (
+          message.meta &&
+          message.meta.fallback &&
+          (!message.ai || !message.ai.summary) &&
+          !(Array.isArray(message.meta.warnings) && message.meta.warnings.length)
+        ) {
+          state.aiError = "模型未返回可用解读。";
+        }
+        if (state.data) state.data.ai = message.ai || null;
+        renderAI();
+        renderHeader();
+        break;
+      case "ai-cancelled":
+        state.aiLoading = false;
+        state.aiError = "";
+        state.aiNotice = "已取消";
+        renderAI();
+        break;
+      case "ai-error":
+        state.aiLoading = false;
+        state.aiError = String(message.error || "AI 解读失败。");
+        renderAI();
+        break;
+    }
+  });
+
+  bind();
+  restoreSections();
+  setFollow(state.follow);
+  applyTheme(state.theme);
+  render();
+  setLoading(false);
+  send({ type: "ready" });
+})();

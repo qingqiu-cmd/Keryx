@@ -108,6 +108,15 @@ EXPLAIN_SCHEMA = """{
   "complexity": "时间/空间复杂度和判断依据"
 }"""
 
+SYMBOL_INSIGHT_SCHEMA = """{
+  "summary": "当前符号用途与实现思路的中文总结，2-3 句",
+  "risks": [
+    {"severity": "high|medium|low", "title": "风险标题", "detail": "为什么有风险"}
+  ],
+  "suggestions": ["针对当前符号的具体改进建议"],
+  "test_ideas": ["应补充的测试场景"]
+}"""
+
 DIAGNOSE_SCHEMA = """{
   "summary": "第一句话给出最可能的原因",
   "likely_causes": [
@@ -434,6 +443,75 @@ def build_diagnose_messages(
 
 输出 JSON，结构必须严格符合：
 {DIAGNOSE_SCHEMA}
+"""
+    return SYSTEM_BASE, user
+
+
+def build_symbol_insight_messages(
+    symbol: dict,
+    code: str,
+    language: str,
+    callers: list[dict] | None = None,
+    callees: list[dict] | None = None,
+    diagnostics: dict | None = None,
+    context: str = "",
+) -> tuple[str, str]:
+    """Build the optional model explanation for a cursor symbol.
+
+    Deterministic finding data is kept in separate tags. The model is asked to
+    explain, not to overwrite or relabel the static findings.
+    """
+    label = str(symbol.get("language_label") or LANGUAGE_NAMES.get(language, language))
+    callers = callers or []
+    callees = callees or []
+    issues = list((diagnostics or {}).get("issues") or [])
+    relation_lines = []
+    for title, items in (("callers", callers), ("callees", callees)):
+        relation_lines.append(f"{title}:")
+        if not items:
+            relation_lines.append("  （无）")
+        for item in items[:8]:
+            relation_lines.append(
+                f"  - {item.get('name') or item.get('symbol')} "
+                f"[{item.get('kind', '')}] {item.get('path', '')}:{item.get('start_line', '')}"
+            )
+    diagnostic_lines = []
+    for issue in issues[:10]:
+        diagnostic_lines.append(
+            f"- [{issue.get('severity', 'info')}] line {issue.get('line', 0)} "
+            f"{issue.get('title', '')}: {issue.get('message', '')} "
+            f"建议：{issue.get('suggestion', '')}"
+        )
+    context_block = f"<context>\n{context[:4000]}\n</context>\n" if context else ""
+    user = f"""目标语言：{label}
+当前文件：{symbol.get("path") or "未提供"}
+当前符号：{symbol.get("name") or "未识别"}（{symbol.get("kind") or "未知类型"}）
+签名：{symbol.get("signature") or "未提供"}
+类型：{symbol.get("type") or "未提供"}
+文档：{symbol.get("doc") or "未提供"}
+
+<code>
+{code[:12000]}
+</code>
+
+<relations>
+{chr(10).join(relation_lines)}
+</relations>
+
+<diagnostics>
+{chr(10).join(diagnostic_lines) or "（确定性规则未报告问题）"}
+</diagnostics>
+
+{context_block}请解释当前符号，并给出有依据的改进建议：
+- 只讨论当前符号及其直接关系；不要把整文件的问题都归到这个符号。
+- diagnostics 是工具结果，不是模型结论；不要编造代码中不存在的 API、类型或运行结果。
+- risks 最多 4 条，severity 只能是 high/medium/low；没有把握就降低 severity 或省略。
+- suggestions 和 test_ideas 要具体到当前符号；做不到时如实说明信息不足。
+- 不要建议修改安全边界、忽略错误或删除测试。
+- 不能把未运行说成通过。
+
+输出 JSON，结构必须严格符合：
+{SYMBOL_INSIGHT_SCHEMA}
 """
     return SYSTEM_BASE, user
 

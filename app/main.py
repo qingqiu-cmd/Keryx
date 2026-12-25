@@ -51,6 +51,10 @@ from .schemas import (
     VivadoReviewResponse,
     FileIdentityRequest,
     FileIdentityResponse,
+    SymbolInsightRequest,
+    SymbolInsightResponse,
+    SymbolOutlineRequest,
+    SymbolOutlineResponse,
     WorkspaceReviewRequest,
     WorkspaceReviewResponse,
 )
@@ -323,6 +327,35 @@ def diagnose(request: DiagnoseRequest):
 @app.post("/api/file/identity", response_model=FileIdentityResponse, tags=["项目检查"])
 def file_identity(request: FileIdentityRequest):
     data, meta = service.file_identity(request.path, request.content, request.language_id)
+    return {"ok": True, "data": data, "meta": meta}
+
+
+@app.post("/api/symbol/outline", response_model=SymbolOutlineResponse, tags=["光标上下文"])
+def symbol_outline(request: SymbolOutlineRequest):
+    data, meta = service.symbol_outline(
+        path=request.path,
+        content=request.content,
+        language=request.language,
+        root=request.root,
+        top_level=request.top_level,
+    )
+    return {"ok": True, "data": data, "meta": meta}
+
+
+@app.post("/api/symbol/insight", response_model=SymbolInsightResponse, tags=["光标上下文"])
+def symbol_insight(request: SymbolInsightRequest):
+    data, meta = service.symbol_insight(
+        path=request.path,
+        content=request.content,
+        language=request.language,
+        line=request.line,
+        column=request.column,
+        root=request.root,
+        symbol=request.symbol,
+        include_diagnostics=request.include_diagnostics,
+        include_context=request.include_context,
+        include_ai=request.include_ai,
+    )
     return {"ok": True, "data": data, "meta": meta}
 
 

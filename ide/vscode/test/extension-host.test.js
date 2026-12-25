@@ -1,0 +1,104 @@
+/*
+ * Extension-host integration test, run with:
+ *   code --extensionDevelopmentPath=<repo>/ide/vscode \
+ *        --extensionTestsPath=<repo>/ide/vscode/test/extension-host.test.js \
+ *        --user-data-dir=<temp> --extensions-dir=<temp> <workspace>
+ *
+ * It verifies real VS Code APIs that cannot be tested in Chromium: HoverProvider
+ * output, CodeLensProvider output, command registration and the side panel.
+ * The Keryx backend must already be running on 127.0.0.1:8000.
+ */
+const fs = require("node:fs");
+const path = require("node:path");
+const vscode = require("vscode");
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function hoverText(hovers) {
+  const contents = [];
+  for (const hover of hovers || []) {
+    for (const item of hover.contents || []) {
+      if (typeof item === "string") contents.push(item);
+      else if (item && typeof item.value === "string") contents.push(item.value);
+    }
+  }
+  return contents.join("\n");
+}
+
+exports.run = async function run() {
+  const result = { vscodeVersion: vscode.version, checks: {}, errors: [] };
+  const resultPath = path.join(__dirname, "extension-host-result.json");
+  try {
+    const extension = vscode.extensions.getExtension("keryx.keryx");
+    if (!extension) throw new Error("Keryx extension is not loaded in the development host.");
+    await extension.activate();
+    result.extensionVersion = extension.packageJSON.version;
+
+    const commands = await vscode.commands.getCommands(true);
+    result.checks.commandRegistered = commands.includes("keryx.openSymbolInsight");
+
+    const samplePath = path.resolve(__dirname, "..", "..", "..", "app", "symbol_insight.py");
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(samplePath));
+    await vscode.window.showTextDocument(document, { preview: true });
+    const lines = document.getText().split(/\r?\n/);
+    const lineIndex = lines.findIndex((line) => /def\s+build_symbol_insight\s*\(/.test(line));
+    if (lineIndex < 0) throw new Error("Sample symbol was not found in app/symbol_insight.py.");
+    const nameColumn = lines[lineIndex].indexOf("build_symbol_insight");
+
+    const hovers = await vscode.commands.executeCommand(
+      "vscode.executeHoverProvider",
+      document.uri,
+      new vscode.Position(lineIndex, nameColumn)
+    );
+    const hover = hoverText(hovers);
+    result.hover = hover.slice(0, 600);
+    result.checks.hover = Boolean(
+      hover.includes("Keryx") &&
+        hover.includes("build_symbol_insight") &&
+        hover.includes("打开完整上下文")
+    );
+
+    let lenses = [];
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      // The outline fetch is debounced for 600ms; querying faster would reset
+      // that debounce and starve the request.
+      await sleep(900);
+      lenses = await vscode.commands.executeCommand(
+        "vscode.executeCodeLensProvider",
+        document.uri
+      );
+      if (Array.isArray(lenses) && lenses.some((lens) => lens.command?.title?.includes("Keryx"))) {
+        break;
+      }
+    }
+    const lensTitles = (lenses || []).map((lens) => lens.command?.title).filter(Boolean);
+    result.codeLens = lensTitles.slice(0, 10);
+    result.checks.codeLens = lensTitles.some((title) => title.includes("Keryx"));
+
+    await vscode.commands.executeCommand("keryx.openSymbolInsight", {
+      path: samplePath,
+      line: lineIndex + 1,
+      column: nameColumn + 1,
+      symbol: "build_symbol_insight",
+    });
+    let panelTitles = [];
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      panelTitles = vscode.window.tabGroups.all.flatMap((group) =>
+        group.tabs.map((tab) => tab.label)
+      );
+      if (panelTitles.some((title) => title.includes("Keryx 光标上下文"))) break;
+      await sleep(400);
+    }
+    result.panelTabs = panelTitles;
+    result.checks.panel = panelTitles.some((title) => title.includes("Keryx 光标上下文"));
+  } catch (error) {
+    result.errors.push(error instanceof Error ? error.stack || error.message : String(error));
+  }
+  fs.writeFileSync(resultPath, JSON.stringify(result, null, 2));
+  const failed = Object.entries(result.checks).filter(([, value]) => !value);
+  if (result.errors.length || failed.length) {
+    throw new Error(
+      `Extension-host test failed: ${JSON.stringify({ failed, errors: result.errors })}`
+    );
+  }
+};

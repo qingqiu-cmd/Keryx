@@ -35,6 +35,7 @@ from .file_identity import evaluate as evaluate_file_identity
 from .fim import FimClient, FimError
 from .context.assembler import build_completion_context
 from .indexer.symbol_store import WorkspaceIndex
+from .symbol_insight import build_symbol_insight, build_symbol_outline
 from .vivado.context import build_context, report_signature
 from .vivado.embedding import EmbeddingRanker
 from .vivado.reranker import LinearReranker
@@ -1329,6 +1330,127 @@ class KeryxService:
         )
         return data, meta
 
+    def symbol_outline(
+        self,
+        path: str,
+        content: str,
+        language: str = "auto",
+        root: str = "",
+        top_level: bool = True,
+    ) -> tuple[dict, dict]:
+        started = time.perf_counter()
+        data = build_symbol_outline(
+            path=path,
+            content=content,
+            language=language,
+            root=root,
+            top_level=top_level,
+        )
+        meta = self._meta("offline", "symbol-outline-rules", started, [], False)
+        return data, meta
+
+    def symbol_insight(
+        self,
+        path: str,
+        content: str,
+        language: str = "auto",
+        line: int = 1,
+        column: int = 1,
+        root: str = "",
+        symbol: str = "",
+        include_diagnostics: bool = True,
+        include_context: bool = True,
+        include_ai: bool = False,
+    ) -> tuple[dict, dict]:
+        started = time.perf_counter()
+        warnings: list[str] = []
+        fallback = False
+        index = self.workspace_indexes.get((root or "default").strip())
+        data = build_symbol_insight(
+            path=path,
+            content=content,
+            language=language,
+            line=line,
+            column=column,
+            root=root,
+            symbol_name=symbol,
+            index=index,
+            include_diagnostics=include_diagnostics,
+            include_context=include_context,
+        )
+        provider = "offline"
+        model = "symbol-insight-rules"
+        if include_ai:
+            if not data.get("found") or not data.get("symbol"):
+                self._add_warning(warnings, "没有定位到可解释的符号，未调用大模型。")
+                fallback = True
+            elif not self.settings.any_llm_ready:
+                fallback = True
+                self._add_warning(
+                    warnings,
+                    "未配置可用的模型 API Key，AI 解读不可用；已返回确定性上下文。",
+                )
+            else:
+                try:
+                    symbol_payload = dict(data.get("symbol") or {})
+                    symbol_payload["language_label"] = data.get("language_label") or ""
+                    system, user = prompts.build_symbol_insight_messages(
+                        symbol_payload,
+                        str(symbol_payload.get("code") or ""),
+                        str(data.get("language") or "python"),
+                        data.get("callers") or [],
+                        data.get("callees") or [],
+                        data.get("diagnostics"),
+                        str((data.get("context") or {}).get("text") or ""),
+                    )
+                    payload, result = self._llm_json(system, user, max_tokens=1600, task="symbol")
+                    data["ai"] = self._normalize_symbol_ai(payload)
+                    data["ai"]["model"] = result.model
+                    provider = "llm"
+                    model = result.model
+                except LLMError as exc:
+                    self._fallback_warning(warnings, exc)
+                    fallback = True
+        meta = self._meta(provider, model, started, warnings, fallback)
+        return data, meta
+
+    def _normalize_symbol_ai(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise LLMError("模型响应不是 JSON 对象。")
+        summary = str(payload.get("summary") or "").strip()
+        if not summary:
+            raise LLMError("模型响应缺少 summary。")
+        risks: list[dict] = []
+        for item in payload.get("risks") or []:
+            if isinstance(item, dict):
+                title = str(item.get("title") or "").strip()
+                detail = str(item.get("detail") or "").strip()
+                severity = str(item.get("severity") or "medium").lower()
+                if severity not in {"high", "medium", "low"}:
+                    severity = "medium"
+                if title or detail:
+                    risks.append(
+                        {
+                            "severity": severity,
+                            "title": title or "模型标注的风险",
+                            "detail": detail,
+                        }
+                    )
+            elif str(item).strip():
+                risks.append(
+                    {
+                        "severity": "medium",
+                        "title": "模型标注的风险",
+                        "detail": str(item).strip(),
+                    }
+                )
+        return {
+            "summary": summary,
+            "risks": risks[:6],
+            "suggestions": _string_list(payload.get("suggestions"), 8),
+            "test_ideas": _string_list(payload.get("test_ideas"), 8),
+        }
+
     def workspace_review(self, files: list[dict]) -> tuple[dict, dict]:
         started = time.perf_counter()
         warnings: list[str] = []
@@ -1619,6 +1741,7 @@ class KeryxService:
                 "API 文档生成",
                 "错误诊断",
                 "多文件项目检查",
+                "光标符号上下文",
                 "Vivado 工程诊断",
                 "keryx CLI",
                 "历史记录",

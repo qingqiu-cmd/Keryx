@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keryx"
-version = "2.0.1"
+version = "2.1.0"
 description = "Keryx — The herald of executable thought. Intelligent code generation and assistance."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,6 +20,7 @@ dependencies = [
   "tree-sitter-verilog>=1.0,<2.0",
   "tree-sitter-python>=0.23,<1.0",
   "tree-sitter-javascript>=0.23,<1.0",
+  "tree-sitter-typescript>=0.23,<1.0",
   "tree-sitter-java>=0.23,<1.0",
   "tree-sitter-cpp>=0.23,<1.0",
   "ruff>=0.6,<1.0",

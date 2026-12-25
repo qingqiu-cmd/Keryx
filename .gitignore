@@ -35,6 +35,7 @@ data/vivado_runs/
 data/vivado_bundles/
 
 # Local agent / Vivado runtime artifacts
+ide/vscode/test/extension-host-result.json
 .memsearch/
 .Xil/
 /vivado.jou

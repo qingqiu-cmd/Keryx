@@ -3,7 +3,7 @@
   "info": {
     "title": "Keryx API",
     "description": "Keryx — The herald of executable thought. 支持自然语言生成、补全、审查、解释、单元测试、API 文档、错误诊断、多文件项目检查、Vivado 工程诊断/方法学时序/EGO1 打包和 keryx CLI。",
-    "version": "2.0.1"
+    "version": "2.1.0"
   },
   "paths": {
     "/api/health": {
@@ -503,6 +503,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FileIdentityResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/symbol/outline": {
+      "post": {
+        "tags": [
+          "光标上下文"
+        ],
+        "summary": "Symbol Outline",
+        "operationId": "symbol_outline_api_symbol_outline_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolOutlineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolOutlineResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/symbol/insight": {
+      "post": {
+        "tags": [
+          "光标上下文"
+        ],
+        "summary": "Symbol Insight",
+        "operationId": "symbol_insight_api_symbol_insight_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolInsightRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolInsightResponse"
                 }
               }
             }
@@ -2520,6 +2602,356 @@
           "detail"
         ],
         "title": "Step"
+      },
+      "SymbolInsightData": {
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "title": "Found",
+            "default": false
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": ""
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label",
+            "default": ""
+          },
+          "cursor": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Cursor"
+          },
+          "word": {
+            "type": "string",
+            "title": "Word",
+            "default": ""
+          },
+          "word_range": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Range"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "enclosing": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enclosing"
+          },
+          "callers": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Callers"
+          },
+          "callees": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Callees"
+          },
+          "callers_total": {
+            "type": "integer",
+            "title": "Callers Total",
+            "default": 0
+          },
+          "callees_total": {
+            "type": "integer",
+            "title": "Callees Total",
+            "default": 0
+          },
+          "imports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Imports"
+          },
+          "related_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Files"
+          },
+          "diagnostics": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnostics"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "ai": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "title": "SymbolInsightData"
+      },
+      "SymbolInsightRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 500000,
+            "title": "Content",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Language",
+            "default": "auto"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Line",
+            "default": 1
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Column",
+            "default": 1
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "symbol": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Symbol",
+            "default": ""
+          },
+          "include_diagnostics": {
+            "type": "boolean",
+            "title": "Include Diagnostics",
+            "default": true
+          },
+          "include_context": {
+            "type": "boolean",
+            "title": "Include Context",
+            "default": true
+          },
+          "include_ai": {
+            "type": "boolean",
+            "title": "Include Ai",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SymbolInsightRequest"
+      },
+      "SymbolInsightResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/SymbolInsightData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "SymbolInsightResponse"
+      },
+      "SymbolOutlineData": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": ""
+          },
+          "language_label": {
+            "type": "string",
+            "title": "Language Label",
+            "default": ""
+          },
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "parser": {
+            "type": "string",
+            "title": "Parser",
+            "default": ""
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "title": "SymbolOutlineData"
+      },
+      "SymbolOutlineRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 500000,
+            "title": "Content",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Language",
+            "default": "auto"
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Root",
+            "default": ""
+          },
+          "top_level": {
+            "type": "boolean",
+            "title": "Top Level",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SymbolOutlineRequest"
+      },
+      "SymbolOutlineResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/SymbolOutlineData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "SymbolOutlineResponse"
       },
       "TestsData": {
         "properties": {

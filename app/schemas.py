@@ -224,6 +224,71 @@ class FileIdentityResponse(BaseModel):
     meta: Meta
 
 
+class SymbolInsightRequest(RequestBase):
+    path: str = Field(min_length=1, max_length=1000)
+    content: str = Field(default="", max_length=500000)
+    language: str = Field(default="auto", max_length=40)
+    line: int = Field(default=1, ge=1)
+    column: int = Field(default=1, ge=1)
+    root: str = Field(default="", max_length=2000)
+    symbol: str = Field(default="", max_length=200)
+    include_diagnostics: bool = True
+    include_context: bool = True
+    include_ai: bool = False
+
+
+class SymbolInsightData(BaseModel):
+    found: bool = False
+    path: str = ""
+    language: str = ""
+    language_label: str = ""
+    cursor: dict = Field(default_factory=dict)
+    word: str = ""
+    word_range: dict | None = None
+    symbol: dict | None = None
+    candidates: list[dict] = Field(default_factory=list)
+    enclosing: dict | None = None
+    callers: list[dict] = Field(default_factory=list)
+    callees: list[dict] = Field(default_factory=list)
+    callers_total: int = 0
+    callees_total: int = 0
+    imports: list[str] = Field(default_factory=list)
+    related_files: list[str] = Field(default_factory=list)
+    diagnostics: dict | None = None
+    context: dict | None = None
+    ai: dict | None = None
+    notes: list[str] = Field(default_factory=list)
+
+
+class SymbolInsightResponse(BaseModel):
+    ok: bool = True
+    data: SymbolInsightData
+    meta: Meta
+
+
+class SymbolOutlineRequest(RequestBase):
+    path: str = Field(min_length=1, max_length=1000)
+    content: str = Field(default="", max_length=500000)
+    language: str = Field(default="auto", max_length=40)
+    root: str = Field(default="", max_length=2000)
+    top_level: bool = True
+
+
+class SymbolOutlineData(BaseModel):
+    path: str = ""
+    language: str = ""
+    language_label: str = ""
+    items: list[dict] = Field(default_factory=list)
+    parser: str = ""
+    notes: list[str] = Field(default_factory=list)
+
+
+class SymbolOutlineResponse(BaseModel):
+    ok: bool = True
+    data: SymbolOutlineData
+    meta: Meta
+
+
 # ---------------------------------------------------------------------------
 # Responses
 # ---------------------------------------------------------------------------

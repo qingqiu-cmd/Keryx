@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { SymbolContextController, type SymbolApi } from "./symbolContext";
 
 type Language = "python" | "java" | "javascript" | "cpp" | "verilog";
 type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -2219,6 +2220,18 @@ export function activate(context: vscode.ExtensionContext): void {
   if (vscode.window.activeTextEditor) {
     void checkFileIdentity(vscode.window.activeTextEditor.document, formatDiagnostics, output);
   }
+  const symbolApi: SymbolApi = {
+    post: (path, body, timeoutMs, signal) =>
+      new KeryxClient(getEndpoint()).post(path, body, timeoutMs, signal),
+  };
+  context.subscriptions.push(
+    new SymbolContextController({
+      extensionUri: context.extensionUri,
+      output,
+      context,
+      api: symbolApi,
+    })
+  );
   void indexWorkspace(output);
   registerTerminalCapture(context, output);
   output.appendLine("Keryx extension activated.");

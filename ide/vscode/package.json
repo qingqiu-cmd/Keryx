@@ -2,7 +2,7 @@
   "name": "keryx",
   "displayName": "Keryx",
   "description": "The herald of executable thought. 在 VS Code 中使用 Keryx：生成、补全、审查、跨文件项目检查、Vivado 工程诊断、单元测试、文档和错误诊断。",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {
@@ -27,11 +27,14 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
+    "test": "npm run compile && npm run test:webview",
+    "test:webview": "node test/webview.smoke.js",
     "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {
     "@types/node": "^18.19.0",
     "@types/vscode": "^1.85.0",
+    "playwright-core": "^1.49.1",
     "typescript": "^5.5.4"
   },
   "contributes": {
@@ -118,6 +121,12 @@
         "category": "Keryx"
       },
       {
+        "command": "keryx.openSymbolInsight",
+        "title": "打开光标上下文",
+        "category": "Keryx",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "keryx.reindexWorkspace",
         "title": "重建工作区代码索引",
         "category": "Keryx"
@@ -142,6 +151,13 @@
           "group": "navigation@0",
           "icon": "$(comment-discussion)"
         }
+      ],
+      "editor/context": [
+        {
+          "command": "keryx.openSymbolInsight",
+          "when": "editorTextFocus",
+          "group": "navigation@8"
+        }
       ]
     },
     "keybindings": [
@@ -149,6 +165,12 @@
         "command": "keryx.generate",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "keryx.openSymbolInsight",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
         "when": "editorTextFocus"
       }
     ],
@@ -201,6 +223,16 @@
           "type": "boolean",
           "default": true,
           "description": "启动时扫描当前工作区并上传代码索引，保存/打开文件时增量更新。"
+        },
+        "keryx.symbolHover": {
+          "type": "boolean",
+          "default": true,
+          "description": "在光标悬停时显示 Keryx 符号签名、文档和调用关系；悬停不调用大模型。"
+        },
+        "keryx.symbolCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "在顶层函数、类、接口和类型声明上方显示“Keryx 上下文”CodeLens。"
         }
       }
     },

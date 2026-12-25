@@ -49,6 +49,9 @@ _NODE_TYPES = {
         "function_expression": "function",
         "method_definition": "method",
         "class_declaration": "class",
+        "interface_declaration": "interface",
+        "type_alias_declaration": "type",
+        "enum_declaration": "enum",
     },
     "java": {
         "method_declaration": "method",
@@ -67,7 +70,7 @@ _NODE_TYPES = {
 _MODULES = {
     "python": "tree_sitter_python",
     "javascript": "tree_sitter_javascript",
-    "typescript": "tree_sitter_javascript",
+    "typescript": "tree_sitter_typescript",
     "java": "tree_sitter_java",
     "cpp": "tree_sitter_cpp",
 }
@@ -108,13 +111,16 @@ def language_for_path(path: str) -> str:
     return LANGUAGE_BY_SUFFIX.get(PurePosixPath(path).suffix.lower(), "")
 
 
-def _parser_for(language: str) -> Parser | None:
+def _parser_for(language: str, tsx: bool = False) -> Parser | None:
     module_name = _MODULES.get(language)
     if not module_name:
         return None
     try:
         module = __import__(module_name)
-        grammar = module.language()
+        if module_name == "tree_sitter_typescript":
+            grammar = module.language_tsx() if tsx else module.language_typescript()
+        else:
+            grammar = module.language()
         return Parser(Language(grammar))
     except Exception:
         return None
@@ -136,7 +142,7 @@ def _name(node) -> str:
 
 
 def _first_identifier(node) -> str:  # noqa: ANN001
-    if node.type == "identifier":
+    if node.type.endswith("identifier"):
         return _text(node)
     for child in node.children:
         found = _first_identifier(child)
@@ -272,12 +278,39 @@ def _extract_imports(language: str, content: str) -> list[str]:
     return []
 
 
+def parse_tree(path: str, content: str, language: str | None = None):
+    """Return (tree, language) for the current document, or (None, language)."""
+    language = (language or language_for_path(path) or "").lower()
+    language = _LANGUAGE_ID_ALIASES.get(language, language)
+    if not language:
+        return None, ""
+    parser = _parser_for(language, tsx=path.lower().endswith(".tsx"))
+    if parser is None:
+        return None, language
+    return parser.parse(content.encode("utf-8")), language
+
+
+def node_roles(language: str) -> dict[str, str]:
+    """Public read-only view of the declaration node roles for a language."""
+    return dict(_NODE_TYPES.get(language, {}))
+
+
+_LANGUAGE_ID_ALIASES = {
+    "javascriptreact": "javascript",
+    "typescriptreact": "typescript",
+    "c": "cpp",
+    "c++": "cpp",
+    "cxx": "cpp",
+}
+
+
 def parse_file(path: str, content: str, language: str | None = None) -> ParsedFile:
     language = (language or language_for_path(path) or "").lower()
+    language = _LANGUAGE_ID_ALIASES.get(language, language)
     imports = _extract_imports(language, content)
     if not language:
         return ParsedFile(path=path, language="", imports=imports)
-    parser = _parser_for(language)
+    parser = _parser_for(language, tsx=path.lower().endswith(".tsx"))
     if parser is not None:
         chunks, errors = _chunks_from_tree(path, language, content, parser)
         if chunks or language != "python":

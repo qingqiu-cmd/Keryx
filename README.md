@@ -20,10 +20,52 @@ Keryx 是一个面向课程设计和作品展示的完整工程：它不只是�
 多文件项目检查、测试生成、API 文档、错误诊断、CLI 和 IDE 集成**串成了一条
 可执行的闭环。
 
+**主入口是 VS Code 原生助手**：内联补全、Hover/CodeLens 光标上下文、可折叠的分栏上下文面板；网页工作台保留为辅助管理界面。
+
 项目默认**不需要 API Key** 也能启动和演示；配置任意 OpenAI 兼容服务后，
 即可处理开放式的自然语言需求。
 
-![Keryx Vivado 工程诊断](docs/screenshots/vivado.png)
+## 光标上下文（VS Code 原生）
+
+在 VS Code 里，把光标悬停到函数、方法、类、接口、变量或参数名上，Keryx 会用本地
+tree-sitter 定位当前节点，返回函数签名、类型、文档、调用方/被调用方数量，并给出
+“打开完整上下文”的命令链接。悬停只走确定性分析，不调用大模型。
+
+![Keryx 光标上下文面板](docs/screenshots/cursor-context.png)
+
+完整的上下文面板打开在编辑器右侧（WebviewPanel），不覆盖源代码，内部滚动：
+
+- **当前符号**：签名、类型、文档、代码片段、位置；
+- **调用关系**：调用方、被调用方、相关 import 与相关文件；
+- **诊断**：当前符号范围与当前行的静态规则、ruff/Node 结果；明确显示实际运行了哪些工具；
+- **相关上下文**：来自工作区索引的相邻代码块；
+- **AI 解读**：按需生成、异步、可取消，并明确标注为模型生成内容；
+- 每个区块可折叠，折叠状态会记忆；“折叠全部”、跟随光标/固定当前符号、在侧边打开、关闭都可操作。
+
+入口：
+
+- Hover：光标停在符号上即可看到紧凑信息，点击链接展开；
+- CodeLens：顶层函数/类/接口/类型上方的 `Keryx 上下文`；
+- 命令：`Keryx: 打开光标上下文`，默认快捷键 `Ctrl+Alt+K`（macOS `Cmd+Alt+K`）；
+- 编辑器右键菜单中的 `Keryx: 打开光标上下文`。
+
+后端接口：
+
+- `POST /api/symbol/insight`：path/content/line/column 定位，返回符号、关系、诊断、上下文、可选 AI 解读；
+- `POST /api/symbol/outline`：返回顶层声明，供 CodeLens 使用；
+- `POST /api/index` 建立的索引用于调用关系与相关上下文；当前文件内容始终以请求中的未保存文本为准。
+
+设置：`keryx.symbolHover`（默认开启）、`keryx.symbolCodeLens`（默认开启）。
+AI 解读必须由用户点击生成，避免悬停或光标移动时持续消耗模型调用。
+
+API 边界（已核对本机 VS Code 1.151.1 / @types/vscode 1.150.0，并在真实扩展宿主中执行
+`executeHoverProvider`、`executeCodeLensProvider` 与 `keryx.openSymbolInsight` 验证）：
+
+- 原生 Hover 只能返回 Markdown/MarkdownString，不能承载任意 Webview；当前版本的 Markdown 安全白名单允许
+  `<details>/<summary>`，但 `open` 属性会被剥离、不能带脚本、也没有可靠的悬停内折叠状态记忆；
+- 当前的悬停补丁还没有包含 “details 展开后自动重新测量宽度/高度” 的改动，因此不把富交互折叠放在 Hover 里；
+- 真正的折叠面板、按钮和本地持久化放在 WebviewPanel；Hover 只承担即时、低干扰的签名/文档/调用摘要；
+- Peek 的公开 API 是定位/导航，不提供任意富文本预览，所以本版没有做伪造的 Peek 面板。
 
 ## Vivado 工程诊断（第一垂直领域）
 
@@ -206,7 +248,7 @@ Java 同包类重复与包路径错误、C++ 本地头文件缺失和重复全�
 
 ## 从 VS Code 检查 Vivado 工程
 
-VSIX 0.5.0 增加了内置工作台和自动检查入口。在资源管理器中右键 `.xpr` 可以：
+VSIX 1.1.0 增加了光标上下文、内置工作台和自动检查入口。在资源管理器中右键 `.xpr` 可以：
 - `Keryx: 检查当前 Vivado 工程`：自动运行静态/日志检查和 `xvlog/xelab`；
 - `Keryx: 运行 Vivado 规则与时序检查`：再加 `report_methodology` 和 `check_timing`。
 扩展把路径交给 VS Code 内置 Keryx 编辑区并自动加载；不再打开系统浏览器。规则/时序检查使用已有综合结果。
@@ -244,6 +286,7 @@ RTL 解析优先使用 tree-sitter 解析 Verilog/SystemVerilog，提取模块�
 | API 文档 | `/api/docs` | 参数表、返回值、示例；离线结构解析 + LLM 语义文档 |
 | 错误诊断 | `/api/diagnose` | 常见错误规则库；LLM 结合堆栈和代码给修复顺序 |
 | 多文件项目检查 | `/api/workspace/review` | 本地导入/导出解析、依赖冲突、循环、Java/C++ 跨文件规则；LLM 可选补充 |
+| 光标符号上下文 | `/api/symbol/insight`、`/api/symbol/outline` | tree-sitter 光标定位、Hover/CodeLens、可折叠侧边面板、诊断/关系/上下文、按需 AI 解读 |
 | Vivado 工程诊断 | `/api/vivado/review` | `.xpr`/日志/RTL/XDC/真实 xvlog+xelab/产物清单 |
 | Vivado 工程扫描 | `/api/vivado/projects` | 扫描 `KERYX_VIVADO_ROOTS`，供网页和 IDE 快速选择 |
 | Vivado 方法学/时序 | `/api/vivado/review` + `run_reports=true` | 真实 `report_methodology`、`check_timing`，需已有 synth run |
@@ -382,6 +425,7 @@ software_design/
 │   ├── testgen.py / docgen.py  # 测试与文档生成
 │   ├── diagnose.py / explain.py
 │   ├── completion.py
+│   ├── symbol_insight.py       # 光标符号定位、大纲、关系/诊断/上下文
 │   ├── workspace_*.py          # 多文件项目检查、依赖清单、会话
 │   ├── vivado/                 # .xpr、日志、RTL、XDC、真实工具、报告与 EGO1 打包
 │   └── analyzers/
@@ -389,8 +433,9 @@ software_design/
 │       ├── generic_analyzer.py # JS/Java/C++ 模式规则
 │       └── review.py           # 合并、排序、评分
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
+├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 135 个自动化测试
+├── tests/                      # 142 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -410,7 +455,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-带完整工具链的本机验证结果：**135 passed**；本机未把 JDK 加入 PATH 时是 **129 passed + 6 skipped**。测试覆盖：
+带完整工具链的本机验证结果：**142 passed**；本机未把 JDK 加入 PATH 时是 **136 passed + 6 skipped**。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
@@ -418,6 +463,8 @@ pytest -q
 - Python AST 与通用规则；
 - 模拟模型路径：自动修复、JSON 解析失败回退、测试语法错误回退；
 - CLI 的生成、文件输出、审查退出码和状态命令；
+- 光标符号上下文：Hover 数据、参数/变量/字段定位、TypeScript/Java/C++、符号大纲、AI 显式生成；
+- 真实 Webview 冒烟：`ide/vscode/test/webview.smoke.js`（Chromium）与 `ide/vscode/test/extension-host.test.js`（真实 VS Code 扩展宿主）；
 - 多文件项目检查：Python 缺失导出/循环、JS 导出、Java 类重复/包路径、C++ 头文件/重复定义、依赖冲突；
 - 工作区会话、404/422 校验、历史只存元数据；
 - Vivado：XPR 工程解析、日志根因/级联/噪声、RTL 端口、XDC 冲突、方法学/时序解析、真实工具、真实 CPU 工程回归、确认式打包；
@@ -458,10 +505,14 @@ pytest -q
 - 本服务默认面向**本机**使用，没有认证；不要直接暴露到公网；
 - 模型输出是不可信输入，必须经过测试和人工审查；
 - 服务端**不执行**用户代码；测试由你在本地运行；
+- 光标上下文的调用关系是名称级静态解析，不处理动态派发、反射、重载；TypeScript/Java/C++ 的类型信息是语法注解，不是完整类型检查；
+- 光标上下文当前覆盖 Python、JavaScript/TypeScript、Java、C/C++；Verilog 仍走 Vivado 专用视图；
+- Hover 不能承载任意 Webview，真正的折叠面板只在 WebviewPanel 中提供；目前 AI 解读是显式按需触发，不在每次悬停或光标移动时自动调用；
+- AI 取消是 Webview/HTTP 请求级取消，后端同步模型调用可能已经在服务端完成，只是结果不再返回界面；
 - Python 之外的语法错误主要依赖 IDE/编译器，规则检查是启发式的；
 - 评分是规则加权结果，不是安全认证；
 - 历史只保存元数据，但提示词仍会发送给你配置的模型服务；
-- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 0.5.0 已编译并打包，内置侧边栏和编辑器工作台；
+- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.1.0 已编译并打包，内置侧边栏、编辑器工作台和光标上下文；
 - Vivado 诊断默认不跑综合/实现，不替代 Vivado 的完整时序和硬件验证；
 - EGO1 虚拟板目前做产物盘点和确认式 ZIP 打包，不自动选择“哪一对 bit/hex 应该烧录”，也不自动导入/烧录；
 - 日志根因规则是保守的已知模式库，未知错误会明确标成“候选”，不会伪造确定根因。

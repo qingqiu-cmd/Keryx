@@ -1,0 +1,383 @@
+/*
+ * Real Chromium smoke test for the two Keryx webviews.
+ *
+ * It loads the same HTML/CSS/JS that the extension ships, serves it with the
+ * production CSP, stubs acquireVsCodeApi, and exercises layout/interaction.
+ * No backend or VS Code host is required; the symbol insight fixture is a
+ * captured /api/symbol/insight response (fixtures/symbol-insight.json).
+ *
+ * Run: npm run test:webview
+ * A Chromium executable is required. Set KERYX_CHROMIUM to override discovery.
+ */
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright-core");
+
+const root = path.resolve(__dirname, "..");
+const mediaDir = path.join(root, "media");
+const fixture = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "fixtures", "symbol-insight.json"), "utf8")
+);
+const agentTemplate = fs.readFileSync(path.join(mediaDir, "agent.html"), "utf8");
+const symbolTemplate = fs.readFileSync(path.join(mediaDir, "symbol.html"), "utf8");
+
+function findChromium() {
+  const candidates = [];
+  if (process.env.KERYX_CHROMIUM) candidates.push(process.env.KERYX_CHROMIUM);
+  const home = os.homedir();
+  const roots = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    path.join(home, ".cache", "ms-playwright"),
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ms-playwright") : "",
+  ].filter(Boolean);
+  for (const cacheRoot of roots) {
+    if (!fs.existsSync(cacheRoot)) continue;
+    for (const entry of fs.readdirSync(cacheRoot)) {
+      if (entry.startsWith("chromium-")) {
+        candidates.push(path.join(cacheRoot, entry, "chrome-linux", "chrome"));
+        candidates.push(path.join(cacheRoot, entry, "chrome-linux", "headless_shell"));
+        candidates.push(path.join(cacheRoot, entry, "chrome-win", "chrome.exe"));
+      }
+      if (entry.startsWith("chromium_headless_shell-")) {
+        candidates.push(path.join(cacheRoot, entry, "chrome-linux", "headless_shell"));
+      }
+    }
+  }
+  candidates.push(
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+  );
+  return candidates.find((candidate) => candidate && fs.existsSync(candidate));
+}
+
+function agentHtml(origin) {
+  return agentTemplate
+    .replace(/\{\{csp\}\}/g, origin)
+    .replace(/\{\{nonce\}\}/g, "testnonce")
+    .replace(/\{\{css\}\}/g, "/media/agent.css")
+    .replace(/\{\{js\}\}/g, "/media/agent.js")
+    .replace(/\{\{assistantIcon\}\}/g, "/media/keryx-assistant.png")
+    .replace(/\{\{frameSource\}\}/g, "http://127.0.0.1:8000")
+    .replace(/\{\{largeClass\}\}/g, "");
+}
+
+function symbolHtml(origin) {
+  return symbolTemplate
+    .replace(/\{\{csp\}\}/g, origin)
+    .replace(/\{\{nonce\}\}/g, "testnonce")
+    .replace(/\{\{agentCss\}\}/g, "/media/agent.css")
+    .replace(/\{\{symbolCss\}\}/g, "/media/symbol.css")
+    .replace(/\{\{assistantIcon\}\}/g, "/media/keryx-assistant.png")
+    .replace(/\{\{js\}\}/g, "/media/symbol.js");
+}
+
+function startServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url, "http://127.0.0.1");
+      const origin = `http://127.0.0.1:${server.address().port}`;
+      if (url.pathname === "/agent") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(agentHtml(origin));
+        return;
+      }
+      if (url.pathname === "/symbol") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(symbolHtml(origin));
+        return;
+      }
+      if (url.pathname.startsWith("/media/")) {
+        const file = path.join(mediaDir, path.basename(url.pathname));
+        if (!fs.existsSync(file)) {
+          res.statusCode = 404;
+          res.end("not found");
+          return;
+        }
+        const type =
+          {
+            ".css": "text/css",
+            ".js": "text/javascript",
+            ".png": "image/png",
+            ".svg": "image/svg+xml",
+          }[path.extname(file)] || "application/octet-stream";
+        res.writeHead(200, { "Content-Type": type });
+        fs.createReadStream(file).pipe(res);
+        return;
+      }
+      if (url.pathname === "/favicon.ico") {
+        res.statusCode = 204;
+        res.end();
+        return;
+      }
+      res.statusCode = 404;
+      res.end("not found");
+    });
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
+
+async function addStub(context) {
+  await context.addInitScript(() => {
+    window.__messages = [];
+    window.acquireVsCodeApi = () => ({
+      postMessage: (message) => {
+        window.__messages.push(message);
+      },
+    });
+  });
+}
+
+async function waitReady(page) {
+  await page.waitForFunction(() => window.__messages?.some((message) => message.type === "ready"));
+}
+
+async function checkAgentComposer(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 480, height: 895 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.waitForTimeout(120);
+
+  const measure = () =>
+    page.evaluate(() => {
+      const prompt = document.querySelector("#prompt");
+      const wrap = document.querySelector(".composer-wrap");
+      const panel = document.querySelector("#assistant-panel");
+      const resizer = document.querySelector("#composer-resizer");
+      return {
+        promptHeight: prompt.getBoundingClientRect().height,
+        wrapHeight: wrap.getBoundingClientRect().height,
+        panelHeight: panel.getBoundingClientRect().height,
+        share: +(
+          (wrap.getBoundingClientRect().height + resizer.getBoundingClientRect().height) /
+          panel.getBoundingClientRect().height
+        ).toFixed(3),
+        ariaNow: resizer.getAttribute("aria-valuenow"),
+        ariaMax: Number(resizer.getAttribute("aria-valuemax")),
+        overlap: wrap.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom + 1,
+        stored: localStorage.getItem("keryx-agent-prompt-height-compact"),
+      };
+    });
+
+  const initial = await measure();
+  if (initial.promptHeight > 31) throw new Error(`default composer is too tall: ${initial.promptHeight}`);
+  if (initial.share > 0.2) throw new Error(`default composer share is too high: ${initial.share}`);
+  const box = await page.locator("#composer-resizer").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y - 90, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  const dragged = await measure();
+  if (dragged.promptHeight < initial.promptHeight + 50) throw new Error("composer drag did not resize");
+  if (dragged.overlap) throw new Error("composer overlaps the panel");
+  if (!dragged.stored) throw new Error("composer height was not persisted");
+
+  await page.reload();
+  await waitReady(page);
+  await page.waitForTimeout(80);
+  const restored = await measure();
+  if (Math.abs(restored.promptHeight - dragged.promptHeight) > 1) throw new Error("composer height not restored");
+  await page.locator("#composer-resizer").focus();
+  await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(40);
+  const keyed = await measure();
+  if (keyed.promptHeight < restored.promptHeight + 10) throw new Error("keyboard resize failed");
+  await page.locator("#composer-resizer").dblclick();
+  await page.waitForTimeout(60);
+  const reset = await measure();
+  if (Math.abs(reset.promptHeight - 30) > 1) throw new Error("double-click reset failed");
+  const box2 = await page.locator("#composer-resizer").boundingBox();
+  await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box2.x + box2.width / 2, box2.y - 1000, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  const maxed = await measure();
+  if (maxed.promptHeight > maxed.ariaMax + 1) throw new Error("composer max clamp failed");
+  if (errors.length) throw new Error(`composer console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log(`PASS assistant composer: default ${initial.promptHeight}px, ${initial.share} of panel`);
+}
+
+async function checkSymbolPanel(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 980, height: 760 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  const send = (message) => page.evaluate((payload) => window.postMessage(payload, "*"), message);
+  const state = () =>
+    page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      name: document.querySelector("#symbol-name")?.textContent,
+      kind: document.querySelector("#kind-badge")?.textContent,
+      status: document.querySelector("#status")?.textContent,
+      sectionsHidden: document.querySelector("#sections")?.hidden,
+      symbol: document.querySelector("#symbol-body")?.innerHTML || "",
+      relations: document.querySelector("#relations-body")?.innerHTML || "",
+      diagnostics: document.querySelector("#diagnostics-body")?.innerHTML || "",
+      context: document.querySelector("#context-body")?.innerHTML || "",
+      aiDisabled: document.querySelector("#ai-run")?.disabled,
+      follow: document.querySelector("#follow-toggle")?.getAttribute("aria-pressed"),
+      openSections: Array.from(document.querySelectorAll("details.insight-section")).map((d) => [
+        d.dataset.section,
+        d.open,
+      ]),
+      messages: window.__messages,
+    }));
+
+  await page.goto(`${baseUrl}/symbol`);
+  await waitReady(page);
+  await send({ type: "init", theme: "dark", follow: true });
+  await page.waitForTimeout(60);
+  let value = await state();
+  if (!value.sectionsHidden) throw new Error("symbol sections should start hidden");
+  if (!value.aiDisabled) throw new Error("AI button should start disabled");
+  await send({ type: "loading" });
+  await send({ type: "insight", data: fixture.data, meta: fixture.meta });
+  await page.waitForTimeout(100);
+  value = await state();
+  if (value.name !== "run" || value.kind !== "函数") throw new Error("symbol header did not render");
+  if (value.sectionsHidden) throw new Error("symbol sections did not open");
+  if (!value.symbol.includes("def run(user=[])")) throw new Error("signature missing");
+  if (!value.relations.includes("main") || !value.relations.includes("helper")) throw new Error("relations missing");
+  if (!value.diagnostics.includes("可变对象")) throw new Error("diagnostics missing");
+  if (!value.context.includes("helper")) throw new Error("context blocks missing");
+  if (value.aiDisabled) throw new Error("AI button should be enabled after insight");
+  if (value.status !== "已就绪") throw new Error(`unexpected status: ${value.status}`);
+
+  if (process.env.KERYX_UI_SCREENSHOT) {
+    await page
+      .screenshot({
+        path: path.join(__dirname, "..", "..", "..", "docs", "screenshots", "cursor-context.png"),
+      })
+      .catch(() => {});
+  }
+
+  await page.locator("#follow-toggle").click();
+  await page.locator("#collapse-all").click();
+  await page.waitForTimeout(60);
+  let messages = await page.evaluate(() => window.__messages.slice());
+  if (!messages.some((message) => message.type === "follow" && message.value === false)) {
+    throw new Error("follow toggle message missing");
+  }
+  let openSections = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("details.insight-section")).map((d) => d.open)
+  );
+  if (openSections.some(Boolean)) throw new Error("collapse-all did not close sections");
+  const stored = await page.evaluate(() => localStorage.getItem("keryx-symbol-sections-v1"));
+  if (!stored) throw new Error("section state not saved");
+
+  await page.reload();
+  await waitReady(page);
+  await send({ type: "init", theme: "light", follow: true });
+  await send({ type: "insight", data: fixture.data, meta: fixture.meta });
+  await page.waitForTimeout(80);
+  const light = await state();
+  if (light.theme !== "light") throw new Error("theme message not applied");
+  openSections = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("details.insight-section")).map((d) => d.open)
+  );
+  if (openSections.some(Boolean)) throw new Error("section state not restored after reload");
+  await page.locator('details[data-section="relations"] > summary').click();
+  await page.reload();
+  await waitReady(page);
+  await send({ type: "init", theme: "light", follow: false });
+  await send({ type: "insight", data: fixture.data, meta: fixture.meta });
+  await page.waitForTimeout(80);
+  openSections = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("details.insight-section")).map((d) => [d.dataset.section, d.open])
+  );
+  if (!openSections.find(([name]) => name === "relations")[1]) {
+    throw new Error("relations section state not restored");
+  }
+
+  await page.locator("#relations-body .sym-ref").first().click();
+  await page.waitForTimeout(50);
+  messages = await page.evaluate(() => window.__messages.slice());
+  if (!messages.some((message) => message.type === "locate" && message.path === "pkg/main.py")) {
+    throw new Error("locate message missing");
+  }
+
+  await page.locator('details[data-section="ai"] > summary').click();
+  await page.locator("#ai-run").click();
+  await page.waitForTimeout(40);
+  await send({ type: "ai-loading" });
+  await page.waitForTimeout(30);
+  if (!(await page.evaluate(() => document.querySelector("#ai-run")?.disabled))) {
+    throw new Error("AI button should be disabled while loading");
+  }
+  await send({
+    type: "ai",
+    ai: {
+      summary: "模型摘要",
+      risks: [{ severity: "medium", title: "边界", detail: "需确认空列表。" }],
+      suggestions: ["补充空列表测试"],
+      test_ideas: ["空列表"],
+      model: "fake-model",
+    },
+    meta: { provider: "llm", model: "fake-model", warnings: [], fallback: false },
+  });
+  await page.waitForTimeout(60);
+  const aiText = await page.evaluate(() => document.querySelector("#ai-content")?.innerText || "");
+  if (!aiText.includes("模型摘要") || !aiText.includes("空列表")) throw new Error("AI result not rendered");
+  await send({ type: "ai-loading" });
+  await page.waitForTimeout(30);
+  await page.locator("#ai-cancel").click();
+  await page.waitForTimeout(30);
+  messages = await page.evaluate(() => window.__messages.slice());
+  if (!messages.some((message) => message.type === "cancel-ai")) throw new Error("AI cancel missing");
+  await send({ type: "ai-cancelled" });
+  await send({
+    type: "ai",
+    ai: null,
+    meta: { provider: "offline", model: "rules", warnings: ["未配置模型"], fallback: true },
+  });
+  await page.waitForTimeout(60);
+  const fallback = await page.evaluate(() => document.querySelector("#ai-content")?.innerText || "");
+  if (!fallback.includes("未配置模型")) throw new Error("AI fallback warning missing");
+
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(30);
+  messages = await page.evaluate(() => window.__messages.slice());
+  if (!messages.some((message) => message.type === "close")) throw new Error("Escape close missing");
+  if (errors.length) throw new Error(`symbol panel console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS symbol context panel: hover-data render, sections, persistence, AI and locate");
+}
+
+(async () => {
+  const executablePath = findChromium();
+  if (!executablePath) {
+    console.log("SKIP webview smoke: no Chromium found (set KERYX_CHROMIUM).");
+    process.exit(0);
+  }
+  const server = await startServer();
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
+  try {
+    await checkAgentComposer(browser, baseUrl);
+    await checkSymbolPanel(browser, baseUrl);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
