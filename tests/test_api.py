@@ -333,3 +333,17 @@ def test_offline_explain_english_with_header(client):
     payload = response.json()["data"]
     assert "function" in payload["summary"].lower() or "code" in payload["summary"].lower()
     assert not re.search(r"[\u4e00-\u9fff]", payload["summary"])
+
+
+def test_offline_docs_english_with_header(client):
+    import re
+
+    response = client.post(
+        "/api/docs",
+        json={"code": "def add(a, b):\n    \"\"\"Add two numbers.\"\"\"\n    return a + b\n", "language": "python"},
+        headers={"X-Keryx-UI-Language": "en"},
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert "API Documentation" in payload["doc_markdown"]
+    assert not re.search(r"[\u4e00-\u9fff]", payload["doc_markdown"])

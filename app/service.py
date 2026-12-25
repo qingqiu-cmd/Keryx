@@ -1767,6 +1767,9 @@ class KeryxService:
         provider = "offline"
         model = "vivado-project-doctor"
         title = f"Vivado 检查：{data.get('project', {}).get('name', '未命名工程')}"
+        if current_ui_language() == "en":
+            data = localize_offline(data)
+            title = translate_offline(title)
         data, meta = self._finish(
             action="vivado",
             language="verilog",
