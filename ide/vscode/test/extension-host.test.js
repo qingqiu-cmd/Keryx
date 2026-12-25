@@ -57,12 +57,23 @@ exports.run = async function run() {
     if (lineIndex < 0) throw new Error("Sample symbol was not found in app/symbol_insight.py.");
     const nameColumn = lines[lineIndex].indexOf("build_symbol_insight");
 
-    const hovers = await vscode.commands.executeCommand(
-      "vscode.executeHoverProvider",
-      document.uri,
-      new vscode.Position(lineIndex, nameColumn)
-    );
-    const hover = hoverText(hovers);
+    let hover = "";
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const hovers = await vscode.commands.executeCommand(
+        "vscode.executeHoverProvider",
+        document.uri,
+        new vscode.Position(lineIndex, nameColumn)
+      );
+      hover = hoverText(hovers);
+      if (
+        hover.includes("Keryx") &&
+        hover.includes("build_symbol_insight") &&
+        hover.includes("打开完整上下文")
+      ) {
+        break;
+      }
+      await sleep(400);
+    }
     result.hover = hover.slice(0, 600);
     result.checks.hover = Boolean(
       hover.includes("Keryx") &&
@@ -174,6 +185,20 @@ exports.run = async function run() {
     } else {
       result.checks.editAreaApplied = false;
     }
+
+    const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-workspace-edit-"));
+    const workspaceSource = path.join(workspaceRoot, "workspace_sample.py");
+    fs.writeFileSync(workspaceSource, "value = 3\n", "utf8");
+    await vscode.commands.executeCommand("keryx.editWorkspace", {
+      files: [workspaceSource],
+    });
+    await sleep(900);
+    const workspaceStaging = vscode.workspace.textDocuments.find(
+      (document) =>
+        document.uri.scheme === "untitled" && document.getText() === "value = 3\n"
+    );
+    result.checks.editWorkspaceCommand = Boolean(workspaceStaging);
+    fs.rmSync(workspaceRoot, { recursive: true, force: true });
     fs.rmSync(editRoot, { recursive: true, force: true });
   } catch (error) {
     result.errors.push(error instanceof Error ? error.stack || error.message : String(error));

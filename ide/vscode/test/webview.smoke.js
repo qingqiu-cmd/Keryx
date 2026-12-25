@@ -63,7 +63,7 @@ function agentHtml(origin) {
     .replace(/\{\{css\}\}/g, "/media/agent.css")
     .replace(/\{\{js\}\}/g, "/media/agent.js")
     .replace(/\{\{assistantIcon\}\}/g, "/media/keryx-assistant.png")
-    .replace(/\{\{frameSource\}\}/g, "http://127.0.0.1:8000")
+    .replace(/\{\{frameSource\}\}/g, origin)
     .replace(/\{\{largeClass\}\}/g, "");
 }
 
@@ -105,6 +105,13 @@ function startServer() {
       if (url.pathname === "/edit-area") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(editAreaHtml(origin));
+        return;
+      }
+      if (url.pathname === "/bridge") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(
+          '<!doctype html><script>parent.postMessage({source:"keryx-web",type:"editWorkspace",sessionId:"bridge-session",files:["a.py","b.py"]},"*");</script>'
+        );
         return;
       }
       if (url.pathname.startsWith("/media/")) {
@@ -225,6 +232,44 @@ async function checkAgentComposer(browser, baseUrl) {
   if (errors.length) throw new Error(`composer console errors: ${errors.join(" | ")}`);
   await context.close();
   console.log(`PASS assistant composer: default ${initial.promptHeight}px, ${initial.share} of panel`);
+}
+
+async function checkWorkspaceBridge(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 480, height: 895 } });
+  await addStub(context);
+  const page = await context.newPage();
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.evaluate((bridgeUrl) => {
+    window.postMessage(
+      {
+        type: "init",
+        theme: "dark",
+        workspaces: [],
+        workspace: "",
+        workbenchUrl: bridgeUrl,
+        status: { version: "test", provider: "llm" },
+      },
+      "*"
+    );
+  }, `${baseUrl}/bridge`);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const messages = await page.evaluate(() => window.__messages.slice());
+    const bridge = messages.find(
+      (message) =>
+        message.type === "editWorkspace" &&
+        message.sessionId === "bridge-session" &&
+        Array.isArray(message.files) &&
+        message.files.includes("a.py")
+    );
+    if (bridge) {
+      await context.close();
+      console.log("PASS assistant workspace bridge: iframe editWorkspace relayed to extension");
+      return;
+    }
+    await page.waitForTimeout(80);
+  }
+  throw new Error("iframe editWorkspace bridge message missing");
 }
 
 async function checkAssistantDiagnosis(browser, baseUrl) {
@@ -644,6 +689,7 @@ async function checkEditArea(browser, baseUrl) {
   const browser = await chromium.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
   try {
     await checkAgentComposer(browser, baseUrl);
+    await checkWorkspaceBridge(browser, baseUrl);
     await checkAssistantDiagnosis(browser, baseUrl);
     await checkSymbolPanel(browser, baseUrl);
     await checkEditArea(browser, baseUrl);

@@ -5,7 +5,7 @@
 | [设计报告](设计报告.md) | 提交/答辩 | 需求、架构、详细设计、先进方法、安全、测试、创新、局限、部署 |
 | [先进方法](先进方法.md) | 想深入理解 | RAG、Agent、静态分析、测试驱动、模型路由、微调、LSP 的通俗解释 |
 | [零基础学习路线](零基础学习路线.md) | 初学者 | 7 天从启动到能讲清楚；命令、阅读顺序、改代码练习、术语表 |
-| [答辩手册](答辩手册.md) | 答辩者 | 10 分钟脚本、30 秒版本、30 个问答、故障预案 |
+| [答辩手册](答辩手册.md) | 答辩者 | 10 分钟脚本、30 秒版本、31 个问答、故障预案 |
 | [测试报告](测试报告.md) | 评审/复现 | 环境、180 个测试、24 个模板、生成的测试、UI 冒烟、未覆盖项 |
 | [Vivado 工程诊断](Vivado工程诊断.md) | 本项目的核心主线 | 真实 .xpr、日志根因/级联、RTL/XDC、真实 xvlog/xelab、方法学/时序、EGO1 确认式打包、Vivado Tcl 菜单 |
 | [参考资料](参考资料.md) | 所有人 | 产品、论文、基准、安全、学习链接 |
@@ -23,6 +23,7 @@
 | [diagnosis.png](screenshots/diagnosis.png) | 面向初学者的错误路径分析（含“编辑错误文件”入口） |
 | [edit-area.png](screenshots/edit-area.png) | Keryx 编辑区：暂存修改稿、已修改状态、载入文件、将 Keryx 修改载入文件 |
 | [low-risk-issues.png](screenshots/low-risk-issues.png) | 深色主题下低风险问题卡：可读的“低”徽标、放大后的正文与建议 |
+| [workspace-edit-entry.png](screenshots/workspace-edit-entry.png) | 项目检查报告右上角的“在 Keryx 编辑区打开”入口 |
 | [home.png](screenshots/home.png) | 首页/Vivado 工程诊断 |
 | [generate.png](screenshots/generate.png) | 生成结果、Agent 轨迹 |
 | [review.png](screenshots/review.png) | 代码审查、问题卡片 |

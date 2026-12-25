@@ -1216,6 +1216,14 @@ html[data-theme="dark"] .result-error {
   min-width: 0;
 }
 
+.result-head-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
 .result-head h3 {
   margin: 0 0 3px;
   font-size: 15px;

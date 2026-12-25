@@ -447,6 +447,23 @@
 
   window.addEventListener("message", (event) => {
     const message = event.data || {};
+    if (message.source === "keryx-web") {
+      let expectedOrigin = "";
+      try {
+        expectedOrigin = state.workbenchUrl ? new URL(state.workbenchUrl).origin : "";
+      } catch (_error) {
+        expectedOrigin = "";
+      }
+      if (expectedOrigin && event.origin !== expectedOrigin) return;
+      if (message.type === "editWorkspace") {
+        vscode.postMessage({
+          type: "editWorkspace",
+          sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
+          files: Array.isArray(message.files) ? message.files : [],
+        });
+      }
+      return;
+    }
     switch (message.type) {
       case "init":
         if (message.theme === "dark" || message.theme === "light") applyTheme(message.theme);

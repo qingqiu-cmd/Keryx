@@ -307,11 +307,12 @@ function keryxFrameHtml(url: string): string {
   } catch {
     // Keep the default CSP origin if a malformed endpoint is configured.
   }
+  const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin}; style-src 'unsafe-inline';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin}; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--vscode-editor-background); }
@@ -320,6 +321,19 @@ function keryxFrameHtml(url: string): string {
 </head>
 <body>
   <iframe id="keryx-frame" title="Keryx 工作台" src="${escapeFrameAttribute(url)}"></iframe>
+  <script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    window.addEventListener("message", (event) => {
+      if (event.origin !== ${JSON.stringify(origin)}) return;
+      const message = event.data || {};
+      if (message.source !== "keryx-web" || message.type !== "editWorkspace") return;
+      vscode.postMessage({
+        type: "editWorkspace",
+        sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
+        files: Array.isArray(message.files) ? message.files : [],
+      });
+    });
+  </script>
 </body>
 </html>`;
 }
@@ -347,6 +361,11 @@ class KeryxWorkbenchPanel {
       }
     );
     this.panel.webview.html = keryxFrameHtml(url);
+    this.panel.webview.onDidReceiveMessage((message: Record<string, unknown>) => {
+      if (message && message.type === "editWorkspace") {
+        void vscode.commands.executeCommand("keryx.editWorkspace", message);
+      }
+    });
     this.panel.onDidDispose(
       () => {
         this.panel = undefined;
@@ -528,6 +547,8 @@ class KeryxAgentSession {
       this.openFull(String(message.workspace || this.currentWorkspace()), String(message.mode || ""));
     } else if (type === "openVivado") {
       await this.openVivado(String(message.workspace || this.currentWorkspace()));
+    } else if (type === "editWorkspace") {
+      await vscode.commands.executeCommand("keryx.editWorkspace", message);
     }
   }
 
@@ -846,6 +867,7 @@ class KeryxAssistantPanel {
 let activeWorkbenchPanel: KeryxWorkbenchPanel | undefined;
 let activeWorkbenchView: KeryxAgentViewProvider | undefined;
 let activeAssistantPanel: KeryxAssistantPanel | undefined;
+const workspaceReviewRoots = new Map<string, string>();
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -1870,6 +1892,7 @@ async function runWorkspaceReview(
 
   const message = `Keryx 项目检查完成：${projectCount} 个跨文件问题，${fileCount} 个单文件问题。请查看“问题”面板。`;
   const sessionId = response.data.session_id;
+  if (sessionId) workspaceReviewRoots.set(sessionId, folder.uri.fsPath);
   const openBrowser = configValue<boolean>("workspaceOpenBrowser", true);
   if (sessionId && openBrowser) {
     await openWorkspaceSession(sessionId);
@@ -2441,6 +2464,41 @@ export function activate(context: vscode.ExtensionContext): void {
   register("keryx.applyEditArea", () => editArea.applyAll());
   register("keryx.editFiles", async (files: unknown) => {
     await editArea.loadFiles(Array.isArray(files) ? (files as EditSourceFile[]) : []);
+  });
+  register("keryx.editWorkspace", async (input: unknown) => {
+    const payload =
+      input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    const sessionId = String(payload.sessionId || "");
+    let files = Array.isArray(payload.files)
+      ? payload.files.map((item) => String(item)).filter(Boolean)
+      : [];
+    let root =
+      workspaceReviewRoots.get(sessionId) ||
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ||
+      "";
+    if (!files.length && sessionId) {
+      try {
+        const client = new KeryxClient(getEndpoint());
+        const response = await client.get<{ files?: Array<{ path?: string }> }>(
+          `/api/workspace/sessions/${encodeURIComponent(sessionId)}`
+        );
+        files = (response.data.files || [])
+          .map((file) => String(file.path || ""))
+          .filter(Boolean);
+      } catch (error) {
+        void vscode.window.showWarningMessage(
+          `Keryx：无法读取项目检查会话：${errorMessage(error)}`
+        );
+        return;
+      }
+    }
+    if (!files.length) {
+      void vscode.window.showWarningMessage(
+        "Keryx：当前项目检查没有可载入的文件。请先完成一次项目检查。"
+      );
+      return;
+    }
+    await editArea.loadFiles(files.map((file) => ({ path: file, root })));
   });
   register("keryx.openWorkbenchPanel", () => runOpenWorkbenchPanel(output));
   register("keryx.openAssistantPanel", async () => {

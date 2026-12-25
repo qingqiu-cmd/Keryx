@@ -1751,6 +1751,34 @@ def find_user(username, items=[]):
     return `<div class="badge-row">${badges.join("")}</div>`;
   }
 
+  function isEmbeddedWorkspace() {
+    try {
+      return window.parent !== window;
+    } catch (_error) {
+      return true;
+    }
+  }
+
+  function requestEditWorkspace() {
+    if (!isEmbeddedWorkspace()) {
+      toast("请在 VS Code 的 Keryx 侧边栏中使用“在 Keryx 编辑区打开”。", "info");
+      return;
+    }
+    if (!state.workspaceSessionId) {
+      toast("请先完成一次项目检查。", "error");
+      return;
+    }
+    window.parent.postMessage(
+      {
+        source: "keryx-web",
+        type: "editWorkspace",
+        sessionId: state.workspaceSessionId,
+        files: (state.workspaceFiles || []).map((file) => file.path),
+      },
+      "*"
+    );
+  }
+
   function renderWorkspaceResult(data, meta) {
     const issues = data.issues || [];
     const projectIssues = issues.filter((issue) => issue.scope !== "file");
@@ -1780,6 +1808,11 @@ def find_user(username, items=[]):
           <p class="result-subtitle">只分析已载入文件；不执行代码，不替代编译器与类型检查器。</p>
           ${renderWorkspaceBadges(data, meta)}
         </div>
+        ${
+          isEmbeddedWorkspace()
+            ? `<div class="result-head-actions"><button class="btn btn-primary btn-mini" type="button" data-workspace-edit title="把本次检查的文件全部载入 Keryx 编辑区">在 Keryx 编辑区打开</button></div>`
+            : ""
+        }
       </div>
       ${renderWarnings(meta)}
       <div class="review-summary-grid">
@@ -1948,6 +1981,11 @@ def find_user(username, items=[]):
       });
     }
 
+    $("#workspace-output")?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-workspace-edit]")) {
+        requestEditWorkspace();
+      }
+    });
     $("#workspace-file-list")?.addEventListener("click", (event) => {
       const row = event.target.closest("[data-workspace-file]");
       if (row) showWorkspacePreview(row.dataset.workspaceFile);
