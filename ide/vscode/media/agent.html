@@ -62,6 +62,9 @@
           </div>
         </div>
 
+        <div class="composer-resizer" id="composer-resizer" role="separator" aria-orientation="horizontal" aria-label="调整输入框高度" aria-controls="prompt" tabindex="0" title="拖动调整输入框高度，双击恢复默认">
+          <span class="composer-resizer-grip" aria-hidden="true"></span>
+        </div>
         <div class="composer-wrap">
           <div class="composer">
             <div class="file-chip" id="file-chip" title="当前编辑器文件">
@@ -69,7 +72,7 @@
               <span id="file-chip-name">未打开文件</span>
               <span class="file-selection" id="file-selection"></span>
             </div>
-            <textarea id="prompt" rows="3" placeholder="描述你想让 Keryx 做什么"></textarea>
+            <textarea id="prompt" rows="1" placeholder="描述你想让 Keryx 做什么"></textarea>
             <div class="composer-toolbar">
               <div class="toolbar-left">
                 <select id="mode" aria-label="操作">

@@ -1,6 +1,9 @@
 (function () {
   const vscode = acquireVsCodeApi();
   const large = document.body.classList.contains("large");
+  const PROMPT_MIN = 28;
+  const PROMPT_DEFAULT = large ? 40 : 30;
+  const PROMPT_STORAGE_KEY = `keryx-agent-prompt-height-${large ? "large" : "compact"}`;
   const state = {
     workspaces: [],
     workspace: "",
@@ -11,6 +14,7 @@
     busy: false,
     tab: "assistant",
     theme: localStorage.getItem("keryx-agent-theme") || "dark",
+    promptHeight: PROMPT_DEFAULT,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -249,6 +253,88 @@
     vscode.postMessage({ type: "run", mode, prompt, language, workspace: state.workspace });
   }
 
+  function promptMaxHeight() {
+    const panel = $("assistant-panel");
+    const panelHeight = panel && panel.clientHeight > 0 ? panel.clientHeight : window.innerHeight;
+    return Math.max(PROMPT_MIN + 24, Math.min(420, Math.round(panelHeight * 0.42)));
+  }
+
+  function applyPromptHeight(height, options = {}) {
+    const prompt = $("prompt");
+    if (!prompt) return;
+    const max = promptMaxHeight();
+    const numeric = Number(height);
+    const value = Math.max(
+      PROMPT_MIN,
+      Math.min(max, Math.round(Number.isFinite(numeric) ? numeric : PROMPT_DEFAULT))
+    );
+    prompt.style.height = `${value}px`;
+    prompt.style.maxHeight = `${max}px`;
+    state.promptHeight = value;
+    const resizer = $("composer-resizer");
+    if (resizer) {
+      resizer.setAttribute("aria-valuenow", String(value));
+      resizer.setAttribute("aria-valuemin", String(PROMPT_MIN));
+      resizer.setAttribute("aria-valuemax", String(max));
+    }
+    if (options.persist) localStorage.setItem(PROMPT_STORAGE_KEY, String(value));
+    return value;
+  }
+
+  function initPromptResize() {
+    const prompt = $("prompt");
+    const resizer = $("composer-resizer");
+    if (!prompt || !resizer) return;
+    const saved = Number(localStorage.getItem(PROMPT_STORAGE_KEY));
+    applyPromptHeight(Number.isFinite(saved) && saved > 0 ? saved : PROMPT_DEFAULT);
+    window.addEventListener("resize", () => applyPromptHeight(state.promptHeight));
+    let pointerId = null;
+    let startY = 0;
+    let startHeight = 0;
+    const move = (event) => {
+      if (pointerId === null || event.pointerId !== pointerId) return;
+      applyPromptHeight(startHeight + startY - event.clientY);
+      event.preventDefault();
+    };
+    const stop = (event) => {
+      if (pointerId === null) return;
+      pointerId = null;
+      resizer.classList.remove("dragging");
+      document.body.classList.remove("resizing-composer");
+      if (event && event.pointerId !== undefined && resizer.hasPointerCapture?.(event.pointerId)) {
+        resizer.releasePointerCapture(event.pointerId);
+      }
+      localStorage.setItem(PROMPT_STORAGE_KEY, String(state.promptHeight));
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    resizer.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      pointerId = event.pointerId;
+      startY = event.clientY;
+      startHeight = prompt.getBoundingClientRect().height;
+      resizer.classList.add("dragging");
+      document.body.classList.add("resizing-composer");
+      resizer.setPointerCapture?.(event.pointerId);
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", stop);
+      window.addEventListener("pointercancel", stop);
+      event.preventDefault();
+    });
+    resizer.addEventListener("dblclick", () => applyPromptHeight(PROMPT_DEFAULT, { persist: true }));
+    resizer.addEventListener("keydown", (event) => {
+      let next = state.promptHeight;
+      if (event.key === "ArrowUp") next += event.shiftKey ? 40 : 16;
+      else if (event.key === "ArrowDown") next -= event.shiftKey ? 40 : 16;
+      else if (event.key === "Home") next = PROMPT_MIN;
+      else if (event.key === "End") next = promptMaxHeight();
+      else return;
+      event.preventDefault();
+      applyPromptHeight(next, { persist: true });
+    });
+  }
+
   function bind() {
     document.querySelectorAll(".tab").forEach((button) => {
       button.addEventListener("click", () => switchTab(button.dataset.tab));
@@ -369,6 +455,7 @@
   } else {
     applyTheme(state.theme);
   }
+  initPromptResize();
   bind();
   renderMessages();
   setStatus(null);

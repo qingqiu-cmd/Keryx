@@ -115,7 +115,7 @@ npm install -g @vscode/vsce
 vsce package
 ```
 
-项目根目录的 `ide/vscode/keryx-0.7.0.vsix` 是预构建版本（如果存在），
+项目根目录的 `ide/vscode/keryx-1.0.3.vsix` 是预构建版本（如果存在），
 可以通过“扩展 → 从 VSIX 安装”安装。
 
 ## 设置

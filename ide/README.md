@@ -13,7 +13,7 @@ FastAPI 后端  ──►  离线规则 / 静态分析
 
 | 目录 | 状态 | 能力 |
 | --- | --- | --- |
-| [`vscode/`](vscode/) | 0.5.0 已编译并安装；侧边栏 WebviewView + 编辑器 WebviewPanel | 命令、右键菜单、内联补全、Problems 诊断、多文件项目检查、Vivado 内嵌检查、状态栏 |
+| [`vscode/`](vscode/) | 1.0.3 已编译打包；侧边栏 WebviewView + 编辑器 WebviewPanel | 命令、右键菜单、内联补全、Problems 诊断、多文件项目检查、Vivado 内嵌检查、状态栏 |
 | [`intellij/`](intellij/) | Java 0.3.0 源码，JCEF 右侧工具窗口；本机无 JDK 17/SDK，未真实构建 | 右键菜单、生成并插入、审查/测试/文档/解释/诊断、Vivado/项目检查、内置工作台、状态 |
 
 插件不需要保存 API Key。API Key 只放在后端根目录的 `.env` 中，插件只配置
