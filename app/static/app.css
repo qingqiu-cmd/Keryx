@@ -262,28 +262,30 @@ a {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 28px;
+  width: 28px;
+  height: 40px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--muted);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
   cursor: pointer;
-  transition: color .15s ease, border-color .15s ease, background .15s ease;
+  transition: color .15s ease, border-color .15s ease, background .15s ease, transform .15s ease;
 }
 
 .sidebar-arrow:hover,
 .sidebar-arrow:focus-visible {
   color: var(--accent);
   border-color: var(--accent);
-  background: var(--panel-2);
+  background: var(--panel);
   outline: none;
+  transform: translate(-50%, -50%) scale(1.05);
 }
 
 .sidebar-arrow .icon {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   transition: transform .15s ease;
 }
 
@@ -467,6 +469,28 @@ body.sidebar-resizing {
 .icon-button .icon {
   width: 16px;
   height: 16px;
+}
+
+#sidebar-toggle {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+#sidebar-toggle:hover,
+#sidebar-toggle:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--panel);
+  outline: none;
+}
+
+#sidebar-toggle .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .status-line {

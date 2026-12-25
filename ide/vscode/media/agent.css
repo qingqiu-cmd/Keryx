@@ -66,7 +66,7 @@ button { cursor: pointer; }
 .top-status.ok { color: #56d364; }
 .top-status.bad { color: #ff7b72; }
 .top-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-.icon-btn { width: 27px; height: 27px; border: 1px solid #30363d; border-radius: 7px; background: #161b22; color: #c9d1d9; line-height: 1; padding: 0; font-size: 14px; }
+.icon-btn { width: 30px; height: 30px; border: 1px solid #484f58; border-radius: 8px; background: #161b22; color: #e6edf3; line-height: 1; padding: 0; font-size: 15px; }
 .icon-btn:hover { background: #30363d; }
 .nav-row { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
@@ -90,14 +90,15 @@ button { cursor: pointer; }
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
   background: var(--panel);
-  color: var(--muted);
-  font-size: 15px;
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+  font-size: 20px;
   line-height: 1;
 }
 .sessions-collapse:hover,
@@ -107,7 +108,7 @@ button { cursor: pointer; }
   background: var(--surface-2);
   outline: none;
 }
-.large.sessions-collapsed .sessions { flex: 0 0 34px; padding: 10px 5px; align-items: center; }
+.large.sessions-collapsed .sessions { flex: 0 0 46px; padding: 10px 7px; align-items: center; }
 .large.sessions-collapsed .sessions-head,
 .large.sessions-collapsed .sessions-new,
 .large.sessions-collapsed .session-item,
@@ -117,7 +118,7 @@ button { cursor: pointer; }
   margin: 0 auto;
   transform: rotate(180deg);
 }
-.sessions-head { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 2px 4px; padding-right: 26px; }
+.sessions-head { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 2px 4px; padding-right: 38px; }
 .sessions-new { border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); padding: 7px 9px; text-align: left; font-size: 11.5px; }
 .sessions-new:hover { background: var(--surface-2); }
 .session-item { border-radius: 7px; padding: 8px 9px; font-size: 11.5px; color: var(--muted); }
