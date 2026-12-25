@@ -103,6 +103,11 @@ interface DocsData {
   doc_markdown: string;
 }
 
+interface AskData {
+  answer: string;
+  points: string[];
+}
+
 interface ExplainData {
   summary: string;
   points: Array<{ line: number; text: string }>;
@@ -388,6 +393,7 @@ class KeryxAgentSession {
   private initialMessages: unknown[] | undefined;
   private ready = false;
   private pendingRun: Record<string, unknown> | undefined;
+  private pendingQuickPrompt: { mode: string; prompt: string } | undefined;
 
   constructor(
     private readonly webview: vscode.Webview,
@@ -435,6 +441,15 @@ class KeryxAgentSession {
       void this.runAgent(message);
     } else {
       this.pendingRun = message;
+    }
+  }
+
+  focusQuick(mode: string, prompt: string): void {
+    const payload = { type: "quickPrompt", mode, prompt };
+    if (this.ready) {
+      void this.webview.postMessage(payload);
+    } else {
+      this.pendingQuickPrompt = { mode, prompt };
     }
   }
 
@@ -535,6 +550,15 @@ class KeryxAgentSession {
         const pending = this.pendingRun;
         this.pendingRun = undefined;
         if (pending) await this.runAgent(pending);
+        const quickPrompt = this.pendingQuickPrompt;
+        this.pendingQuickPrompt = undefined;
+        if (quickPrompt) {
+          void this.webview.postMessage({
+            type: "quickPrompt",
+            mode: quickPrompt.mode,
+            prompt: quickPrompt.prompt,
+          });
+        }
       }
     } else if (type === "selectWorkspace") {
       this.selectedWorkspace = String(message.workspace || "");
@@ -576,6 +600,10 @@ class KeryxAgentSession {
     }
     if (mode === "diagnose" && !prompt.trim()) {
       this.postError(mode, "请先粘贴错误信息，或用“分析当前文件的错误”。");
+      return;
+    }
+    if (mode === "ask" && !prompt.trim()) {
+      this.postError(mode, "请先输入问题。");
       return;
     }
     const target = requiresCode && editor && activeLanguage ? getCodeTarget(editor) : undefined;
@@ -626,6 +654,12 @@ class KeryxAgentSession {
         body.language = language;
         Object.assign(body, requestContext);
         payload = await withProgress("Keryx 正在生成文档……", () => client.post<unknown>("/api/docs", body));
+      } else if (mode === "ask") {
+        body.question = prompt;
+        body.code = diagnosisCode;
+        body.language = language;
+        Object.assign(body, requestContext);
+        payload = await withProgress("Keryx 正在回答……", () => client.post<unknown>("/api/ask", body));
       } else if (mode === "diagnose") {
         body.error = prompt;
         body.code = diagnosisCode;
@@ -657,7 +691,7 @@ class KeryxAgentSession {
     editor: CodeSource | undefined,
     workspace: string
   ): Array<Record<string, string>> {
-    if (!["diagnose", "review", "explain", "tests", "docs"].includes(mode)) return [];
+    if (!["diagnose", "review", "explain", "tests", "docs", "ask"].includes(mode)) return [];
     const files = new Map<string, Record<string, string>>();
     const add = (uri: vscode.Uri, language: string) => {
       if (uri.scheme !== "file") return;
@@ -731,10 +765,42 @@ class KeryxAgentSession {
   }
 }
 
+function currentDiagnosticText(): string {
+  const source = currentCodeSource();
+  if (!source) return "";
+  const diagnostics = vscode.languages
+    .getDiagnostics(source.document.uri)
+    .filter((diagnostic) => diagnostic.severity <= vscode.DiagnosticSeverity.Warning)
+    .sort((left, right) => left.range.start.line - right.range.start.line);
+  if (!diagnostics.length) return "";
+  let selected = diagnostics;
+  if (!source.selection.isEmpty) {
+    const intersecting = diagnostics.filter((diagnostic) =>
+      Boolean(diagnostic.range.intersection(source.selection))
+    );
+    if (intersecting.length) selected = intersecting;
+  } else {
+    const line = source.selection.active.line;
+    const local = diagnostics.filter(
+      (diagnostic) => diagnostic.range.start.line <= line && line <= diagnostic.range.end.line
+    );
+    if (local.length) selected = local;
+  }
+  return selected
+    .slice(0, 5)
+    .map((diagnostic) => {
+      const line = diagnostic.range.start.line + 1;
+      const origin = [diagnostic.source, diagnostic.code].filter(Boolean).join(" ");
+      return `[第 ${line} 行] ${diagnostic.message}${origin ? `（${origin}）` : ""}`;
+    })
+    .join("\n");
+}
+
 class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
   private view: vscode.WebviewView | undefined;
   private session: KeryxAgentSession | undefined;
   private pendingDiagnose: Record<string, unknown> | undefined;
+  private pendingQuick: { mode: string; prompt: string; workspace: string } | undefined;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -765,6 +831,50 @@ class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
     const pending = this.pendingDiagnose;
     this.pendingDiagnose = undefined;
     if (pending) this.session.runWhenReady(pending);
+    const quick = this.pendingQuick;
+    this.pendingQuick = undefined;
+    if (quick) this.runQuick(quick.mode, quick.prompt, quick.workspace);
+  }
+
+  quickRun(mode: string, prompt: string, workspace: string): void {
+    if (!this.session) {
+      this.pendingQuick = { mode, prompt, workspace };
+      void vscode.commands.executeCommand("workbench.view.extension.keryx");
+      return;
+    }
+    this.runQuick(mode, prompt, workspace);
+  }
+
+  private runQuick(mode: string, prompt: string, workspace: string): void {
+    this.session?.setWorkspace(workspace);
+    this.view?.show(true);
+    if (mode === "ask") {
+      this.session?.focusQuick("ask", prompt);
+      return;
+    }
+    if (mode === "rewrite") {
+      this.session?.focusQuick(
+        "generate",
+        prompt || "按指令改写当前选区："
+      );
+      return;
+    }
+    const runMode =
+      mode === "fix" ? "diagnose" : mode === "test" ? "tests" : mode === "doc" ? "docs" : mode;
+    const runPrompt = mode === "fix" ? currentDiagnosticText() : prompt;
+    if (runMode === "diagnose" && !runPrompt.trim()) {
+      void vscode.window.showWarningMessage(
+        "Keryx：当前光标或选区没有诊断信息。请把光标放到错误上再试。"
+      );
+      return;
+    }
+    this.session?.runWhenReady({
+      type: "run",
+      mode: runMode,
+      prompt: runPrompt,
+      language: "auto",
+      workspace,
+    });
   }
 
   diagnose(message: Record<string, unknown>): void {
@@ -2696,6 +2806,14 @@ export function activate(context: vscode.ExtensionContext): void {
       post: (path, body, timeoutMs, signal) =>
         new KeryxClient(getEndpoint()).post(path, body, timeoutMs, signal),
       errorMessage,
+      openQuick: async (mode, prompt) => {
+        const source = currentCodeSource();
+        const workspace = source
+          ? vscode.workspace.getWorkspaceFolder(source.document.uri)?.uri.fsPath || ""
+          : activeWorkbenchView?.currentWorkspacePath() || "";
+        await vscode.commands.executeCommand("workbench.view.extension.keryx");
+        activeWorkbenchView?.quickRun(mode, prompt, workspace);
+      },
       openInlineEdit: (payload) =>
         editArea.loadGenerated(payload.sourcePath, payload.code, payload.title),
     })

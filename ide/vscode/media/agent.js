@@ -24,6 +24,7 @@
     .replace(/'/g, "&#39;");
 
   const modeLabels = {
+    ask: "快捷问答",
     generate: "生成代码",
     review: "审查代码",
     explain: "解释代码",
@@ -206,6 +207,10 @@
         ${data.complexity ? `<p class="meta-line">复杂度：${esc(data.complexity)}</p>` : ""}`;
     } else if (mode === "diagnose") {
       body = renderDiagnose(data);
+    } else if (mode === "ask") {
+      const points = Array.isArray(data.points) ? data.points : [];
+      body = `<p>${esc(data.answer || "")}</p>
+        ${points.length ? `<ul>${points.map((point) => `<li>${esc(point)}</li>`).join("")}</ul>` : ""}`;
     } else {
       body = `<pre class="markdown">${esc(JSON.stringify(data, null, 2))}</pre>`;
     }
@@ -250,7 +255,7 @@
   }
 
   function needsPrompt(mode) {
-    return mode === "generate" || mode === "diagnose";
+    return mode === "generate" || mode === "diagnose" || mode === "ask";
   }
 
   function run(mode) {
@@ -262,7 +267,12 @@
       state.messages.push({
         role: "assistant",
         mode,
-        error: mode === "generate" ? "请先描述要生成什么。" : "请先粘贴错误信息。",
+        error:
+          mode === "generate"
+            ? "请先描述要生成什么。"
+            : mode === "ask"
+              ? "请先输入问题。"
+              : "请先粘贴错误信息。",
       });
       renderMessages();
       return;
@@ -439,6 +449,13 @@
   window.addEventListener("message", (event) => {
     const message = event.data || {};
     switch (message.type) {
+      case "quickPrompt":
+        if ($("mode")) $("mode").value = message.mode || "ask";
+        if ($("prompt")) {
+          $("prompt").value = message.prompt || "";
+          $("prompt").focus();
+        }
+        break;
       case "init":
         if (message.theme === "dark" || message.theme === "light") applyTheme(message.theme);
         setStatus(message.status);

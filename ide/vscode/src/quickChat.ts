@@ -103,6 +103,7 @@ export interface QuickChatHost {
     signal?: AbortSignal
   ) => Promise<QuickChatEnvelope<T>>;
   errorMessage: (error: unknown) => string;
+  openQuick: (mode: string, prompt: string) => Promise<void>;
   openInlineEdit: (payload: {
     sourcePath: string;
     code: string;
@@ -481,22 +482,6 @@ async function handleKeryxChat(
   }
 }
 
-async function openKeryxInlineChat(query: string, partial: boolean): Promise<void> {
-  const commands = await vscode.commands.getCommands(true);
-  const args = { query, isPartialQuery: partial };
-  if (commands.includes("workbench.action.chat.openInEditor")) {
-    await vscode.commands.executeCommand("workbench.action.chat.openInEditor", args);
-    return;
-  }
-  if (commands.includes("workbench.action.chat.open")) {
-    await vscode.commands.executeCommand("workbench.action.chat.open", args);
-    return;
-  }
-  void vscode.window.showWarningMessage(
-    "Keryx：当前 VS Code 版本没有可用的内联聊天命令。请使用命令面板中的“Keryx: 在此处询问”。"
-  );
-}
-
 async function prepareQuickSelection(arg: unknown): Promise<void> {
   if (!arg || typeof arg !== "object") return;
   const payload = arg as {
@@ -529,28 +514,24 @@ async function prepareQuickSelection(arg: unknown): Promise<void> {
   }
 }
 
-async function askAtCursor(mode?: unknown, arg?: unknown): Promise<void> {
+async function askAtCursor(
+  host: QuickChatHost,
+  mode?: unknown,
+  arg?: unknown
+): Promise<void> {
   await prepareQuickSelection(arg);
   const command =
-    typeof mode === "string" && isQuickMode(mode) && mode !== "ask" ? mode : "";
-  if (!command) {
-    await openKeryxInlineChat("@keryx ", true);
-    return;
-  }
-  const needsInput = command === "rewrite";
-  await openKeryxInlineChat(
-    needsInput ? `@keryx /${command} ` : `@keryx /${command}`,
-    needsInput
-  );
+    typeof mode === "string" && isQuickMode(mode) && mode !== "ask" ? mode : "ask";
+  await host.openQuick(command, "");
 }
 
-async function quickActions(): Promise<void> {
+async function quickActions(host: QuickChatHost): Promise<void> {
   interface ActionItem extends vscode.QuickPickItem {
     mode?: QuickMode;
     command?: string;
   }
   const actions: ActionItem[] = [
-    { label: "询问此处", description: "打开内联聊天，输入你的问题", mode: "ask" },
+    { label: "询问此处", description: "打开 Keryx 助手视图，输入你的问题", mode: "ask" },
     { label: "解释当前代码", description: "解释选区或当前文件", mode: "explain" },
     { label: "修复当前诊断", description: "读取光标处的诊断并给出修复", mode: "fix" },
     { label: "生成测试", description: "为当前函数或选区生成测试", mode: "test" },
@@ -569,7 +550,7 @@ async function quickActions(): Promise<void> {
     await vscode.commands.executeCommand(picked.command);
     return;
   }
-  await askAtCursor(picked.mode);
+  await host.openQuick(picked.mode || "ask", "");
 }
 
 async function selfTestQuickChat(command: unknown, prompt: unknown): Promise<string> {
@@ -707,19 +688,19 @@ export function registerQuickChat(host: QuickChatHost): vscode.Disposable[] {
   );
   disposables.push(participant);
 
-  disposables.push(wrap("keryx.askAtCursor", (mode) => askAtCursor(mode)));
-  disposables.push(wrap("keryx.quickActions", () => quickActions()));
+  disposables.push(wrap("keryx.askAtCursor", (mode) => askAtCursor(host, mode)));
+  disposables.push(wrap("keryx.quickActions", () => quickActions(host)));
   disposables.push(
-    wrap("keryx.quickExplain", (arg) => askAtCursor("explain", arg))
+    wrap("keryx.quickExplain", (arg) => askAtCursor(host, "explain", arg))
   );
-  disposables.push(wrap("keryx.quickFix", (arg) => askAtCursor("fix", arg)));
-  disposables.push(wrap("keryx.quickTests", (arg) => askAtCursor("test", arg)));
-  disposables.push(wrap("keryx.quickDocs", (arg) => askAtCursor("doc", arg)));
+  disposables.push(wrap("keryx.quickFix", (arg) => askAtCursor(host, "fix", arg)));
+  disposables.push(wrap("keryx.quickTests", (arg) => askAtCursor(host, "test", arg)));
+  disposables.push(wrap("keryx.quickDocs", (arg) => askAtCursor(host, "doc", arg)));
   disposables.push(
-    wrap("keryx.quickReview", (arg) => askAtCursor("review", arg))
+    wrap("keryx.quickReview", (arg) => askAtCursor(host, "review", arg))
   );
   disposables.push(
-    wrap("keryx.quickRewrite", (arg) => askAtCursor("rewrite", arg))
+    wrap("keryx.quickRewrite", (arg) => askAtCursor(host, "rewrite", arg))
   );
   disposables.push(
     wrap("keryx.openInlineEdit", (payload) => {

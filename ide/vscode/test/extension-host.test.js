@@ -292,10 +292,18 @@ exports.run = async function run() {
     fs.rmSync(editRoot, { recursive: true, force: true });
     fs.rmSync(inlineRoot, { recursive: true, force: true });
     if (process.env.KERYX_HOST_INLINE_TEST === "1") {
+      const chatLabels = () =>
+        vscode.window.tabGroups.all
+          .flatMap((group) => group.tabs)
+          .map((tab) => tab.label)
+          .filter((label) => label === "聊天" || label === "Chat").length;
+      const copilotTabsBefore = chatLabels();
       await vscode.window.showTextDocument(document, { preview: true });
       await vscode.commands.executeCommand("keryx.quickExplain");
       result.inlineTestStarted = true;
       await sleep(Number(process.env.KERYX_HOST_INLINE_WAIT_MS || "15000"));
+      result.checks.quickExplainNoCopilotTab = chatLabels() <= copilotTabsBefore;
+      result.quickExplainPath = "keryx.quickExplain -> Keryx sidebar";
     }
   } catch (error) {
     result.errors.push(error instanceof Error ? error.stack || error.message : String(error));
