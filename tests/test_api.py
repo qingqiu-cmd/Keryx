@@ -15,6 +15,16 @@ def test_health_reports_offline_mode(client):
     assert "python" in [item.lower() for item in payload["data"]["languages"]]
 
 
+def test_health_refreshes_fim_availability(client, monkeypatch):
+    from app.main import service
+
+    calls = []
+    monkeypatch.setattr(service.fim, "available", lambda: calls.append(True) or True)
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert calls
+
+
 def test_generate_known_python_task(client):
     response = client.post(
         "/api/generate",

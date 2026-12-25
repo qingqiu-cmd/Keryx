@@ -172,3 +172,17 @@ def test_verilog_language_support() -> None:
     assert "module" in generated["code"]
     tests = generate_tests_offline("module foo; endmodule", "verilog")
     assert "testbench" in tests["framework"]
+
+
+def test_test_generation_prompt_forbids_invented_runtime_type_checks() -> None:
+    from app.prompts import build_tests_messages
+
+    _, user = build_tests_messages(
+        "def multiply(a: int, b: int) -> int:\n    return a * b\n",
+        "python",
+        "覆盖正常输入",
+    )
+    assert "不代表运行时会做类型校验" in user
+    assert "Java/C++ 的类型错误通常是编译期错误" in user
+    assert "不要声称已经执行或通过" in user
+    assert "每个异常断言都要在 notes 里指出对应实现依据" in user

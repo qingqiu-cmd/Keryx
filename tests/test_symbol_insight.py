@@ -275,6 +275,27 @@ class _FakeLLM:
         return ChatResult(content=self.content, model="fake-symbol-model")
 
 
+def test_symbol_insight_api_preserves_leading_blank_lines(client) -> None:
+    content = "\n\n" + MAIN
+    response = client.post(
+        "/api/symbol/insight",
+        json={
+            "path": "pkg/main.py",
+            "content": content,
+            "language": "python",
+            "line": 5,
+            "column": 5,
+            "include_diagnostics": False,
+            "include_context": False,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["found"] is True
+    assert data["word"] == "run"
+    assert data["word_range"]["start_line"] == 5
+
+
 def test_symbol_insight_ai_is_explicit_and_uses_model_payload(tmp_path) -> None:
     settings = Settings(
         provider_requested="llm",

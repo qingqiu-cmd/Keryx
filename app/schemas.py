@@ -10,13 +10,38 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from .utils import normalize_language
 
 
+# These fields carry source text, diff text or FIM boundaries.  Trimming them
+# changes indentation, line numbers and the actual splice point.  Many earlier
+# request models inherited a global ``str_strip_whitespace`` rule, which made
+# the FIM suffix disappear and shifted symbol-insight line/column positions.
+_RAW_TEXT_FIELDS = frozenset(
+    {
+        "code",
+        "content",
+        "prefix",
+        "suffix",
+        "error",
+        "context",
+    }
+)
+
+
 class RequestBase(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore")
+    """Request base: trim routing metadata, preserve source text verbatim."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _trim_metadata(cls, value, info: ValidationInfo):
+        if isinstance(value, str) and info.field_name not in _RAW_TEXT_FIELDS:
+            return value.strip()
+        return value
 
 
 class GenerateRequest(RequestBase):

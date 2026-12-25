@@ -47,18 +47,55 @@ def build_fim_prompt(
     return f"<|fim_prefix|>{head}{prefix}<|fim_suffix|>{suffix}<|fim_middle|>"
 
 
+_FENCED_BLOCK = re.compile(r"```[^\n]*\r?\n(.*?)```", re.S)
+_EXPLANATION_PREFIX = re.compile(
+    r"^\s*(?:here(?:'s| is)|sure!?|certainly!?|below is|the (?:function|method|code|completion)|"
+    r"this (?:function|method|code|completion|is)|to (?:complete|implement|finish)|"
+    r"i (?:can|would|have)|explanation|note:|以下是|这是|这段|这里|下面的|解释)",
+    re.I,
+)
+_CODE_RE = re.compile(
+    r"[;{}=()\[\]]|=>|\b(?:def|class|function|return|if|for|while|import|from|const|let|var|"
+    r"public|private|static|#include|module|always|assign)\b|\n[ \t]{2,}"
+)
+
+
 def clean_completion(text: str, suffix: str = "") -> str:
     text = (text or "").replace("<|fim_prefix|>", "")
     text = text.replace("<|fim_suffix|>", "").replace("<|fim_middle|>", "")
     text = text.replace("<|endoftext|>", "").replace("<|im_end|>", "")
-    # Some instruct checkpoints fall back to Markdown/explanations. Keep the
-    # insertable code only.
-    if "```" in text:
+    # Some checkpoints wrap the inserted code in a Markdown fence. Extract the
+    # block instead of returning the explanation before the opening fence.
+    fenced = _FENCED_BLOCK.search(text)
+    if fenced:
+        text = fenced.group(1)
+    elif "```" in text:
+        # A stray closing fence is common when the model finished a block.
         text = text.split("```", 1)[0]
     if suffix and suffix in text:
         text = text.split(suffix, 1)[0]
     # Keep indentation; only drop trailing blank lines.
     return text.rstrip()
+
+
+def looks_like_explanation(text: str) -> bool:
+    """Return True for prose that must not be inserted into the editor.
+
+    The 3B FIM checkpoint occasionally ignores the raw FIM format and starts
+    explaining the solution.  Checking only for English is not enough: the
+    same failure appears in Chinese.  Comments are deliberately allowed.
+    """
+    stripped = (text or "").strip()
+    if not stripped:
+        return False
+    first = stripped.splitlines()[0].lstrip()
+    if first.startswith(("#", "//", "/*", "*", "--", ";")):
+        return False
+    if _EXPLANATION_PREFIX.match(stripped):
+        return True
+    if _CODE_RE.search(stripped):
+        return False
+    return len(re.findall(r"[.!?。！？]", stripped)) >= 2
 
 
 class FimClient:
@@ -108,6 +145,7 @@ class FimClient:
             "enabled": self.enabled,
             "base_url": self.settings.fim_base_url,
             "model": self.settings.fim_model,
+            "timeout": self.settings.fim_timeout,
             "available": self._available,
             "models": self._models,
             "error": self._last_error,
@@ -186,6 +224,8 @@ class FimClient:
         except Exception as exc:
             raise FimError("FIM 模型返回的不是 JSON。") from exc
         text = clean_completion(str(payload.get("response") or ""), suffix)
+        if looks_like_explanation(text):
+            raise FimError("FIM 模型返回了说明文字，而不是可插入代码。")
         if not text.strip():
             raise FimError("FIM 模型返回空补全。")
         self._available = True

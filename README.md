@@ -67,6 +67,25 @@ API 边界（已核对本机 VS Code 1.151.1 / @types/vscode 1.150.0，并在真
 - 真正的折叠面板、按钮和本地持久化放在 WebviewPanel；Hover 只承担即时、低干扰的签名/文档/调用摘要；
 - Peek 的公开 API 是定位/导航，不提供任意富文本预览，所以本版没有做伪造的 Peek 面板。
 
+## 补全与测试生成可靠性（P0）
+
+这一轮先修复的是**产品逻辑问题**，而不是把模型波动当成测试噪声：
+
+- **保留原始文本**：`RequestBase` 曾对所有字符串做全局 `strip`，导致 FIM 的 `prefix` 尾随空格/缩进、`suffix` 换行被删掉，也会让符号上下文的行号偏移。现在 `code`、`content`、`prefix`、`suffix`、`error`、`context` 原样保留，只清洗路径/语言等元数据；新增 11 个 schema 回归。
+- **FIM 输出清理**：先从 Markdown 代码围栏中提取代码，而不是返回围栏前的解释；检测到“Here is / 以下是 / This function ...”一类说明文字时，拒绝插入并回退到指令模型，补全返回带着明确原因。
+- **冷启动与超时**：后端 FIM 默认超时 12 秒（可在 `.env` 调大），VS Code 内联补全默认从 5 秒提高到 15 秒、最大 30 秒；用真实 3B CPU 模型卸载后测得冷启动 **5.54 秒**。健康检查会刷新 FIM 可用性并在 `/api/health` 暴露 `fim.timeout`。
+- **多语言 FIM 冒烟稳定化**：Java 样例提供明确的 `Helper.add` 上下文线索，三个语言都增加代码形态/长度校验；连续三轮 JS/Java/C++ `ALL PASS`。
+- **测试生成**：prompt 明确要求“类型注解不等于运行时校验”，异常断言必须能指向实现中的 `raise/throw` 或必然触发的运行时操作；任何测试都不得声称已执行/通过，除非真的运行过。验收脚本新增带类型注解的 `multiply` 样例，多轮生成的 5–9 个 pytest 测试全部**实际运行通过**；原有的 `add` 样例 8 个测试也多次实际运行通过。
+- 测试生成 API 仍只返回测试代码，**不在服务端执行用户代码**；执行证据来自 `scripts/acceptance_smoke.py` 和 pytest 本地运行，不把“生成”写成“通过”。
+
+可复现命令：
+
+```bash
+.venv/bin/python scripts/acceptance_smoke.py     # 生成测试并实际运行
+.venv/bin/python scripts/multilang_fim_smoke.py  # JS/Java/C++ FIM
+.venv/bin/python scripts/fim_cold_start_smoke.py # 会卸载 Ollama 模型，慎用
+```
+
 ## Vivado 工程诊断（第一垂直领域）
 
 这部分的输入不是“贴一段代码”，而是**真实工程现场**：
@@ -248,7 +267,7 @@ Java 同包类重复与包路径错误、C++ 本地头文件缺失和重复全�
 
 ## 从 VS Code 检查 Vivado 工程
 
-VSIX 1.1.0 增加了光标上下文、内置工作台和自动检查入口。在资源管理器中右键 `.xpr` 可以：
+VSIX 1.1.1 增加了光标上下文、内置工作台和自动检查入口。在资源管理器中右键 `.xpr` 可以：
 - `Keryx: 检查当前 Vivado 工程`：自动运行静态/日志检查和 `xvlog/xelab`；
 - `Keryx: 运行 Vivado 规则与时序检查`：再加 `report_methodology` 和 `check_timing`。
 扩展把路径交给 VS Code 内置 Keryx 编辑区并自动加载；不再打开系统浏览器。规则/时序检查使用已有综合结果。
@@ -435,7 +454,7 @@ software_design/
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
 ├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 142 个自动化测试
+├── tests/                      # 159 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -455,7 +474,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前无 JDK 环境的结果是 **136 passed + 6 skipped**（6 个 skip 均为 Java 模板）；此前 JDK 17 环境下原有 128 个用例全部通过，本次新增的 14 个非 Java 用例已通过。测试覆盖：
+当前无 JDK 环境的结果是 **153 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 159 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 31 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 159 passed。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
@@ -512,7 +531,7 @@ pytest -q
 - Python 之外的语法错误主要依赖 IDE/编译器，规则检查是启发式的；
 - 评分是规则加权结果，不是安全认证；
 - 历史只保存元数据，但提示词仍会发送给你配置的模型服务；
-- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.1.0 已编译并打包，内置侧边栏、编辑器工作台和光标上下文；
+- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.1.1 已编译并打包，内置侧边栏、编辑器工作台和光标上下文；
 - Vivado 诊断默认不跑综合/实现，不替代 Vivado 的完整时序和硬件验证；
 - EGO1 虚拟板目前做产物盘点和确认式 ZIP 打包，不自动选择“哪一对 bit/hex 应该烧录”，也不自动导入/烧录；
 - 日志根因规则是保守的已知模式库，未知错误会明确标成“候选”，不会伪造确定根因。

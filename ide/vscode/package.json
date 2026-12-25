@@ -2,7 +2,7 @@
   "name": "keryx",
   "displayName": "Keryx",
   "description": "The herald of executable thought. 在 VS Code 中使用 Keryx：生成、补全、审查、跨文件项目检查、Vivado 工程诊断、单元测试、文档和错误诊断。",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {
@@ -214,10 +214,10 @@
         },
         "keryx.inlineCompletionTimeout": {
           "type": "number",
-          "default": 5000,
+          "default": 15000,
           "minimum": 500,
-          "maximum": 15000,
-          "description": "内联补全的 HTTP 超时（毫秒）；超过该时间不显示建议。"
+          "maximum": 30000,
+          "description": "内联补全的 HTTP 超时（毫秒）。3B FIM 冷启动约 6 秒，默认 15 秒；超过该时间不显示建议。"
         },
         "keryx.indexWorkspaceOnStartup": {
           "type": "boolean",

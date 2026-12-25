@@ -36,6 +36,14 @@ exports.run = async function run() {
 
     const commands = await vscode.commands.getCommands(true);
     result.checks.commandRegistered = commands.includes("keryx.openSymbolInsight");
+    const config = vscode.workspace.getConfiguration("keryx");
+    result.inlineCompletionTimeout = config.get("inlineCompletionTimeout");
+    result.checks.inlineCompletionTimeout = (result.inlineCompletionTimeout || 0) >= 15000;
+    const health = await fetch("http://127.0.0.1:8000/api/health").then((response) =>
+      response.json()
+    );
+    result.fimTimeout = health?.data?.fim?.timeout;
+    result.checks.fimTimeout = (result.fimTimeout || 0) >= 12;
 
     const samplePath = path.resolve(__dirname, "..", "..", "..", "app", "symbol_insight.py");
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(samplePath));

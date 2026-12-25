@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from app.fim import FimResult, build_fim_prompt, clean_completion
+import pytest
+
+from app.fim import (
+    FimError,
+    FimResult,
+    build_fim_prompt,
+    clean_completion,
+    looks_like_explanation,
+)
 from app.indexer.parser import parse_file
 from app.indexer.symbol_store import WorkspaceIndex
 
@@ -93,6 +101,72 @@ def test_index_and_completion_api_use_workspace_context(client, monkeypatch) -> 
     assert any(block["symbol"] == "normalize" for block in data["context_used"])
     assert "normalize" in captured["context"]
     assert captured["file_path"] == "main.py"
+
+
+def test_completion_api_preserves_fim_boundaries(client, monkeypatch) -> None:
+    from app.main import service
+
+    service.completion_cache.clear()
+    monkeypatch.setattr(service.embedding_ranker, "enabled", False)
+    monkeypatch.setattr(service.fim, "available", lambda: True)
+    captured = {}
+
+    def fake_complete(prefix, suffix, context, file_path="", language="", max_tokens=None):
+        captured.update({"prefix": prefix, "suffix": suffix})
+        return FimResult(text="return value", model="qwen2.5-coder:3b")
+
+    monkeypatch.setattr(service.fim, "complete", fake_complete)
+    response = client.post(
+        "/api/completion",
+        json={
+            "prefix": "def probe():\n    return ",
+            "suffix": "\n# tail\n",
+            "language": "python",
+            "root": "fim-boundaries",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["mode"] == "fim"
+    assert captured["prefix"] == "def probe():\n    return "
+    assert captured["suffix"] == "\n# tail\n"
+
+
+def test_clean_completion_extracts_fenced_code_and_rejects_prose() -> None:
+    fenced = (
+        "Here is the fix:\n\n"
+        "```javascript\n"
+        "  return normalize(value);\n"
+        "```\n\n"
+        "This trims and lowercases the value."
+    )
+    assert clean_completion(fenced) == "  return normalize(value);"
+    assert looks_like_explanation("Here is the fix:\n  return normalize(value);")
+    assert looks_like_explanation("以下是实现：\n  return normalize(value);")
+    assert not looks_like_explanation("  return normalize(value);")
+    assert not looks_like_explanation("// This function returns the normalized value.")
+
+
+def test_fim_client_rejects_explanatory_output(monkeypatch) -> None:
+    from app.config import Settings
+    from app.fim import FimClient
+
+    settings = Settings(
+        fim_enabled=True,
+        fim_model="qwen2.5-coder:3b",
+        fim_base_url="http://localhost:11434",
+    )
+    client = FimClient(settings)
+
+    class Response:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"response": "Here is the fix:\nreturn value;", "model": "qwen2.5-coder:3b"}
+
+    monkeypatch.setattr("app.fim.httpx.post", lambda *args, **kwargs: Response())
+    with pytest.raises(FimError, match="说明文字"):
+        client.complete("def value():\n    return ", "\n")
 
 
 def test_fim_client_sends_raw_prompt_and_detects_configured_model(monkeypatch) -> None:

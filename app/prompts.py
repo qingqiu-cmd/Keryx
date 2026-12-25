@@ -364,8 +364,11 @@ def build_tests_messages(
 - 保持被测代码不变。测试文件应该可以单独保存和运行。
 - 测试文件名、导入方式和运行命令写进 how_to_run。
 - 测试应导入当前文件对应的模块；当前文件未提供时才根据符号/上下文推断，并在 notes 说明。
-- 类型注解只是说明，不代表运行时会做类型校验；不要生成代码中不存在的类型错误/异常断言。
-- 如果无法从代码确定某个期望值，用 TODO 明确标出，不要编造。
+- 类型注解只是说明，不代表运行时会做类型校验；不要仅因为参数有类型注解就断言 TypeError、ValueError、IllegalArgumentException 等。
+- 只有代码中显式 raise/throw，或必然触发的运行时操作（如字符串与整数相加、除零、空列表取首元素）才可以作为异常断言依据；每个异常断言都要在 notes 里指出对应实现依据。
+- Java/C++ 的类型错误通常是编译期错误，不能写成运行时断言；JavaScript 也没有运行时类型注解校验。
+- 如果无法从代码确定某个期望值或异常，用 TODO 明确标出，不要编造，也不要通过错误类型参数测试不存在的类型校验。
+- 生成的测试必须在被测代码保持不变的情况下可运行；不要声称已经执行或通过，除非运行环境真的执行过。运行命令写进 how_to_run。
 {'- C++ 测试使用标准 assert 和 KERYX_TEST 宏，包含 solution.cpp。' if language == 'cpp' else ''}
 {'- Java 测试使用 JUnit 5，不要引入额外测试框架。' if language == 'java' else ''}
 {'- JavaScript 测试使用 Jest，被测代码通过 module.exports 导出。' if language == 'javascript' else ''}

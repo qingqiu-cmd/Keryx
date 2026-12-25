@@ -1706,6 +1706,9 @@ class KeryxService:
         model = (
             self.settings.llm_model if provider == "llm" else OFFLINE_MODEL
         )
+        # Refresh the cached Ollama probe so the status bar does not stay
+        # "FIM unavailable" after a backend restart until the first completion.
+        self.fim.available()
         data = {
             "name": self.settings.app_name,
             "version": self.settings.version,

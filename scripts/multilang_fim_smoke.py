@@ -27,9 +27,9 @@ CASES = [
         "root": "fim-java-smoke",
         "files": [
             {"path": "Helper.java", "content": "public class Helper { public static int add(int a, int b) { return a + b; } }\n"},
-            {"path": "Main.java", "content": "public class Main {\n    public int run(int a, int b) {\n        return ;\n    }\n}\n"},
+            {"path": "Main.java", "content": "public class Main {\n    public int run(int a, int b) {\n        // Delegate to Helper.add.\n        return \n    }\n}\n"},
         ],
-        "prefix": "public class Main {\n    public int run(int a, int b) {\n        return ",
+        "prefix": "public class Main {\n    public int run(int a, int b) {\n        // Delegate to Helper.add.\n        return ",
         "suffix": ";\n    }\n}\n",
         "file_path": "Main.java",
         "language": "java",
@@ -75,17 +75,20 @@ def main() -> int:
             payload = response.json()
             data = payload["data"]
             symbols = [item["symbol"] for item in data.get("context_used", [])]
+            completion = str(data.get("completion") or "")
             ok = (
                 data.get("mode") == "fim"
                 and case["symbol"] in symbols
-                and bool(str(data.get("completion") or "").strip())
+                and bool(completion.strip())
+                and "```" not in completion
+                and len(completion) <= 2000
             )
             failures += 0 if ok else 1
             print(
                 case["name"],
                 "mode=", data.get("mode"),
                 "symbols=", symbols,
-                "completion=", repr(data.get("completion")),
+                "completion=", repr(completion),
                 "elapsed_ms=", payload["meta"].get("elapsed_ms"),
                 "PASS" if ok else "FAIL",
             )

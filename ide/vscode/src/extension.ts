@@ -1691,7 +1691,7 @@ class InlineCompletionProvider implements vscode.InlineCompletionItemProvider {
     await new Promise((resolve) => setTimeout(resolve, delay));
     if (token.isCancellationRequested) return [];
 
-    const timeout = Math.max(500, Math.min(15000, configValue<number>("inlineCompletionTimeout", 5000)));
+    const timeout = Math.max(500, Math.min(30000, configValue<number>("inlineCompletionTimeout", 15000)));
     const client = new KeryxClient(getEndpoint());
     const abort = new AbortController();
     const cancellation = token.onCancellationRequested(() => abort.abort());

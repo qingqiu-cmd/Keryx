@@ -137,7 +137,7 @@ npm install -g @vscode/vsce
 vsce package
 ```
 
-项目根目录的 `ide/vscode/keryx-1.1.0.vsix` 是预构建版本（如果存在），
+项目根目录的 `ide/vscode/keryx-1.1.1.vsix` 是预构建版本（如果存在），
 可以通过“扩展 → 从 VSIX 安装”安装。
 
 ## 设置
@@ -147,6 +147,7 @@ vsce package
 | `keryx.endpoint` | `http://127.0.0.1:8000` | 后端地址 |
 | `keryx.enableInlineCompletion` | `true` | 是否启用内联补全 |
 | `keryx.inlineCompletionDelay` | `300` | 内联补全防抖毫秒数 |
+| `keryx.inlineCompletionTimeout` | `15000` | 内联补全 HTTP 超时；3B FIM 冷启动约 6 秒，默认 15 秒，最大 30 秒 |
 | `keryx.generatedCodeAction` | `openNew` | 生成代码后新开文件或插入光标处 |
 | `keryx.workspaceOpenBrowser` | `true` | 项目检查完成后自动打开内置 Keryx 工作台（字段名保留兼容） |
 | `keryx.symbolHover` | `true` | 光标悬停显示符号签名/文档/调用摘要（不调用大模型） |

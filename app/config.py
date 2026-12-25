@@ -77,7 +77,7 @@ def _env_float(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Keryx"
-    version: str = "2.1.0"
+    version: str = "2.1.1"
     provider_requested: str = "auto"
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
@@ -92,7 +92,7 @@ class Settings:
     fim_enabled: bool = True
     fim_base_url: str = "http://127.0.0.1:11434"
     fim_model: str = "qwen2.5-coder:3b"
-    fim_timeout: float = 6.0
+    fim_timeout: float = 12.0
     fim_max_tokens: int = 128
     fim_temperature: float = 0.2
     fim_context_chars: int = 6000
@@ -231,7 +231,7 @@ class Settings:
             fim_enabled=_env_bool("KERYX_FIM_ENABLED", True),
             fim_base_url=_env("KERYX_FIM_BASE_URL", "OLLAMA_BASE_URL", default="http://127.0.0.1:11434").rstrip("/"),
             fim_model=_env("KERYX_FIM_MODEL", "OLLAMA_MODEL", default="qwen2.5-coder:3b").strip(),
-            fim_timeout=_env_float("KERYX_FIM_TIMEOUT", 6.0),
+            fim_timeout=_env_float("KERYX_FIM_TIMEOUT", 12.0),
             fim_max_tokens=_env_int("KERYX_FIM_MAX_TOKENS", 128),
             fim_temperature=_env_float("KERYX_FIM_TEMPERATURE", 0.2),
             fim_context_chars=_env_int("KERYX_FIM_CONTEXT_CHARS", 6000),

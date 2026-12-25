@@ -66,10 +66,23 @@ def main() -> int:
         )
         review.raise_for_status()
         review_data = review.json()["data"]
+        review_meta = review.json()["meta"]
         sources = {issue.get("source") for issue in review_data.get("issues", [])}
-        print("review sources", sources, "issues", len(review_data.get("issues", [])))
+        print(
+            "review sources",
+            sources,
+            "issues",
+            len(review_data.get("issues", [])),
+            "meta",
+            {"provider": review_meta.get("provider"), "fallback": review_meta.get("fallback")},
+        )
         failures += not require("ruff" in sources, "review includes deterministic ruff result")
-        failures += not require("llm" in sources, "review includes LLM semantic result")
+        # Semantic issue count is model-dependent. The product guarantee is that
+        # the LLM review path was actually used (not a fake static-only result).
+        failures += not require(
+            review_meta.get("provider") == "llm" and review_meta.get("fallback") is False,
+            "review used LLM semantic path (issue count may vary)",
+        )
 
         add_code = (
             "def add(a: int, b: int) -> int:\n"
@@ -104,6 +117,51 @@ def main() -> int:
             )
             print(run.stdout[-1200:].strip())
             failures += not require(run.returncode == 0, "generated pytest file executes and passes")
+
+        typed_code = (
+            "def multiply(a: int, b: int) -> int:\n"
+            "    return a * b\n"
+        )
+        typed_tests = client.post(
+            f"{BACKEND}/api/tests",
+            json={
+                "code": typed_code,
+                "language": "python",
+                "requirement": "覆盖正常、零值和负数；只测试实际实现的行为，不要为类型注解添加异常断言",
+                "root": ROOT,
+                "file_path": "multiply.py",
+            },
+        )
+        typed_tests.raise_for_status()
+        typed_data = typed_tests.json()["data"]
+        typed_test_code = typed_data.get("test_code") or ""
+        print("typed tests", typed_data.get("framework"), typed_data.get("notes", "")[:220])
+        with tempfile.TemporaryDirectory() as tmp:
+            from_match = re.search(r"from\s+([A-Za-z_][\w.]*)\s+import", typed_test_code)
+            direct_match = re.search(
+                r"^\s*import\s+([A-Za-z_][\w.]*)", typed_test_code, re.M
+            )
+            module = (
+                (from_match or direct_match).group(1)
+                if (from_match or direct_match)
+                else "multiply"
+            )
+            module_path = Path(tmp) / (module.replace(".", "/") + ".py")
+            module_path.parent.mkdir(parents=True, exist_ok=True)
+            module_path.write_text(typed_code, encoding="utf-8")
+            (Path(tmp) / "test_typed.py").write_text(typed_test_code, encoding="utf-8")
+            run = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q", "test_typed.py"],
+                cwd=tmp,
+                text=True,
+                capture_output=True,
+                timeout=90,
+            )
+            print(run.stdout[-1200:].strip())
+            failures += not require(
+                run.returncode == 0,
+                "typed generated pytest executes and passes without invented type checks",
+            )
 
         docs = client.post(
             f"{BACKEND}/api/docs",
