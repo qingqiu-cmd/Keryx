@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import PROJECT_ROOT, settings
-from .ui_language import ui_language
+from .ui_language import current_ui_language, ui_language
 from .db import HistoryStore
 from .schemas import (
     AskRequest,
@@ -118,6 +118,19 @@ app.mount(
 )
 
 
+VALIDATION_MESSAGE_EN = {
+    "文件路径必须是工作区相对路径，不能是绝对路径。": "File paths must be workspace-relative, not absolute.",
+    "文件路径不能包含 ..，只允许工作区内的相对路径。": "File paths cannot contain ..; only workspace-relative paths are allowed.",
+    "文件路径不能为空。": "A file path cannot be empty.",
+    "同一个路径不能重复载入。": "The same path cannot be loaded twice.",
+    "载入文件的总字符数不能超过 600000，请减少文件或拆分检查。": "The total characters of loaded files cannot exceed 600000; reduce files or split the check.",
+}
+
+
+def ui_error(zh: str, en: str) -> str:
+    return en if current_ui_language() == "en" else zh
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
@@ -127,7 +140,13 @@ async def validation_exception_handler(
     location = ".".join(
         str(part) for part in first.get("loc", []) if part not in {"body", "query", "path"}
     )
-    message = str(first.get("msg") or "请求参数不合法")
+    message = str(first.get("msg") or "")
+    for zh, en in VALIDATION_MESSAGE_EN.items():
+        if zh in message:
+            message = message.replace(zh, en)
+            break
+    if not message:
+        message = ui_error("请求参数不合法", "Invalid request parameters.")
     if location:
         message = f"{location}: {message}"
     return JSONResponse(
@@ -174,7 +193,10 @@ async def internal_exception_handler(request: Request, exc: Exception) -> JSONRe
             "ok": False,
             "error": {
                 "code": "internal_error",
-                "message": "服务内部错误。请查看后端日志；如果是模型调用问题，可先切换到离线演示模式。",
+                "message": ui_error(
+                    "服务内部错误。请查看后端日志；如果是模型调用问题，可先切换到离线演示模式。",
+                    "Internal server error. Check the backend logs; if it is a model-call problem, try the offline demo mode.",
+                ),
             },
         },
     )
@@ -406,7 +428,13 @@ def workspace_review(request: WorkspaceReviewRequest):
 def workspace_session(session_id: str):
     result = service.workspace_session(session_id)
     if result is None:
-        raise HTTPException(status_code=404, detail="项目会话不存在或已过期。请在 VS Code 中重新运行项目检查。")
+        raise HTTPException(
+            status_code=404,
+            detail=ui_error(
+                "项目会话不存在或已过期。请在 VS Code 中重新运行项目检查。",
+                "The project session does not exist or has expired. Re-run the project check in VS Code.",
+            ),
+        )
     data, meta = result
     return {"ok": True, "data": data, "meta": meta}
 

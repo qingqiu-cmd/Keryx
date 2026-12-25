@@ -25,6 +25,13 @@ Keryx 是一个面向课程设计和作品展示的完整工程：它不只是�
 项目默认**不需要 API Key** 也能启动和演示；配置任意 OpenAI 兼容服务或 Anthropic Claude 后，
 即可处理开放式的自然语言需求。
 
+## 1.8.8 更新
+
+- 项目检查新增**显式确认后一键运行测试**（VS Code 命令 + 网页项目检查桥接），失败可直接交给 Keryx 诊断；
+- 助手头部与网页侧栏新增 **文A** 语言切换，覆盖界面、助手、诊断和扩展；后端回答通过 `X-Keryx-UI-Language` 切换中英文；
+- 错误诊断中的涉及文件、修复顺序、关键修改和修改后验证做了高亮/放大强化；
+- 详见 [更新说明-1.8.8](docs/更新说明-1.8.8.md)。
+
 ## 光标上下文（VS Code 原生）
 
 在 VS Code 里，把光标悬停到函数、方法、类、接口、变量或参数名上，Keryx 会用本地
@@ -542,7 +549,7 @@ software_design/
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
 ├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 192 个自动化测试
+├── tests/                      # 195 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -573,7 +580,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前无 JDK 环境的结果是 **186 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 192 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 64 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 192 passed。测试覆盖：
+当前无 JDK 环境的结果是 **189 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 195 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 64 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 195 passed。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
@@ -633,7 +640,7 @@ pytest -q
 - Python 之外的语法错误主要依赖 IDE/编译器，规则检查是启发式的；
 - 评分是规则加权结果，不是安全认证；
 - 历史只保存元数据，但提示词仍会发送给你配置的模型服务；
-- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.8.3 已编译并打包，内置侧边栏、编辑器工作台、光标上下文、诊断感知的调用关系、Keryx 编辑区、项目检查直达编辑区、顶部“编辑当前文件”、内联 Chat 参与者和 Quick CodeLens/CodeAction；
+- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.8.8 已编译并打包，内置侧边栏、编辑器工作台、光标上下文、诊断感知的调用关系、Keryx 编辑区、项目检查直达编辑区、顶部“编辑当前文件”、内联 Chat 参与者和 Quick CodeLens/CodeAction；
 - Vivado 诊断默认不跑综合/实现，不替代 Vivado 的完整时序和硬件验证；
 - EGO1 虚拟板目前做产物盘点和确认式 ZIP 打包，不自动选择“哪一对 bit/hex 应该烧录”，也不自动导入/烧录；
 - 日志根因规则是保守的已知模式库，未知错误会明确标成“候选”，不会伪造确定根因。

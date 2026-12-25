@@ -275,3 +275,24 @@ def test_diagnose_locate_api_default_root(client):
     )
     assert response.status_code == 200
     assert "files" in response.json()["data"]
+
+
+def test_validation_error_english_with_header(client):
+    response = client.post(
+        "/api/workspace/review",
+        json={"files": [{"path": "/tmp/outside.py", "content": "x"}]},
+        headers={"X-Keryx-UI-Language": "en"},
+    )
+    assert response.status_code == 422
+    message = response.json()["error"]["message"]
+    assert "workspace-relative" in message
+    assert "文件路径" not in message
+
+
+def test_missing_workspace_session_english_with_header(client):
+    response = client.get(
+        "/api/workspace/sessions/no-such-session",
+        headers={"X-Keryx-UI-Language": "en"},
+    )
+    assert response.status_code == 404
+    assert "project session" in response.json()["detail"].lower()
