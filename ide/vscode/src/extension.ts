@@ -475,15 +475,15 @@ class KeryxAgentSession {
   }
 
   private editorInfo(): Record<string, unknown> | null {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor) return null;
-    const language = languageForEditor(editor);
+    const source = currentCodeSource();
+    if (!source) return null;
+    const language = mapLanguage(source.document.languageId);
     return {
-      file: path.basename(editor.document.fileName),
-      path: editor.document.fileName,
-      language: language || editor.document.languageId,
+      file: path.basename(source.document.fileName),
+      path: source.document.fileName,
+      language: language || source.document.languageId,
       supported: Boolean(language),
-      hasSelection: !editor.selection.isEmpty,
+      hasSelection: !source.selection.isEmpty,
     };
   }
 
@@ -563,8 +563,8 @@ class KeryxAgentSession {
     const requestedLanguage = String(message.language || "python");
     const providedLanguage = requestedLanguage && requestedLanguage !== "auto" ? requestedLanguage : undefined;
     const workspace = String(message.workspace || this.currentWorkspace());
-    const editor = vscode.window.activeTextEditor;
-    const activeLanguage = editor ? languageForEditor(editor) : undefined;
+    const editor = currentCodeSource();
+    const activeLanguage = editor ? mapLanguage(editor.document.languageId) : undefined;
     const requiresCode = ["review", "explain", "tests", "docs"].includes(mode);
     if (requiresCode && (!editor || !activeLanguage)) {
       this.postError(mode, "当前编辑器没有受支持的代码文件。请打开 Python/Java/JavaScript/C++/Verilog 文件，或切换到工作区布局。");
@@ -654,7 +654,7 @@ class KeryxAgentSession {
   private sourceFilesFor(
     mode: string,
     message: Record<string, unknown>,
-    editor: vscode.TextEditor | undefined,
+    editor: CodeSource | undefined,
     workspace: string
   ): Array<Record<string, string>> {
     if (!["diagnose", "review", "explain", "tests", "docs"].includes(mode)) return [];
@@ -813,6 +813,10 @@ class KeryxAssistantPanel {
     private readonly output: vscode.OutputChannel
   ) {}
 
+  sendEditor(): void {
+    this.session?.sendEditor();
+  }
+
   open(messages: unknown[], workspace: string): void {
     if (!this.panel) {
       this.panel = vscode.window.createWebviewPanel(
@@ -847,12 +851,12 @@ class KeryxAssistantPanel {
     context?: Record<string, string>
   ): void {
     const captured: Record<string, string> = {};
-    const editor = vscode.window.activeTextEditor;
+    const editor = currentCodeSource();
     if (editor && editor.document.uri.scheme === "file") {
       const full = editor.document.getText();
       const code = full.length <= 20000 ? full : editor.document.getText(editor.selection);
       if (code) captured.code = code;
-      const language = languageForEditor(editor);
+      const language = mapLanguage(editor.document.languageId);
       if (language) captured.language = language;
       Object.assign(captured, fileContextFields(editor));
     }
@@ -872,6 +876,18 @@ class KeryxAssistantPanel {
 let activeWorkbenchPanel: KeryxWorkbenchPanel | undefined;
 let activeWorkbenchView: KeryxAgentViewProvider | undefined;
 let activeAssistantPanel: KeryxAssistantPanel | undefined;
+let lastCodeSource: CodeSource | undefined;
+
+function rememberCodeSource(editor: vscode.TextEditor | undefined): void {
+  if (!editor || !languageForEditor(editor)) return;
+  lastCodeSource = { document: editor.document, selection: editor.selection };
+}
+
+function currentCodeSource(): CodeSource | undefined {
+  const active = vscode.window.activeTextEditor;
+  if (active) return { document: active.document, selection: active.selection };
+  return lastCodeSource && !lastCodeSource.document.isClosed ? lastCodeSource : undefined;
+}
 const workspaceReviewRoots = new Map<string, string>();
 
 async function showStagingRunWarning(): Promise<void> {
@@ -945,13 +961,18 @@ function requireEditor(): vscode.TextEditor | undefined {
   return editor;
 }
 
+interface CodeSource {
+  document: vscode.TextDocument;
+  selection: vscode.Selection;
+}
+
 interface CodeTarget {
   code: string;
   /** Line offset used to map selection-relative line numbers back to the document. */
   offset: number;
 }
 
-function getCodeTarget(editor: vscode.TextEditor): CodeTarget | undefined {
+function getCodeTarget(editor: CodeSource): CodeTarget | undefined {
   const selection = editor.selection;
   const code = selection.isEmpty
     ? editor.document.getText()
@@ -2254,7 +2275,7 @@ function workspaceRootFor(document?: vscode.TextDocument): string {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || "";
 }
 
-function fileContextFields(editor?: vscode.TextEditor): Record<string, string> {
+function fileContextFields(editor?: CodeSource): Record<string, string> {
   if (!editor || editor.document.uri.scheme !== "file" || editor.document.isUntitled) return {};
   const root = workspaceRootFor(editor.document);
   const filePath = vscode.workspace.asRelativePath(editor.document.uri, false).replace(/\\/g, "/");
@@ -2600,8 +2621,16 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor(() => activeWorkbenchView?.sendEditor()),
-    vscode.window.onDidChangeTextEditorSelection(() => activeWorkbenchView?.sendEditor()),
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      rememberCodeSource(editor);
+      activeWorkbenchView?.sendEditor();
+      activeAssistantPanel?.sendEditor();
+    }),
+    vscode.window.onDidChangeTextEditorSelection((event) => {
+      rememberCodeSource(event.textEditor);
+      activeWorkbenchView?.sendEditor();
+      activeAssistantPanel?.sendEditor();
+    }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => activeWorkbenchView?.sendWorkspaces()),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("keryx.endpoint")) {
@@ -2613,6 +2642,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(output, statusBar, diagnostics, workspaceDiagnostics);
+  rememberCodeSource(vscode.window.activeTextEditor);
   void refreshStatus(statusBar, output);
   if (vscode.window.activeTextEditor) {
     void checkFileIdentity(vscode.window.activeTextEditor.document, formatDiagnostics, output);
