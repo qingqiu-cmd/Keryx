@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import { spawn } from "node:child_process";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { notifyError, notifyInfo, notifyWarning } from "./uiI18n";
 import { SymbolContextController, type SymbolApi } from "./symbolContext";
 import { KeryxEditArea, type EditSourceFile } from "./editArea";
 import { registerQuickChat } from "./quickChat";
@@ -830,7 +831,7 @@ class KeryxAgentSession {
       ? `#${mode}`
       : "";
     if (!activeWorkbenchPanel) {
-      vscode.window.showWarningMessage("Keryx：完整工作台面板尚未初始化。");
+      notifyWarning("Keryx：完整工作台面板尚未初始化。");
       return;
     }
     activeWorkbenchPanel.open(`${endpoint}/?sidebar=open${hash}`, "Keryx · 工作区");
@@ -839,7 +840,7 @@ class KeryxAgentSession {
   private async openVivado(workspace: string): Promise<void> {
     const xpr = await this.findXpr(workspace);
     if (!xpr) {
-      vscode.window.showWarningMessage("Keryx：当前工作区没有找到 .xpr 工程。");
+      notifyWarning("Keryx：当前工作区没有找到 .xpr 工程。");
       this.postError("vivado", "当前工作区没有找到 .xpr 工程。");
       return;
     }
@@ -946,7 +947,7 @@ class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
       mode === "fix" ? "diagnose" : mode === "test" ? "tests" : mode === "doc" ? "docs" : mode;
     const runPrompt = mode === "fix" ? currentDiagnosticText() : prompt;
     if (runMode === "diagnose" && !runPrompt.trim()) {
-      void vscode.window.showWarningMessage(
+      void notifyWarning(
         "Keryx：当前光标或选区没有诊断信息。请把光标放到错误上再试。"
       );
       return;
@@ -1084,7 +1085,7 @@ function currentCodeSource(): CodeSource | undefined {
 const workspaceReviewRoots = new Map<string, string>();
 
 async function showStagingRunWarning(): Promise<void> {
-  const action = await vscode.window.showWarningMessage(
+  const action = await notifyWarning(
     "这是 Keryx 暂存修改稿，不能直接运行。请先点击“将 Keryx 修改载入文件”把修改写回原文件，再重新运行原文件。",
     { modal: true },
     "写回修改稿"
@@ -1099,7 +1100,7 @@ function errorMessage(error: unknown): string {
 }
 
 function showError(error: unknown): void {
-  vscode.window.showErrorMessage(`Keryx：${errorMessage(error)}`);
+  notifyError(`Keryx：${errorMessage(error)}`);
 }
 
 function mapLanguage(languageId: string): Language | undefined {
@@ -1148,7 +1149,7 @@ async function resolveLanguage(editor?: vscode.TextEditor): Promise<Language | u
 function requireEditor(): vscode.TextEditor | undefined {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
-    vscode.window.showErrorMessage("Keryx：请先打开一个代码文件。");
+    notifyError("Keryx：请先打开一个代码文件。");
     return undefined;
   }
   return editor;
@@ -1171,11 +1172,11 @@ function getCodeTarget(editor: CodeSource): CodeTarget | undefined {
     ? editor.document.getText()
     : editor.document.getText(selection);
   if (!code.trim()) {
-    vscode.window.showErrorMessage("Keryx：没有可处理的代码，请打开文件或选中一段代码。");
+    notifyError("Keryx：没有可处理的代码，请打开文件或选中一段代码。");
     return undefined;
   }
   if (code.length > 20000) {
-    vscode.window.showErrorMessage(
+    notifyError(
       "Keryx：代码超过 20000 个字符。请选中较短的函数或模块，再试一次。"
     );
     return undefined;
@@ -1208,7 +1209,7 @@ function warnIfFallback(meta: ApiMeta): void {
     const warning =
       meta.warnings.find((item) => item.includes("失败") || item.includes("未配置")) ||
       "大模型不可用，已切换到离线演示结果。";
-    vscode.window.showWarningMessage(`Keryx：${warning}`);
+    notifyWarning(`Keryx：${warning}`);
   }
 }
 
@@ -1276,7 +1277,7 @@ async function runGenerate(output: vscode.OutputChannel): Promise<void> {
   output.appendLine(payload.data.explanation);
 
   if (!payload.data.code.trim()) {
-    vscode.window.showWarningMessage(
+    notifyWarning(
       "Keryx：模型没有返回代码。请查看输出面板中的说明。"
     );
     return;
@@ -1286,10 +1287,10 @@ async function runGenerate(output: vscode.OutputChannel): Promise<void> {
   if (action === "insertAtCursor" && vscode.window.activeTextEditor) {
     const target = vscode.window.activeTextEditor;
     await insertCode(target, payload.data.code);
-    vscode.window.showInformationMessage(`Keryx：已插入“${payload.data.title}”。`);
+    notifyInfo(`Keryx：已插入“${payload.data.title}”。`);
   } else {
     await openNewDocument(payload.data.code, language);
-    vscode.window.showInformationMessage(`Keryx：已生成“${payload.data.title}”。`);
+    notifyInfo(`Keryx：已生成“${payload.data.title}”。`);
   }
 }
 
@@ -1314,7 +1315,7 @@ async function runCompleteWithLanguage(
   const range = new vscode.Range(new vscode.Position(0, 0), position);
   const prefix = editor.document.getText(range).slice(-6000);
   if (!prefix.trim()) {
-    vscode.window.showInformationMessage("Keryx：光标前没有可用的代码。");
+    notifyInfo("Keryx：光标前没有可用的代码。");
     return;
   }
 
@@ -1326,7 +1327,7 @@ async function runCompleteWithLanguage(
   warnIfFallback(payload.meta);
 
   if (!payload.data.suggestions.length) {
-    vscode.window.showInformationMessage("Keryx：当前上下文没有可靠补全。");
+    notifyInfo("Keryx：当前上下文没有可靠补全。");
     return;
   }
 
@@ -1420,7 +1421,7 @@ async function runReview(output: vscode.OutputChannel, diagnostics: vscode.Diagn
     output.appendLine(`[review] refactor: ${result.refactor_note}`);
   }
 
-  vscode.window.showInformationMessage(
+  notifyInfo(
     `Keryx 审查完成：评分 ${result.score}，发现 ${result.issues.length} 个问题。详情可在“问题”面板查看。`
   );
 }
@@ -1467,7 +1468,7 @@ async function runTests(output: vscode.OutputChannel): Promise<void> {
 
   output.appendLine(`[tests] ${payload.data.how_to_run}`);
   await openNewDocument(payload.data.test_code, language);
-  vscode.window.showInformationMessage(
+  notifyInfo(
     `Keryx：已生成 ${payload.data.framework} 测试。运行方式：${payload.data.how_to_run}`
   );
 }
@@ -1487,7 +1488,7 @@ async function runDocs(output: vscode.OutputChannel): Promise<void> {
   logMeta(output, payload.meta, "docs");
   warnIfFallback(payload.meta);
   await openNewDocument(payload.data.doc_markdown, "markdown");
-  vscode.window.showInformationMessage(`Keryx：已生成“${payload.data.title}”。`);
+  notifyInfo(`Keryx：已生成“${payload.data.title}”。`);
 }
 
 async function runExplain(output: vscode.OutputChannel): Promise<void> {
@@ -1529,7 +1530,7 @@ async function runDiagnose(output: vscode.OutputChannel): Promise<void> {
   const editor = requireEditor();
   if (!editor) return;
   if (editor.selection.isEmpty) {
-    vscode.window.showInformationMessage(
+    notifyInfo(
       "Keryx：请先选中错误信息或堆栈，再运行“诊断错误信息”。"
     );
     return;
@@ -1537,7 +1538,7 @@ async function runDiagnose(output: vscode.OutputChannel): Promise<void> {
   const error = editor.document.getText(editor.selection);
   const code = editor.document.getText();
   if (code.length > 20000) {
-    vscode.window.showErrorMessage("Keryx：当前文件超过 20000 个字符，请换一个更小的文件。");
+    notifyError("Keryx：当前文件超过 20000 个字符，请换一个更小的文件。");
     return;
   }
   const language = await resolveLanguage(editor);
@@ -1695,14 +1696,14 @@ async function diagnoseFromDiagnostic(
 async function runDiagnoseFromDiagnostics(output: vscode.OutputChannel): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
-    vscode.window.showInformationMessage("Keryx：请先打开包含诊断的文件。");
+    notifyInfo("Keryx：请先打开包含诊断的文件。");
     return;
   }
   const diagnostics = vscode.languages
     .getDiagnostics(editor.document.uri)
     .filter((diagnostic) => diagnostic.severity <= vscode.DiagnosticSeverity.Warning);
   if (!diagnostics.length) {
-    vscode.window.showInformationMessage("Keryx：当前文件没有错误或警告。");
+    notifyInfo("Keryx：当前文件没有错误或警告。");
     return;
   }
   const items = diagnostics.map((diagnostic) => {
@@ -1831,7 +1832,7 @@ function workspaceRelativePath(uri: vscode.Uri): string {
 async function chooseWorkspaceFolder(): Promise<vscode.WorkspaceFolder | undefined> {
   const folders = vscode.workspace.workspaceFolders || [];
   if (!folders.length) {
-    vscode.window.showErrorMessage("Keryx：请先打开一个项目文件夹。");
+    notifyError("Keryx：请先打开一个项目文件夹。");
     return undefined;
   }
   if (folders.length === 1) return folders[0];
@@ -1882,7 +1883,7 @@ async function pickWorkspaceUris(
 ): Promise<vscode.Uri[] | undefined> {
   const candidates = await findWorkspaceUris(folder, 300);
   if (!candidates.length) {
-    vscode.window.showInformationMessage(
+    notifyInfo(
       "Keryx：当前工作区没有找到受支持的源码或依赖清单。"
     );
     return undefined;
@@ -1931,7 +1932,7 @@ async function readWorkspacePayload(
 
   for (const uri of uris) {
     if (files.length >= 80) {
-      vscode.window.showWarningMessage(
+      notifyWarning(
         "Keryx：单个项目会话最多载入 80 个文件，已停止读取剩余文件。"
       );
       break;
@@ -1955,7 +1956,7 @@ async function readWorkspacePayload(
         continue;
       }
       if (total + content.length > 600000) {
-        vscode.window.showWarningMessage(
+        notifyWarning(
           "Keryx：总字符数超过 600000，已停止读取剩余文件。请减少文件或分批检查。"
         );
         break;
@@ -2040,7 +2041,7 @@ async function openWorkspaceSession(sessionId: string): Promise<void> {
     sessionId
   )}&keryx=${Date.now()}&sidebar=open#workspace`;
   if (!activeWorkbenchPanel) {
-    vscode.window.showWarningMessage("Keryx：内置工作台面板尚未初始化。");
+    notifyWarning("Keryx：内置工作台面板尚未初始化。");
     return;
   }
   activeWorkbenchPanel.open(url, "Keryx · 项目检查");
@@ -2129,7 +2130,7 @@ async function runProjectTests(
   const root = folder.uri.fsPath;
   const plan = detectTestPlan(root);
   if (!plan) {
-    vscode.window.showWarningMessage(
+    notifyWarning(
       uiText(
         "Keryx：没有识别到测试配置（package.json 的 test 脚本、tests 目录或 Maven/Gradle）。请在终端手动运行测试。",
         "Keryx: no test configuration detected (package.json test script, tests directory, or Maven/Gradle). Run tests manually in a terminal."
@@ -2138,7 +2139,7 @@ async function runProjectTests(
     return;
   }
   const runTestsLabel = uiText("运行测试", "Run tests");
-  const confirmed = await vscode.window.showWarningMessage(
+  const confirmed = await notifyWarning(
     uiText(
       `Keryx 将在本地运行项目测试。\n\n项目：${root}\n命令：${plan.label}\n\n这会执行项目代码，可能产生构建/数据副作用。请确认后运行。`,
       `Keryx will run project tests locally.\n\nProject: ${root}\nCommand: ${plan.label}\n\nThis executes project code and may cause build/data side effects. Confirm to continue.`
@@ -2190,11 +2191,11 @@ async function runProjectTests(
   const clean = result.text.trim();
   output.appendLine(`[tests] ${uiText("退出码", "exit code")}: ${result.code}`);
   if (result.code === 0) {
-    vscode.window.showInformationMessage(uiText("Keryx：项目测试通过。", "Keryx: project tests passed."));
+    notifyInfo(uiText("Keryx：项目测试通过。", "Keryx: project tests passed."));
     return;
   }
   const diagnoseLabel = uiText("用 Keryx 诊断", "Diagnose with Keryx");
-  const action = await vscode.window.showWarningMessage(
+  const action = await notifyWarning(
     uiText(
       `Keryx：项目测试失败（退出码 ${result.code}）。完整输出已写入 Keryx 输出面板。`,
       `Keryx: project tests failed (exit code ${result.code}). Full output is in the Keryx output panel.`
@@ -2245,7 +2246,7 @@ async function runWorkspaceReview(
   } else if (scopeItem.scope === "open") {
     uris = collectOpenWorkspaceUris(folder);
     if (!uris.length) {
-      vscode.window.showInformationMessage(
+      notifyInfo(
         "Keryx：当前没有打开受支持的代码文件。请打开文件或改用“选择文件”。"
       );
       return;
@@ -2253,13 +2254,13 @@ async function runWorkspaceReview(
   } else {
     uris = await findWorkspaceUris(folder, 200);
     if (!uris.length) {
-      vscode.window.showInformationMessage(
+      notifyInfo(
         "Keryx：当前工作区没有找到受支持的源码或依赖清单。"
       );
       return;
     }
     if (uris.length > 80) {
-      vscode.window.showWarningMessage(
+      notifyWarning(
         "Keryx：工作区超过 80 个候选文件，将只检查前 80 个。可改用“选择文件”分批检查。"
       );
       uris = uris.slice(0, 80);
@@ -2267,7 +2268,7 @@ async function runWorkspaceReview(
   }
   if (!uris || !uris.length) return;
   if (uris.length > 80) {
-    vscode.window.showErrorMessage("Keryx：一次最多检查 80 个文件，请减少选择数量。");
+    notifyError("Keryx：一次最多检查 80 个文件，请减少选择数量。");
     return;
   }
 
@@ -2281,7 +2282,7 @@ async function runWorkspaceReview(
   });
 
   if (!payload.files.length) {
-    vscode.window.showWarningMessage("Keryx：没有可检查的文件。");
+    notifyWarning("Keryx：没有可检查的文件。");
     return;
   }
 
@@ -2316,13 +2317,13 @@ async function runWorkspaceReview(
   const openBrowser = configValue<boolean>("workspaceOpenBrowser", true);
   if (sessionId && openBrowser) {
     await openWorkspaceSession(sessionId);
-    const action = await vscode.window.showInformationMessage(
+    const action = await notifyInfo(
       uiText(`${message} 已尝试在工作台打开项目结果。`, `${message} The project result was opened in the workbench.`),
       uiText("运行测试", "Run tests")
     );
     if (action === "运行测试") await runProjectTests(output, folder);
   } else if (sessionId) {
-    const action = await vscode.window.showInformationMessage(
+    const action = await notifyInfo(
       uiText(`${message} 项目结果已生成。`, `${message} Project result generated.`),
       uiText("打开工作台", "Open workbench"),
       uiText("运行测试", "Run tests")
@@ -2330,7 +2331,7 @@ async function runWorkspaceReview(
     if (action === uiText("打开工作台", "Open workbench")) await openWorkspaceSession(sessionId);
     if (action === uiText("运行测试", "Run tests")) await runProjectTests(output, folder);
   } else {
-    const action = await vscode.window.showInformationMessage(message, uiText("运行测试", "Run tests"));
+    const action = await notifyInfo(message, uiText("运行测试", "Run tests"));
     if (action === uiText("运行测试", "Run tests")) await runProjectTests(output, folder);
   }
 }
@@ -2378,7 +2379,7 @@ async function runShowProvider(output: vscode.OutputChannel): Promise<void> {
     : "FIM 关闭";
   const message = `${payload.data.name} ${payload.data.version} · ${provider} · ${payload.data.model}\n${fimMessage}\n${payload.data.note}`;
   output.appendLine(`[provider] ${message}`);
-  vscode.window.showInformationMessage(message);
+  notifyInfo(message);
 }
 
 class InlineCompletionProvider implements vscode.InlineCompletionItemProvider {
@@ -2509,11 +2510,11 @@ async function runVivadoReview(
   const url = `${endpoint}/?vivado=${encodeURIComponent(xpr.fsPath)}${flags}&sidebar=open#vivado`;
   output.appendLine(`[vivado] ${xpr.fsPath} mode=${mode}`);
   if (!activeWorkbenchPanel) {
-    vscode.window.showWarningMessage("Keryx：内置工作台面板尚未初始化。");
+    notifyWarning("Keryx：内置工作台面板尚未初始化。");
     return;
   }
   activeWorkbenchPanel.open(url, mode === "reports" ? "Keryx · Vivado 报告" : "Keryx · Vivado 检查");
-  vscode.window.showInformationMessage(
+  notifyInfo(
     mode === "reports"
       ? "Keryx：正在运行编译、规则和时序检查。"
       : "Keryx：正在运行编译检查（xvlog/xelab）。"
@@ -2529,7 +2530,7 @@ async function runOpenWorkbench(output: vscode.OutputChannel): Promise<void> {
     if (activeWorkbenchPanel) {
       activeWorkbenchPanel.open(`${endpoint}/?sidebar=open`, "Keryx");
     } else {
-      vscode.window.showWarningMessage("Keryx：无法打开内置工作台视图。");
+      notifyWarning("Keryx：无法打开内置工作台视图。");
       return;
     }
   }
@@ -2539,7 +2540,7 @@ async function runOpenWorkbench(output: vscode.OutputChannel): Promise<void> {
 async function runOpenWorkbenchPanel(output: vscode.OutputChannel): Promise<void> {
   const endpoint = getEndpoint().replace(/\/+$/, "");
   if (!activeWorkbenchPanel) {
-    vscode.window.showWarningMessage("Keryx：内置工作台面板尚未初始化。");
+    notifyWarning("Keryx：内置工作台面板尚未初始化。");
     return;
   }
   activeWorkbenchPanel.open(`${endpoint}/?sidebar=open`, "Keryx");
@@ -2572,14 +2573,14 @@ async function renameFileForFormat(document: vscode.TextDocument, extension: str
     exists = false;
   }
   if (exists) {
-    vscode.window.showErrorMessage(`Keryx：目标文件已存在：${renamed}`);
+    notifyError(`Keryx：目标文件已存在：${renamed}`);
     return;
   }
   const edit = new vscode.WorkspaceEdit();
   edit.renameFile(document.uri, target);
   const applied = await vscode.workspace.applyEdit(edit);
   if (!applied) {
-    vscode.window.showErrorMessage("Keryx：重命名失败，请手动修改文件名。");
+    notifyError("Keryx：重命名失败，请手动修改文件名。");
   }
 }
 
@@ -2630,7 +2631,7 @@ async function checkFileIdentity(
     const choices = [reopenLabel];
     if (renameLabel) choices.push(renameLabel);
     choices.push("忽略");
-    const choice = await vscode.window.showWarningMessage(message, { modal: false }, ...choices);
+    const choice = await notifyWarning(message, { modal: false }, ...choices);
     if (choice === reopenLabel && data.suggested_language_id) {
       await vscode.languages.setTextDocumentLanguage(document, data.suggested_language_id);
       collection.delete(document.uri);
@@ -2799,7 +2800,7 @@ function registerTerminalCapture(
       lastTerminalWorkspace = workspaceRootFor();
       const command = String(execution.commandLine || "").slice(0, 160);
       output.appendLine(`[terminal] exit=${event.exitCode} command=${command}`);
-      const choice = await vscode.window.showWarningMessage(
+      const choice = await notifyWarning(
         `Keryx 捕获到终端错误（退出码 ${event.exitCode}）：${command}`,
         "诊断",
         "忽略"
@@ -2881,7 +2882,7 @@ export function activate(context: vscode.ExtensionContext): void {
   register("keryx.runProjectTestsForSession", async (sessionId) => {
     const root = workspaceReviewRoots.get(String(sessionId || ""));
     if (!root) {
-      vscode.window.showWarningMessage(
+      notifyWarning(
         uiText(
           "Keryx：这个网页项目检查无法关联到本地项目根目录。请在 VS Code 中先运行“检查多个文件（跨文件）”。",
           "Keryx: this web project check cannot be linked to a local project root. Run 'Check multiple files (cross-file)' in VS Code first."
@@ -2891,7 +2892,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     const folder = vscode.workspace.workspaceFolders?.find((item) => item.uri.fsPath === root);
     if (!folder) {
-      vscode.window.showWarningMessage(
+      notifyWarning(
         uiText(
           "Keryx：找不到对应的 VS Code 工作区文件夹，无法运行测试。",
           "Keryx: no matching VS Code workspace folder was found; tests cannot be run."
@@ -2949,14 +2950,14 @@ export function activate(context: vscode.ExtensionContext): void {
           .map((file) => String(file.path || ""))
           .filter(Boolean);
       } catch (error) {
-        void vscode.window.showWarningMessage(
+        void notifyWarning(
           `Keryx：无法读取项目检查会话：${errorMessage(error)}`
         );
         return;
       }
     }
     if (!files.length) {
-      void vscode.window.showWarningMessage(
+      void notifyWarning(
         "Keryx：当前项目检查没有可载入的文件。请先完成一次项目检查。"
       );
       return;
@@ -2984,7 +2985,7 @@ export function activate(context: vscode.ExtensionContext): void {
   register("keryx.reindexWorkspace", () => indexWorkspace(output));
   register("keryx.diagnoseTerminal", async () => {
     if (!lastTerminalError) {
-      vscode.window.showInformationMessage("Keryx：还没有捕获到终端错误。可先在终端运行会失败的命令。");
+      notifyInfo("Keryx：还没有捕获到终端错误。可先在终端运行会失败的命令。");
       return;
     }
     activeAssistantPanel?.diagnose(lastTerminalError, lastTerminalWorkspace);
@@ -3001,7 +3002,7 @@ export function activate(context: vscode.ExtensionContext): void {
   register("keryx.checkFileFormat", async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
-      vscode.window.showInformationMessage("Keryx：请先打开一个文件。");
+      notifyInfo("Keryx：请先打开一个文件。");
       return;
     }
     formatChecked.delete(formatKey(editor.document));

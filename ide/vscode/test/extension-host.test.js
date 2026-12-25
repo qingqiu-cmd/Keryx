@@ -149,6 +149,14 @@ exports.run = async function run() {
     await config.update("uiLanguage", "zh", vscode.ConfigurationTarget.Global);
     await sleep(250);
 
+    await config.update("uiLanguage", "en", vscode.ConfigurationTarget.Global);
+    const i18n = require(path.resolve(__dirname, "..", "dist", "uiI18n.js"));
+    result.extensionNotification = i18n.translateUiText("Keryx：请先打开一个代码文件。");
+    result.checks.extensionNotificationEnglish =
+      result.extensionNotification === "Keryx: Open a code file first.";
+    await config.update("uiLanguage", "zh", vscode.ConfigurationTarget.Global);
+    await sleep(200);
+
     // CodeLens is opt-in now. Enable it explicitly to verify the provider still
     // works, then remove the override so the package default stays testable.
     await config.update("symbolCodeLens", true, vscode.ConfigurationTarget.Global);

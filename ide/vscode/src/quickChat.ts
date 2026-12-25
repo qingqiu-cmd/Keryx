@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { notifyError, notifyInfo, notifyWarning } from "./uiI18n";
 
 /**
  * Inline / quick chat front-end for the Keryx assistant.
@@ -675,7 +676,7 @@ export function registerQuickChat(host: QuickChatHost): vscode.Disposable[] {
       try {
         return await handler(...args);
       } catch (error) {
-        void vscode.window.showErrorMessage(`Keryx：${host.errorMessage(error)}`);
+        void notifyError(`Keryx：${host.errorMessage(error)}`);
         return undefined;
       }
     });
