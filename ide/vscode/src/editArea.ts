@@ -268,24 +268,35 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
     const entry = this.entries.get(id);
     if (!entry) return;
     const doc = await this.ensureStagingDocument(entry);
-    await vscode.window.showTextDocument(doc, { preview: false, viewColumn: vscode.ViewColumn.Beside });
+    await this.closeOtherStagingTabs(entry);
+    await vscode.window.showTextDocument(doc, { preview: true, viewColumn: vscode.ViewColumn.Beside });
   }
 
   async openDiff(id: string): Promise<void> {
     const entry = this.entries.get(id);
     if (!entry) return;
     const doc = await this.ensureStagingDocument(entry);
+    await this.closeKeryxDiffTabs();
     await vscode.commands.executeCommand(
       "vscode.diff",
       entry.sourceUri,
       doc.uri,
-      `${entry.relativePath}（原文件 ↔ Keryx 修改稿）`
+      `${entry.relativePath}（原文件 ↔ Keryx 修改稿）`,
+      { preview: true, viewColumn: vscode.ViewColumn.Beside }
     );
   }
 
   async removeEntry(id: string): Promise<void> {
     const entry = this.entries.get(id);
     if (!entry) return;
+    if (entry.dirty && !entry.applied) {
+      const answer = await vscode.window.showWarningMessage(
+        `${entry.relativePath} 的修改还没有写回原文件，移除修改稿会丢弃这些修改。`,
+        { modal: true },
+        "移除修改稿"
+      );
+      if (answer !== "移除修改稿") return;
+    }
     this.entries.delete(id);
     await this.closeStagingTab(entry);
     this.postState();
@@ -351,12 +362,45 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
     };
     this.entries.set(id, entry);
     if (show) {
+      await this.closeOtherStagingTabs(entry);
       await vscode.window.showTextDocument(staging, {
-        preview: false,
+        preview: true,
         viewColumn: vscode.ViewColumn.Beside,
       });
     }
     return true;
+  }
+
+  private async closeOtherStagingTabs(keep: StagedFile): Promise<void> {
+    const keepUri = keep.stagingUri.toString();
+    const stagingUris = new Set(
+      [...this.entries.values()].map((entry) => entry.stagingUri.toString())
+    );
+    const tabs: vscode.Tab[] = [];
+    for (const group of vscode.window.tabGroups.all) {
+      for (const tab of group.tabs) {
+        const input = tab.input;
+        if (!(input instanceof vscode.TabInputText)) continue;
+        const uri = input.uri.toString();
+        if (uri !== keepUri && stagingUris.has(uri)) tabs.push(tab);
+      }
+    }
+    if (tabs.length) await vscode.window.tabGroups.close(tabs);
+  }
+
+  private async closeKeryxDiffTabs(): Promise<void> {
+    const tabs: vscode.Tab[] = [];
+    for (const group of vscode.window.tabGroups.all) {
+      for (const tab of group.tabs) {
+        if (
+          tab.input instanceof vscode.TabInputTextDiff &&
+          tab.label.includes("Keryx 修改稿")
+        ) {
+          tabs.push(tab);
+        }
+      }
+    }
+    if (tabs.length) await vscode.window.tabGroups.close(tabs);
   }
 
   private resolveSourcePath(file: EditSourceFile): string {
