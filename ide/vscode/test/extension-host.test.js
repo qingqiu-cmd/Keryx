@@ -9,6 +9,7 @@
  * The Keryx backend must already be running on 127.0.0.1:8000.
  */
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const vscode = require("vscode");
 
@@ -140,6 +141,40 @@ exports.run = async function run() {
     }
     result.panelTabs = panelTitles;
     result.checks.panel = panelTitles.some((title) => title.includes("Keryx 光标上下文"));
+
+    const editRoot = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-edit-host-"));
+    const sourcePath = path.join(editRoot, "sample_edit.py");
+    fs.writeFileSync(sourcePath, "value = 1\n", "utf8");
+    await vscode.commands.executeCommand("keryx.editFiles", [{ path: sourcePath }]);
+    await sleep(900);
+    const staging = vscode.workspace.textDocuments.find(
+      (document) =>
+        document.uri.scheme === "untitled" && document.getText() === "value = 1\n"
+    );
+    result.checks.editAreaStaged = Boolean(staging);
+    if (staging) {
+      await vscode.window.showTextDocument(staging);
+      const editor = vscode.window.activeTextEditor;
+      if (editor) {
+        await editor.edit((edit) =>
+          edit.replace(
+            new vscode.Range(
+              staging.positionAt(0),
+              staging.positionAt(staging.getText().length)
+            ),
+            "value = 2\n"
+          )
+        );
+      }
+      await sleep(300);
+      await vscode.commands.executeCommand("keryx.applyEditArea");
+      await sleep(900);
+      result.editAreaApplied = fs.readFileSync(sourcePath, "utf8").trim() === "value = 2";
+      result.checks.editAreaApplied = result.editAreaApplied;
+    } else {
+      result.checks.editAreaApplied = false;
+    }
+    fs.rmSync(editRoot, { recursive: true, force: true });
   } catch (error) {
     result.errors.push(error instanceof Error ? error.stack || error.message : String(error));
   }

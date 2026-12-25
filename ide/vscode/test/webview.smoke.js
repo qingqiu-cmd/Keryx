@@ -22,6 +22,7 @@ const fixture = JSON.parse(
 );
 const agentTemplate = fs.readFileSync(path.join(mediaDir, "agent.html"), "utf8");
 const symbolTemplate = fs.readFileSync(path.join(mediaDir, "symbol.html"), "utf8");
+const editTemplate = fs.readFileSync(path.join(mediaDir, "edit-area.html"), "utf8");
 
 function findChromium() {
   const candidates = [];
@@ -76,6 +77,16 @@ function symbolHtml(origin) {
     .replace(/\{\{js\}\}/g, "/media/symbol.js");
 }
 
+function editAreaHtml(origin) {
+  return editTemplate
+    .replace(/\{\{csp\}\}/g, origin)
+    .replace(/\{\{nonce\}\}/g, "testnonce")
+    .replace(/\{\{css\}\}/g, "/media/agent.css")
+    .replace(/\{\{editCss\}\}/g, "/media/edit-area.css")
+    .replace(/\{\{assistantIcon\}\}/g, "/media/keryx-assistant.png")
+    .replace(/\{\{js\}\}/g, "/media/edit-area.js");
+}
+
 function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
@@ -89,6 +100,11 @@ function startServer() {
       if (url.pathname === "/symbol") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(symbolHtml(origin));
+        return;
+      }
+      if (url.pathname === "/edit-area") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(editAreaHtml(origin));
         return;
       }
       if (url.pathname.startsWith("/media/")) {
@@ -280,6 +296,14 @@ async function checkAssistantDiagnosis(browser, baseUrl) {
       mode: "diagnose",
       data: diagnosis,
       meta: { provider: "llm", model: "test-model", warnings: [], fallback: false },
+      sourceFiles: [
+        {
+          path: "D:\\TheSubmission\\software_design\\codetest\\int x = 10;.c",
+          root: "D:\\TheSubmission\\software_design",
+          relative_path: "codetest/int x = 10;.c",
+          language: "cpp",
+        },
+      ],
     }, "*");
   }, data);
   await page.waitForTimeout(120);
@@ -299,6 +323,13 @@ async function checkAssistantDiagnosis(browser, baseUrl) {
   if (!view.tip.includes("C 语言不是脚本语言")) throw new Error("beginner tip missing");
   if (view.fixes < 2) throw new Error("diagnosis fixes missing");
   if (view.verify < 3) throw new Error("diagnosis verification/checklist missing");
+  if (!view.text.includes("编辑错误文件")) throw new Error("edit error file action missing");
+  await page.locator('button[data-action="edit-files"]').first().click();
+  await page.waitForTimeout(40);
+  const editMessages = await page.evaluate(() => window.__messages.slice());
+  if (!editMessages.some((message) => message.type === "editFiles" && Array.isArray(message.files))) {
+    throw new Error("editFiles message missing");
+  }
   if (errors.length) throw new Error(`diagnosis console errors: ${errors.join(" | ")}`);
   if (process.env.KERYX_UI_SCREENSHOT) {
     await page
@@ -512,6 +543,96 @@ async function checkSymbolPanel(browser, baseUrl) {
   console.log("PASS symbol context panel: hover-data render, sections, persistence, AI and locate");
 }
 
+async function checkEditArea(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 620 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  const send = (message) => page.evaluate((payload) => window.postMessage(payload, "*"), message);
+  await page.goto(`${baseUrl}/edit-area`);
+  await page.waitForFunction(() => window.__messages?.some((message) => message.type === "ready"));
+  await send({
+    type: "state",
+    busy: false,
+    canApply: false,
+    files: [
+      {
+        id: "1",
+        sourcePath: "D:\\project\\app.py",
+        relativePath: "app.py",
+        languageId: "python",
+        dirty: false,
+        applied: false,
+        stagingOpen: true,
+        lines: 49,
+      },
+    ],
+  });
+  await page.waitForTimeout(60);
+  let view = await page.evaluate(() => ({
+    text: document.querySelector("#files")?.innerText || "",
+    applyDisabled: document.querySelector("#apply")?.disabled,
+    status: document.querySelector("#status")?.textContent || "",
+  }));
+  if (!view.text.includes("app.py") || !view.text.includes("未修改")) {
+    throw new Error("edit area file was not rendered");
+  }
+  if (!view.applyDisabled) throw new Error("apply should be disabled with no changes");
+  await send({
+    type: "state",
+    busy: false,
+    canApply: true,
+    files: [
+      {
+        id: "1",
+        sourcePath: "D:\\project\\app.py",
+        relativePath: "app.py",
+        languageId: "python",
+        dirty: true,
+        applied: false,
+        stagingOpen: true,
+        lines: 49,
+      },
+    ],
+  });
+  await page.waitForTimeout(60);
+  view = await page.evaluate(() => ({
+    text: document.querySelector("#files")?.innerText || "",
+    applyDisabled: document.querySelector("#apply")?.disabled,
+    status: document.querySelector("#status")?.textContent || "",
+  }));
+  if (view.applyDisabled) throw new Error("apply should be enabled after edits");
+  if (!view.text.includes("已修改") || !view.status.includes("已修改")) {
+    throw new Error("edit area dirty state missing");
+  }
+  if (process.env.KERYX_UI_SCREENSHOT) {
+    await page
+      .screenshot({
+        path: path.join(__dirname, "..", "..", "..", "docs", "screenshots", "edit-area.png"),
+      })
+      .catch(() => {});
+  }
+  await page.locator("#apply").click();
+  await page.locator("#load").click();
+  await page.locator('button[data-action="open"]').click();
+  await page.locator('button[data-action="diff"]').click();
+  await page.locator('button[data-action="remove"]').click();
+  await page.waitForTimeout(60);
+  const messages = await page.evaluate(() => window.__messages.slice());
+  for (const type of ["apply", "load", "open", "diff", "remove"]) {
+    if (!messages.some((message) => message.type === type)) {
+      throw new Error(`edit area message missing: ${type}`);
+    }
+  }
+  if (errors.length) throw new Error(`edit area console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS edit area: staged files, dirty/apply state and explicit messages");
+}
+
 (async () => {
   const executablePath = findChromium();
   if (!executablePath) {
@@ -525,6 +646,7 @@ async function checkSymbolPanel(browser, baseUrl) {
     await checkAgentComposer(browser, baseUrl);
     await checkAssistantDiagnosis(browser, baseUrl);
     await checkSymbolPanel(browser, baseUrl);
+    await checkEditArea(browser, baseUrl);
   } finally {
     await browser.close();
     server.close();

@@ -129,6 +129,9 @@
     if (options.code) {
       buttons.push(`<button class="btn" data-action="open-code" data-index="${index}">在 VS Code 打开</button>`);
     }
+    if (options.edit) {
+      buttons.push(`<button class="btn primary" data-action="edit-files" data-index="${index}">编辑错误文件</button>`);
+    }
     if (!large) {
       buttons.push(`<button class="btn" data-action="workspace" data-index="${index}">在工作区编辑</button>`);
     }
@@ -223,7 +226,7 @@
     return `<div class="msg assistant">
       <div class="card">
         <div class="card-head"><span class="card-title">${esc(title)}</span><span class="mode-badge">${esc(modeLabels[mode] || mode)}</span></div>
-        <div class="card-body">${body}${actionButtons(message, index, { code: Boolean(code) })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
+        <div class="card-body">${body}${actionButtons(message, index, { code: Boolean(code), edit: Array.isArray(message.sourceFiles) && message.sourceFiles.length > 0 })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
       </div>
     </div>`;
   }
@@ -413,6 +416,11 @@
       const index = Number(button.dataset.index || "-1");
       const message = state.messages[index];
       const action = button.dataset.action;
+      if (action === "edit-files") {
+        const files = Array.isArray(message?.sourceFiles) ? message.sourceFiles : [];
+        if (files.length) vscode.postMessage({ type: "editFiles", files, workspace: state.workspace });
+        return;
+      }
       if (action === "workspace") {
         if (large) vscode.postMessage({ type: "openFull", workspace: state.workspace });
         else switchTab("workspace");
@@ -467,7 +475,13 @@
         setBusy(message.busy);
         break;
       case "result":
-        state.messages.push({ role: "assistant", mode: message.mode, data: message.data, meta: message.meta });
+        state.messages.push({
+          role: "assistant",
+          mode: message.mode,
+          data: message.data,
+          meta: message.meta,
+          sourceFiles: message.sourceFiles,
+        });
         setBusy(false);
         renderMessages();
         break;

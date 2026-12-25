@@ -1,0 +1,23 @@
+.edit-area-panel { height: 100%; overflow: auto; background: var(--bg); }
+.edit-shell { min-height: 100%; display: flex; flex-direction: column; gap: 9px; padding: 10px 11px 18px; }
+.edit-header { display: flex; align-items: center; gap: 8px; }
+.edit-header .brand { min-width: 0; }
+.edit-status { margin-left: auto; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.edit-note { margin: 0; color: var(--muted); font-size: 10.5px; line-height: 1.55; }
+.edit-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.edit-actions .btn { flex: 1 1 auto; }
+.edit-files { display: flex; flex-direction: column; gap: 7px; }
+.edit-file { border: 1px solid var(--border); border-left: 3px solid var(--muted); border-radius: 7px; background: var(--panel); padding: 8px 9px; }
+.edit-file.dirty { border-left-color: var(--accent); }
+.edit-file.applied { border-left-color: #2da44e; }
+.edit-file.closed { opacity: .78; }
+.edit-file-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.edit-file-name { font-weight: 650; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit-file-status { margin-left: auto; color: var(--muted); font-size: 9.5px; white-space: nowrap; }
+.edit-file.dirty .edit-file-status { color: var(--accent); }
+.edit-file.applied .edit-file-status { color: #2da44e; }
+.edit-file-path { margin: 3px 0 7px; color: var(--muted); font-family: var(--mono); font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit-file-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.edit-file-actions .btn { padding: 3px 7px; font-size: 9.5px; }
+.edit-empty { color: var(--muted); font-size: 11px; line-height: 1.6; padding: 14px 4px; text-align: center; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }

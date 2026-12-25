@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { SymbolContextController, type SymbolApi } from "./symbolContext";
+import { KeryxEditArea, type EditSourceFile } from "./editArea";
 
 type Language = "python" | "java" | "javascript" | "cpp" | "verilog";
 type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -616,11 +617,52 @@ class KeryxAgentSession {
         mode,
         data: payload.data,
         meta: payload.meta,
+        sourceFiles: this.sourceFilesFor(mode, message, editor, workspace),
       });
     } catch (error) {
       this.output.appendLine(`[agent-${mode}] ${errorMessage(error)}`);
       this.postError(mode, errorMessage(error));
     }
+  }
+
+  private sourceFilesFor(
+    mode: string,
+    message: Record<string, unknown>,
+    editor: vscode.TextEditor | undefined,
+    workspace: string
+  ): Array<Record<string, string>> {
+    if (!["diagnose", "review", "explain", "tests", "docs"].includes(mode)) return [];
+    const files = new Map<string, Record<string, string>>();
+    const add = (uri: vscode.Uri, language: string) => {
+      if (uri.scheme !== "file") return;
+      const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath || "";
+      const relative = root
+        ? path.relative(root, uri.fsPath).replace(/\\/g, "/")
+        : path.basename(uri.fsPath);
+      files.set(uri.fsPath, {
+        path: uri.fsPath,
+        root,
+        relative_path: relative,
+        language,
+      });
+    };
+    if (editor) {
+      add(
+        editor.document.uri,
+        mapLanguage(editor.document.languageId) || editor.document.languageId
+      );
+    }
+    const filePath = String(message.file_path || "").trim();
+    if (filePath) {
+      const root = String(message.root || workspace || "").trim();
+      const absolute = path.isAbsolute(filePath)
+        ? filePath
+        : root
+          ? path.resolve(root, filePath)
+          : "";
+      if (absolute) add(vscode.Uri.file(absolute), String(message.language || ""));
+    }
+    return [...files.values()];
   }
 
   private async findXpr(workspace: string): Promise<string | undefined> {
@@ -2327,10 +2369,17 @@ export function activate(context: vscode.ExtensionContext): void {
   activeWorkbenchPanel = new KeryxWorkbenchPanel();
   activeAssistantPanel = new KeryxAssistantPanel(context.extensionUri, output);
   activeWorkbenchView = new KeryxAgentViewProvider(context.extensionUri, output);
+  const editArea = new KeryxEditArea(context.extensionUri, output);
   context.subscriptions.push(
+    editArea,
     vscode.window.registerWebviewViewProvider(
       "keryx.workbench",
       activeWorkbenchView,
+      { webviewOptions: { retainContextWhenHidden: true } }
+    ),
+    vscode.window.registerWebviewViewProvider(
+      KeryxEditArea.viewType,
+      editArea,
       { webviewOptions: { retainContextWhenHidden: true } }
     )
   );
@@ -2387,6 +2436,12 @@ export function activate(context: vscode.ExtensionContext): void {
     runVivadoReview(output, target instanceof vscode.Uri ? target : undefined, "reports")
   );
   register("keryx.openWorkbench", () => runOpenWorkbench(output));
+  register("keryx.openEditArea", () => editArea.show());
+  register("keryx.loadEditAreaFiles", () => editArea.loadFromDialog());
+  register("keryx.applyEditArea", () => editArea.applyAll());
+  register("keryx.editFiles", async (files: unknown) => {
+    await editArea.loadFiles(Array.isArray(files) ? (files as EditSourceFile[]) : []);
+  });
   register("keryx.openWorkbenchPanel", () => runOpenWorkbenchPanel(output));
   register("keryx.openAssistantPanel", async () => {
     const workspace = activeWorkbenchView?.currentWorkspacePath()
