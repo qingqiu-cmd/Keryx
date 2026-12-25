@@ -75,3 +75,27 @@ def test_javascript_fetch_without_await_is_flagged():
     result = review_code(code, "javascript")
     titles = {item["title"] for item in result["issues"]}
     assert "fetch 返回值没有 await" in titles
+
+
+def test_java_string_equality_and_command_exec_are_flagged():
+    code = (
+        "class A {\n"
+        '  void f(String name) { if (name == "admin") { Runtime.getRuntime().exec(cmd); } }\n'
+        "}\n"
+    )
+    result = review_code(code, "java")
+    titles = {item["title"] for item in result["issues"]}
+    assert "用 == 比较 String" in titles
+    assert "Runtime.exec 执行命令" in titles
+
+
+def test_cpp_scanf_printf_and_bits_header_are_flagged():
+    code = (
+        "#include <bits/stdc++.h>\n"
+        'int main() { char b[10]; scanf("%s", b); printf(user); }\n'
+    )
+    result = review_code(code, "cpp")
+    titles = {item["title"] for item in result["issues"]}
+    assert "scanf 使用了无宽度 %s" in titles
+    assert "printf 使用了非字面量格式串" in titles
+    assert "使用了非标准的 bits/stdc++.h" in titles

@@ -26,8 +26,12 @@ _PLACEHOLDER_VALUES = {
 }
 
 
-def _is_comment_line(line: str) -> bool:
+def _is_comment_line(line: str, language: str = "") -> bool:
     stripped = line.strip()
+    # Preprocessor directives are code, not comments.  In particular the
+    # C++ portability rule needs to see `#include <bits/stdc++.h>`.
+    if language == "cpp" and stripped.startswith("#"):
+        return False
     return stripped.startswith(("#", "//", "/*", "*", "<!--"))
 
 
@@ -58,7 +62,7 @@ def analyze_generic(code: str, language: str) -> tuple[list[dict], dict]:
     }
 
     for number, line in enumerate(lines, start=1):
-        if _is_comment_line(line):
+        if _is_comment_line(line, language):
             continue
 
         if re.search(r"\b(TODO|FIXME|HACK)\b", line, re.I):
@@ -86,9 +90,13 @@ def analyze_generic(code: str, language: str) -> tuple[list[dict], dict]:
                 )
             )
 
+    java_string_vars: set[str] = set()
+    if language == "java":
+        java_string_vars = set(re.findall(r"\bString\s+([A-Za-z_$][\w$]*)", text))
+
     if language == "javascript":
         for number, line in enumerate(lines, start=1):
-            if _is_comment_line(line):
+            if _is_comment_line(line, language):
                 continue
             if re.search(r"\bvar\s+[A-Za-z_$]", line):
                 issues.append(
@@ -183,8 +191,85 @@ def analyze_generic(code: str, language: str) -> tuple[list[dict], dict]:
 
     elif language == "java":
         for number, line in enumerate(lines, start=1):
-            if _is_comment_line(line):
+            if _is_comment_line(line, language):
                 continue
+            if "==" in line or "!=" in line:
+                for match in re.finditer(
+                    r'("[^"]*"|[A-Za-z_$][\w$]*)\s*([!=]=)\s*("[^"]*"|[A-Za-z_$][\w$]*)',
+                    line,
+                ):
+                    left, operator, right = match.groups()
+                    if left == "null" or right == "null":
+                        continue
+                    left_string = left.startswith('"') or left in java_string_vars
+                    right_string = right.startswith('"') or right in java_string_vars
+                    if not (left_string and right_string):
+                        continue
+                    issues.append(
+                        make_issue(
+                            severity="medium",
+                            line=number,
+                            category="correctness",
+                            title="用 == 比较 String",
+                            message=(
+                                f"`{operator}` 比较的是字符串引用而不是内容；两个内容相同的 String "
+                                "可能得到 false。"
+                            ),
+                            suggestion=(
+                                "改用 `Objects.equals(left, right)`；常量放前面时也可以 "
+                                '`"literal".equals(value)`，避免空指针。'
+                            ),
+                        )
+                    )
+                    break
+            if re.search(r"\bRuntime\.getRuntime\(\)\.exec\s*\(", line):
+                issues.append(
+                    make_issue(
+                        severity="high",
+                        line=number,
+                        category="security",
+                        title="Runtime.exec 执行命令",
+                        message="Runtime.exec 会启动外部进程；拼接用户输入时容易造成命令注入。",
+                        suggestion="使用 ProcessBuilder 参数列表，白名单校验可执行文件，不要拼接 shell 字符串。",
+                    )
+                )
+            if re.search(r"\bnew\s+ObjectInputStream\s*\(", line):
+                issues.append(
+                    make_issue(
+                        severity="high",
+                        line=number,
+                        category="security",
+                        title="ObjectInputStream 反序列化",
+                        message="ObjectInputStream 反序列化不可信数据可能触发任意代码执行。",
+                        suggestion="不要反序列化不可信来源；改用 JSON，并限制可反序列化的类型。",
+                    )
+                )
+            if re.search(r"\bstatic\s+(?:final\s+)?SimpleDateFormat\b", line):
+                issues.append(
+                    make_issue(
+                        severity="medium",
+                        line=number,
+                        category="correctness",
+                        title="static SimpleDateFormat 不是线程安全",
+                        message="SimpleDateFormat 的实例不是线程安全的；多个线程共享可能解析错乱或抛异常。",
+                        suggestion="每次方法内创建，或改用 java.time.format.DateTimeFormatter。",
+                    )
+                )
+            if re.search(
+                r'\bMessageDigest\.getInstance\s*\(\s*"(?:MD5|SHA-1)"',
+                line,
+                re.I,
+            ):
+                issues.append(
+                    make_issue(
+                        severity="medium",
+                        line=number,
+                        category="security",
+                        title="使用了弱哈希算法",
+                        message="MD5/SHA-1 已不适合密码或签名等安全用途。",
+                        suggestion="密码使用 bcrypt/Argon2/PBKDF2；完整性校验按场景使用 SHA-256。",
+                    )
+                )
             if re.search(r"catch\s*\([^)]*\)\s*\{\s*\}", line):
                 issues.append(
                     make_issue(
@@ -221,7 +306,7 @@ def analyze_generic(code: str, language: str) -> tuple[list[dict], dict]:
 
     elif language == "cpp":
         for number, line in enumerate(lines, start=1):
-            if _is_comment_line(line):
+            if _is_comment_line(line, language):
                 continue
             if re.search(r"\b(gets|strcpy|strcat|sprintf)\s*\(", line):
                 issues.append(
@@ -232,6 +317,39 @@ def analyze_generic(code: str, language: str) -> tuple[list[dict], dict]:
                         title="使用了不安全的 C 字符串函数",
                         message="gets/strcpy/strcat/sprintf 不检查目标缓冲区容量，可能造成缓冲区溢出。",
                         suggestion="改用 std::string、std::getline 或带长度限制的 snprintf。",
+                    )
+                )
+            if re.search(r"\b(?:scanf|fscanf|sscanf)\s*\([^;]*%s", line):
+                issues.append(
+                    make_issue(
+                        severity="high",
+                        line=number,
+                        category="security",
+                        title="scanf 使用了无宽度 %s",
+                        message="%s 不限制读取长度，输入超过目标缓冲区会造成溢出。",
+                        suggestion="使用 std::cin >> std::setw(...) 或带宽度和边界检查的输入方式。",
+                    )
+                )
+            if re.search(r'\b(?:std::)?printf\s*\(\s*(?!["\'])', line):
+                issues.append(
+                    make_issue(
+                        severity="high",
+                        line=number,
+                        category="security",
+                        title="printf 使用了非字面量格式串",
+                        message="格式串来自变量时，攻击者可能用 %n/%s 等造成任意写或泄露内存。",
+                        suggestion='固定格式串，并把变量作为参数传入，例如 printf("%s", text)。',
+                    )
+                )
+            if re.search(r"#\s*include\s*<bits/stdc\+\+\.h>", line):
+                issues.append(
+                    make_issue(
+                        severity="low",
+                        line=number,
+                        category="style",
+                        title="使用了非标准的 bits/stdc++.h",
+                        message="bits/stdc++.h 只保证在部分编译器/标准库实现上存在，降低可移植性。",
+                        suggestion="按需包含 <vector>、<string>、<algorithm> 等标准头文件。",
                     )
                 )
             if re.search(r"\busing\s+namespace\s+std\s*;", line):
