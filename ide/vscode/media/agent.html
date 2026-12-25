@@ -25,10 +25,6 @@
     </header>
 
     <div class="nav-row">
-      <div class="tabs compact-only" role="tablist">
-        <button class="tab active" data-tab="assistant" role="tab" aria-selected="true">助手</button>
-        <button class="tab" data-tab="workspace" role="tab" aria-selected="false">工作区</button>
-      </div>
       <div class="workspace-inline">
         <label for="workspace-select">工作区</label>
         <select id="workspace-select"></select>
@@ -88,14 +84,6 @@
                   <option value="docs">API 文档</option>
                   <option value="diagnose">诊断错误</option>
                 </select>
-                <select id="language" aria-label="语言">
-                  <option value="auto" selected>自动识别</option>
-                  <option value="python">Python</option>
-                  <option value="java">Java</option>
-                  <option value="javascript">JavaScript</option>
-                  <option value="cpp">C++</option>
-                  <option value="verilog">Verilog/SystemVerilog</option>
-                </select>
               </div>
               <div class="toolbar-right">
                 <span class="toolbar-hint" id="toolbar-hint">Ctrl+Enter</span>
@@ -106,10 +94,6 @@
           <div class="composer-foot" id="meta-hint">当前文件会自动作为上下文</div>
         </div>
       </main>
-
-      <section class="panel workspace-panel hidden" id="workspace-panel">
-        <iframe id="workbench-frame" title="Keryx 工作区"></iframe>
-      </section>
     </div>
   </div>
   <script nonce="{{nonce}}" src="{{js}}"></script>

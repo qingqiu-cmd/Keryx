@@ -514,7 +514,6 @@ class KeryxAgentSession {
       type: "init",
       workspaces: this.workspaceItems(),
       workspace: this.currentWorkspace(),
-      workbenchUrl: `${endpoint}/?keryx=${Date.now()}&sidebar=open`,
       editor: this.editorInfo(),
       status,
       theme: this.currentTheme(),

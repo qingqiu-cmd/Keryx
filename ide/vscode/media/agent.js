@@ -7,12 +7,10 @@
   const state = {
     workspaces: [],
     workspace: "",
-    workbenchUrl: "",
     status: null,
     editor: null,
     messages: [],
     busy: false,
-    tab: "assistant",
     theme: localStorage.getItem("keryx-agent-theme") || "dark",
     promptHeight: PROMPT_DEFAULT,
   };
@@ -109,21 +107,6 @@
     if (label) {
       const selectedWorkspace = state.workspaces.find((workspace) => workspace.path === state.workspace);
       label.textContent = selectedWorkspace ? selectedWorkspace.name : "当前工作区";
-    }
-  }
-
-  function switchTab(tab) {
-    state.tab = tab;
-    document.querySelectorAll(".tab").forEach((button) => {
-      const active = button.dataset.tab === tab;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-selected", String(active));
-    });
-    $("assistant-panel")?.classList.toggle("hidden", tab !== "assistant");
-    $("workspace-panel")?.classList.toggle("hidden", tab !== "workspace");
-    if (tab === "workspace") {
-      const frame = $("workbench-frame");
-      if (frame && state.workbenchUrl && !frame.src) frame.src = state.workbenchUrl;
     }
   }
 
@@ -284,7 +267,7 @@
       renderMessages();
       return;
     }
-    const language = $("language")?.value || "auto";
+    const language = "auto";
     state.messages.push({ role: "user", mode, text: prompt || `（${modeLabels[mode] || mode}当前编辑器代码）` });
     renderMessages();
     if (promptNode) promptNode.value = "";
@@ -375,9 +358,6 @@
   }
 
   function bind() {
-    document.querySelectorAll(".tab").forEach((button) => {
-      button.addEventListener("click", () => switchTab(button.dataset.tab));
-    });
     document.querySelectorAll("[data-mode]").forEach((button) => {
       button.addEventListener("click", () => {
         const mode = button.dataset.mode;
@@ -434,8 +414,7 @@
         return;
       }
       if (action === "workspace") {
-        if (large) vscode.postMessage({ type: "openFull", workspace: state.workspace });
-        else switchTab("workspace");
+        vscode.postMessage({ type: "openFull", workspace: state.workspace });
         return;
       }
       if (action === "open-full") {
@@ -449,7 +428,7 @@
           vscode.postMessage({
             type: "openCode",
             code,
-            language: data.language || $("language")?.value || "auto",
+            language: data.language || "auto",
             title: data.title || modeLabels[message.mode] || "Keryx",
           });
         }
@@ -459,23 +438,6 @@
 
   window.addEventListener("message", (event) => {
     const message = event.data || {};
-    if (message.source === "keryx-web") {
-      let expectedOrigin = "";
-      try {
-        expectedOrigin = state.workbenchUrl ? new URL(state.workbenchUrl).origin : "";
-      } catch (_error) {
-        expectedOrigin = "";
-      }
-      if (expectedOrigin && event.origin !== expectedOrigin) return;
-      if (message.type === "editWorkspace") {
-        vscode.postMessage({
-          type: "editWorkspace",
-          sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
-          files: Array.isArray(message.files) ? message.files : [],
-        });
-      }
-      return;
-    }
     switch (message.type) {
       case "init":
         if (message.theme === "dark" || message.theme === "light") applyTheme(message.theme);
@@ -485,10 +447,6 @@
         if (Array.isArray(message.messages)) {
           state.messages = message.messages;
           renderMessages();
-        }
-        state.workbenchUrl = message.workbenchUrl || "";
-        if (state.workbenchUrl && $("workbench-frame") && !$("workbench-frame").src) {
-          $("workbench-frame").src = state.workbenchUrl;
         }
         break;
       case "workspaces":

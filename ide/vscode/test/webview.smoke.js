@@ -236,44 +236,6 @@ async function checkAgentComposer(browser, baseUrl) {
   console.log(`PASS assistant composer: default ${initial.promptHeight}px, ${initial.share} of panel`);
 }
 
-async function checkWorkspaceBridge(browser, baseUrl) {
-  const context = await browser.newContext({ viewport: { width: 480, height: 895 } });
-  await addStub(context);
-  const page = await context.newPage();
-  await page.goto(`${baseUrl}/agent`);
-  await waitReady(page);
-  await page.evaluate((bridgeUrl) => {
-    window.postMessage(
-      {
-        type: "init",
-        theme: "dark",
-        workspaces: [],
-        workspace: "",
-        workbenchUrl: bridgeUrl,
-        status: { version: "test", provider: "llm" },
-      },
-      "*"
-    );
-  }, `${baseUrl}/bridge`);
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const messages = await page.evaluate(() => window.__messages.slice());
-    const bridge = messages.find(
-      (message) =>
-        message.type === "editWorkspace" &&
-        message.sessionId === "bridge-session" &&
-        Array.isArray(message.files) &&
-        message.files.includes("a.py")
-    );
-    if (bridge) {
-      await context.close();
-      console.log("PASS assistant workspace bridge: iframe editWorkspace relayed to extension");
-      return;
-    }
-    await page.waitForTimeout(80);
-  }
-  throw new Error("iframe editWorkspace bridge message missing");
-}
-
 async function checkAssistantDiagnosis(browser, baseUrl) {
   const context = await browser.newContext({ viewport: { width: 620, height: 1600 } });
   await addStub(context);
@@ -700,7 +662,6 @@ async function checkEditArea(browser, baseUrl) {
   const browser = await chromium.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
   try {
     await checkAgentComposer(browser, baseUrl);
-    await checkWorkspaceBridge(browser, baseUrl);
     await checkAssistantDiagnosis(browser, baseUrl);
     await checkSymbolPanel(browser, baseUrl);
     await checkEditArea(browser, baseUrl);
