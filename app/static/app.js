@@ -3023,6 +3023,7 @@ def find_user(username, items=[]):
     const shell = $(".app-shell");
     const resizer = $("#sidebar-resizer");
     const toggle = $("#sidebar-toggle");
+    const arrow = $("#sidebar-collapse-arrow");
     if (!shell || !resizer || !toggle) return;
     const STORAGE_KEY = "keryx-sidebar-width";
     const DEFAULT_WIDTH = 208;
@@ -3050,6 +3051,11 @@ def find_user(username, items=[]):
       toggle.setAttribute("aria-expanded", String(expanded));
       toggle.title = expanded ? "折叠工具导航" : "展开工具导航";
       toggle.setAttribute("aria-label", expanded ? "折叠工具导航" : "展开工具导航");
+      if (arrow) {
+        arrow.setAttribute("aria-expanded", String(expanded));
+        arrow.title = expanded ? "折叠工具目录" : "展开工具目录";
+        arrow.setAttribute("aria-label", expanded ? "折叠工具目录" : "展开工具目录");
+      }
       if (expanded && !dragging) lastExpanded = next;
       currentWidth = next;
       if (persist) localStorage.setItem(STORAGE_KEY, String(next));
@@ -3102,9 +3108,14 @@ def find_user(username, items=[]):
         applyWidth(MAX_WIDTH);
       }
     });
-    toggle.addEventListener("click", () => {
+    const toggleSidebar = () => {
       applyWidth(currentWidth > 0 ? 0 : Math.max(lastExpanded, MIN_WIDTH));
-    });
+    };
+    toggle.addEventListener("click", toggleSidebar);
+    if (arrow) {
+      arrow.addEventListener("pointerdown", (event) => event.stopPropagation());
+      arrow.addEventListener("click", toggleSidebar);
+    }
   }
 
   function initNavSearch() {

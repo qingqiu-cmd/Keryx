@@ -40,6 +40,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 3v2M12 3v2M15 3v2M9 19v2M12 19v2M15 19v2M3 9h2M3 12h2M3 15h2M19 9h2M19 12h2M19 15h2"/></symbol>
     <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><polyline points="15 6 9 12 15 18"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -133,7 +134,11 @@
       </nav>
 
     </aside>
-    <div class="sidebar-resizer" id="sidebar-resizer" role="separator" aria-label="调整工具导航宽度" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="380" aria-valuenow="208" tabindex="0" title="拖动调整工具导航宽度；拖到最左可完全折叠"></div>
+    <div class="sidebar-resizer" id="sidebar-resizer" role="separator" aria-label="调整工具导航宽度" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="380" aria-valuenow="208" tabindex="0" title="拖动调整工具导航宽度；拖到最左可完全折叠">
+      <button class="sidebar-arrow" id="sidebar-collapse-arrow" type="button" title="折叠工具目录" aria-label="折叠工具目录" aria-controls="keryx-sidebar" aria-expanded="true">
+        <svg class="icon"><use href="#i-chevron-left"></use></svg>
+      </button>
+    </div>
 
     <main class="main" id="main">
       <header class="topbar">

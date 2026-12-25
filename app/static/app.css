@@ -248,16 +248,55 @@ a {
   width: 9px;
   transform: translateX(-50%);
   z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   cursor: col-resize;
   touch-action: none;
   outline: none;
 }
 
+.sidebar-arrow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+
+.sidebar-arrow:hover,
+.sidebar-arrow:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--panel-2);
+  outline: none;
+}
+
+.sidebar-arrow .icon {
+  width: 12px;
+  height: 12px;
+  transition: transform .15s ease;
+}
+
+.app-shell.sidebar-collapsed .sidebar-arrow .icon {
+  transform: rotate(180deg);
+}
+
 .sidebar-resizer::before {
   content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: 2px;
   height: 42px;
   border-radius: 2px;
