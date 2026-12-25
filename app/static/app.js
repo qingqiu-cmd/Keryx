@@ -1338,6 +1338,28 @@ def find_user(username, items=[]):
           : ""
       }
       ${
+        data.beginner_tip
+          ? `<div class="beginner-tip"><span class="beginner-tip-label">给初学者的提示</span><span>${escapeHtml(data.beginner_tip)}</span></div>`
+          : ""
+      }
+      ${
+        data.error_path?.length
+          ? `<div class="result-section"><h4 class="section-label">错误路径</h4><ol class="error-path">${data.error_path
+              .map(
+                (item, index) => `
+                <li class="error-step">
+                  <div class="error-step-head">
+                    <span class="error-step-index">${index + 1}</span>
+                    <span class="error-step-title">${escapeHtml(item.title || "")}</span>
+                  </div>
+                  <div class="error-step-detail">${escapeHtml(item.detail || "")}</div>
+                  ${item.evidence ? `<div class="error-step-evidence">${escapeHtml(item.evidence)}</div>` : ""}
+                </li>`
+              )
+              .join("")}</ol></div>`
+          : ""
+      }
+      ${
         causes.length
           ? `<div class="result-section"><h4 class="section-label">最可能的原因</h4><div class="issue-list">${causes
               .map(
@@ -1368,6 +1390,13 @@ def find_user(username, items=[]):
               <div class="example-card before"><div class="example-label">错误写法</div>${codePanel(example.before, data.language, { compact: true, name: "keryx-before" })}</div>
               <div class="example-card after"><div class="example-label">修复写法</div>${codePanel(example.after, data.language, { compact: true, name: "keryx-after" })}</div>
             </div></div>`
+          : ""
+      }
+      ${
+        data.verification?.length
+          ? `<div class="result-section"><h4 class="section-label">修改后验证</h4><ul class="verification-list">${data.verification
+              .map((item) => `<li>${escapeHtml(item)}</li>`)
+              .join("")}</ul></div>`
           : ""
       }
       ${

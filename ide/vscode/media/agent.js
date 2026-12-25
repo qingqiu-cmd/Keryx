@@ -145,6 +145,41 @@
     </div>`;
   }
 
+  function renderDiffBlock(code, label, kind) {
+    const lines = String(code || "").replace(/\r\n/g, "\n").split("\n");
+    return `<div class="diff-block ${kind}">
+      <div class="diff-head">${esc(label)}</div>
+      <div class="diff-lines">${lines.map((line) => `<div class="diff-line ${kind}"><span class="diff-gutter">${kind === "before" ? "-" : "+"}</span><code>${esc(line)}</code></div>`).join("")}</div>
+    </div>`;
+  }
+
+  function renderDiagnose(data) {
+    const causes = Array.isArray(data.likely_causes) ? data.likely_causes : [];
+    const path = Array.isArray(data.error_path) ? data.error_path : [];
+    const fixes = Array.isArray(data.fixes) ? data.fixes : [];
+    const verification = Array.isArray(data.verification) ? data.verification : [];
+    const checklist = Array.isArray(data.checklist) ? data.checklist : [];
+    const example = data.example && data.example.before && data.example.after ? data.example : null;
+    return `
+      <div class="diag-summary">${esc(data.summary || "")}</div>
+      ${data.focus_line ? `<div class="diag-focus"><span>优先检查第 ${esc(data.focus_line)} 行</span>${data.focus_code ? `<code>${esc(data.focus_code)}</code>` : ""}</div>` : ""}
+      ${data.beginner_tip ? `<div class="diag-tip"><span class="diag-tip-label">给初学者的提示</span><span>${esc(data.beginner_tip)}</span></div>` : ""}
+      ${path.length ? `<div class="diag-section"><div class="diag-section-title">错误路径</div><ol class="diag-path">${path.map((step, index) => `<li class="diag-step">
+        <div class="diag-step-head"><span class="diag-step-num">${index + 1}</span><span class="diag-step-title">${esc(step.title || "")}</span></div>
+        <div class="diag-step-detail">${esc(step.detail || "")}</div>
+        ${step.evidence ? `<div class="diag-evidence">${esc(step.evidence)}</div>` : ""}
+      </li>`).join("")}</ol></div>` : ""}
+      ${causes.length ? `<div class="diag-section"><div class="diag-section-title">最可能的原因</div>${causes.map((cause) => `<div class="diag-cause">
+        <div class="diag-cause-head"><b>${esc(cause.cause || "")}</b><span>置信度 ${Math.round(Number(cause.confidence || 0) * 100)}%</span></div>
+        <div class="diag-cause-detail">${esc(cause.explanation || "")}</div>
+      </div>`).join("")}</div>` : ""}
+      ${fixes.length ? `<div class="diag-section"><div class="diag-section-title">修改方法</div><ol class="diag-fixes">${fixes.map((item) => `<li>${esc(item)}</li>`).join("")}</ol></div>` : ""}
+      ${example ? `<div class="diag-section"><div class="diag-section-title">修改前后对照</div><div class="diff">${renderDiffBlock(example.before, "修改前", "before")}${renderDiffBlock(example.after, "修改后", "after")}</div></div>` : ""}
+      ${verification.length ? `<div class="diag-section"><div class="diag-section-title">修改后验证</div><ul class="diag-verify">${verification.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
+      ${checklist.length ? `<div class="diag-section"><div class="diag-section-title">接下来检查</div><ul class="diag-verify">${checklist.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
+    `;
+  }
+
   function renderAssistant(message, index) {
     if (message.error) {
       return `<div class="msg assistant"><div class="error-box">${esc(message.error)}</div><div class="msg-meta">${esc(modeLabels[message.mode] || message.mode || "")}</div></div>`;
@@ -153,7 +188,7 @@
     const mode = message.mode || "";
     let body = "";
     let code = "";
-    let title = data.title || modeLabels[mode] || "Keryx";
+    let title = data.title || (mode === "diagnose" ? "错误路径分析" : modeLabels[mode]) || "Keryx";
     const warnings = message.meta && Array.isArray(message.meta.warnings) ? message.meta.warnings : [];
     if (mode === "review") {
       const issues = Array.isArray(data.issues) ? data.issues : [];
@@ -181,9 +216,7 @@
         ${points.length ? `<ul>${points.map((point) => `<li>${esc(point.text || "")}</li>`).join("")}</ul>` : ""}
         ${data.complexity ? `<p class="meta-line">复杂度：${esc(data.complexity)}</p>` : ""}`;
     } else if (mode === "diagnose") {
-      const causes = Array.isArray(data.likely_causes) ? data.likely_causes : [];
-      body = `<p>${esc(data.summary || "")}</p>
-        ${causes.length ? `<ul>${causes.map((cause) => `<li><b>${esc(cause.cause || "")}</b>：${esc(cause.explanation || "")}</li>`).join("")}</ul>` : ""}`;
+      body = renderDiagnose(data);
     } else {
       body = `<pre class="markdown">${esc(JSON.stringify(data, null, 2))}</pre>`;
     }

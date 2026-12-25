@@ -325,7 +325,7 @@ class SymbolCodeLensProvider implements vscode.CodeLensProvider, vscode.Disposab
   }
 
   provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
-    if (!vscode.workspace.getConfiguration("keryx").get<boolean>("symbolCodeLens", true)) return [];
+    if (!vscode.workspace.getConfiguration("keryx").get<boolean>("symbolCodeLens", false)) return [];
     if (document.uri.scheme !== "file") return [];
     if (!SUPPORTED_LANGUAGE_IDS.has(document.languageId)) return [];
     if (document.getText().length > MAX_PANEL_CHARS) return [];

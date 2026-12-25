@@ -24,6 +24,7 @@ API Key；模型配置全部在后端的 `.env` 里完成。
 | `Keryx: 生成 API 文档` | 在新 Markdown 文件中打开文档 |
 | `Keryx: 解释选中代码` | 生成解释 Markdown |
 | `Keryx: 诊断错误信息` | 先用鼠标选中错误/堆栈，再运行诊断 |
+| `Keryx: 分析当前文件的错误` | 列出当前文件的 VS Code 诊断并打开初学者错误路径分析 |
 | `Keryx: 检查多个文件（跨文件）` | 选择文件/当前打开/整个工作区，检查跨文件问题，显示在“问题”面板并打开内置工作台 |
 | `Keryx: 检查当前 Vivado 工程` | 在资源管理器中右键 `.xpr`，在内置编辑器打开并自动运行编译检查（xvlog/xelab） |
 | `Keryx: 运行 Vivado 规则与时序检查` | 在内置编辑器打开并自动运行编译、report_methodology 和 check_timing |
@@ -38,7 +39,8 @@ API Key；模型配置全部在后端的 `.env` 里完成。
 - 内联补全（`InlineCompletionItemProvider`），带防抖和取消检查；
 - 代码审查结果写入 `DiagnosticCollection`，可以在“问题”面板查看；
 - 状态栏显示 `LLM` / `离线` / `未连接`；
-- 光标悬停 Hover、顶层声明 CodeLens、命令 `Keryx: 打开光标上下文`（`Ctrl+Alt+K`，macOS `Cmd+Alt+K`）、编辑器右键菜单；
+- 光标悬停 Hover、顶层声明 CodeLens（默认关闭，防止编辑区上下跳动）、命令 `Keryx: 打开光标上下文`（`Ctrl+Alt+K`，macOS `Cmd+Alt+K`）、编辑器右键菜单；
+- 诊断快速修复：在 C/C++ 等任意 VS Code 诊断的“快速修复”中选择 `Keryx：分析错误路径并给出修改方法`；
 - 光标上下文面板：当前符号、调用关系、诊断、相关上下文、按需 AI 解读；区块可折叠并记忆状态；
 - 命令面板、编辑器右键菜单、快捷键 `Ctrl+Alt+G`（macOS 为 `Cmd+Alt+G`）；
 - Explorer 标题栏的“检查多个文件”入口；检查结果会写入独立的 `keryx-workspace`
@@ -50,7 +52,7 @@ API Key；模型配置全部在后端的 `.env` 里完成。
 
 - 把鼠标悬停在函数、方法、类、接口、变量或参数名上，会显示签名、类型、文档、调用计数和
   “打开完整上下文”链接；
-- 顶层函数/类/接口/类型上方有 `Keryx 上下文` CodeLens；
+- 顶层函数/类/接口/类型上方有 `Keryx 上下文` CodeLens（默认关闭，可在设置中开启）；
 - 命令面板运行 `Keryx: 打开光标上下文`，或按 `Ctrl+Alt+K` / 右键菜单；
 - 展开后在编辑器右侧打开 WebviewPanel，支持折叠全部、跟随光标/固定当前符号、定位、
   生成测试入口和打开完整助手。
@@ -58,6 +60,20 @@ API Key；模型配置全部在后端的 `.env` 里完成。
 悬停只调用确定性后端接口，不请求大模型；AI 解读在面板里按需点击，异步加载、可取消。
 调用关系是名称级静态解析，TypeScript/Java/C++ 的类型信息不是完整类型检查；当前用例覆盖
 支持的代码语言，Verilog 仍使用 Vivado 专用视图。
+
+## 错误路径分析
+
+Keryx 不替代编译器。VS Code 里的 `C/C++(141)` 一类诊断来自 C/C++ 扩展，Keryx 现在
+可以读取它们并解释：
+
+1. 把光标放在有问题的代码行，或在 Problems 面板中打开诊断；
+2. 在错误气泡/Problems 的“快速修复”中选择 **Keryx：分析错误路径并给出修改方法**，
+   或在命令面板运行 `Keryx: 分析当前文件的错误` 后选择具体 Error/Warning；
+3. Keryx 侧边栏会显示：给初学者的提示、错误路径（编译器如何理解代码 → 哪一步违反规则 → 证据）、
+   最可能原因、编号修改方法、修改前后 GitHub 风格 diff、修改后验证和接下来检查。
+
+Keryx 只提交诊断信息与当前文件（大文件取错误附近窗口），不会自动修改源文件；
+修改后仍需用户自己确认并重新编译。当前为截图中的 C 顶层语句错误提供了离线规则。
 
 ## 跨文件项目检查
 
@@ -137,7 +153,7 @@ npm install -g @vscode/vsce
 vsce package
 ```
 
-项目根目录的 `ide/vscode/keryx-1.1.1.vsix` 是预构建版本（如果存在），
+项目根目录的 `ide/vscode/keryx-1.1.2.vsix` 是预构建版本（如果存在），
 可以通过“扩展 → 从 VSIX 安装”安装。
 
 ## 设置
@@ -151,7 +167,7 @@ vsce package
 | `keryx.generatedCodeAction` | `openNew` | 生成代码后新开文件或插入光标处 |
 | `keryx.workspaceOpenBrowser` | `true` | 项目检查完成后自动打开内置 Keryx 工作台（字段名保留兼容） |
 | `keryx.symbolHover` | `true` | 光标悬停显示符号签名/文档/调用摘要（不调用大模型） |
-| `keryx.symbolCodeLens` | `true` | 顶层声明上方显示 `Keryx 上下文` CodeLens |
+| `keryx.symbolCodeLens` | `false` | 顶层声明上方显示 `Keryx 上下文` CodeLens；会占用额外行并可能引起编辑区上下跳动，默认关闭 |
 
 修改后端地址后，状态栏会自动重新检测。
 

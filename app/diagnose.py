@@ -22,6 +22,9 @@ def _rule(
     before: str = "",
     after: str = "",
     checklist: list[str] | None = None,
+    error_path: list[dict] | None = None,
+    beginner_tip: str = "",
+    verification: list[str] | None = None,
 ) -> dict:
     return {
         "id": rule_id,
@@ -39,6 +42,9 @@ def _rule(
             "只改一处并重新运行以验证假设",
             "为修复后的情况补充一个回归测试",
         ],
+        "error_path": error_path or [],
+        "beginner_tip": beginner_tip,
+        "verification": verification or [],
     }
 
 
@@ -461,6 +467,51 @@ _RULES: list[dict] = [
     ),
     # ---------------- C++ ----------------
     _rule(
+        "cpp-file-scope-statement",
+        "cpp",
+        r"存在正文时不允许未命名的原型参数|parameter list without types is only allowed in a function definition|C/C\+\+\(141\)|unidentified prototype parameter",
+        "可执行语句写在了函数外面",
+        0.94,
+        "C/C++ 的文件作用域只能放声明和定义。像 printf(add(x,y)); 这样的调用必须放进 main 或其他函数体内；编译器在顶层遇到调用语法时，可能把它当成函数声明，于是报参数/原型错误。",
+        [
+            "把 printf(add(x, y)); 移进 int main(void) { ... }，不要留在文件顶层。",
+            "在文件最开始加入 #include <stdio.h>，并写成 printf(\"%d\\n\", add(x, y));。",
+            "main 结束前 return 0;；删除函数定义后多余的分号（可选但建议）。",
+            "保存后重新编译，确认原来的 C/C++(141) 不存在，并且程序能够运行。",
+        ],
+        before='int add(int a, int b) {\n    return a + b;\n}\n\nprintf(add(1, 2));',
+        after='#include <stdio.h>\n\nint add(int a, int b) {\n    return a + b;\n}\n\nint main(void) {\n    printf("%d\\n", add(1, 2));\n    return 0;\n}',
+        checklist=[
+            "文件作用域里是否还有别的函数调用或语句？",
+            "是否包含了 stdio.h（如果使用 printf）？",
+            "printf 的格式串和参数个数是否匹配？",
+            "main 是否有返回类型 int 并 return 0？",
+        ],
+        error_path=[
+            {
+                "title": "编译器在文件顶层看到函数调用",
+                "detail": "C/C++ 的文件作用域只能放声明和定义；printf(...) 是执行语句，不能直接出现在函数外。",
+                "evidence": "顶层 printf 调用；C/C++(141)",
+            },
+            {
+                "title": "于是它把代码当成函数原型",
+                "detail": "编译器尝试把 printf(...) 当成声明，参数列表里的 add(x,y) 没有类型，后面又出现了类似正文的结构，因此报“未命名的原型参数”。",
+                "evidence": "错误码 C/C++(141)；报错聚焦在 printf(add(x,y));",
+            },
+            {
+                "title": "程序还缺少 main 入口",
+                "detail": "可执行语句需要放在 main 或其他函数里；没有 main 也无法形成可运行程序。",
+                "evidence": "代码中没有 int main(...)",
+            },
+        ],
+        beginner_tip="C 语言不是脚本语言：文件顶层只能写声明和定义，不能直接写 printf 这类执行语句。",
+        verification=[
+            "在文件顶部加入 #include <stdio.h>，把所有执行语句移进 int main(void)。",
+            "重新编译，确认 Problems 中 C/C++(141) 消失。",
+            "运行程序，确认输出是两数之和，例如 3。",
+        ],
+    ),
+    _rule(
         "cpp-segfault",
         "cpp",
         r"Segmentation fault|SIGSEGV|core dumped",
@@ -612,6 +663,23 @@ def diagnose_offline(error: str, code: str, language: str) -> dict:
                 0,
                 f"先定位到堆栈指向的第 {focus_line} 行，只检查这一行及它调用的函数。",
             )
+        error_path = rule.get("error_path") or [
+            {
+                "title": "编译器或运行时报告了错误",
+                "detail": rule["explanation"],
+                "evidence": f"错误文本命中规则 {rule['id']}" + (f"；优先检查第 {focus_line} 行" if focus_line else ""),
+            },
+            {
+                "title": "最可能的代码原因",
+                "detail": rule["cause"],
+                "evidence": "对照报错行和它的调用链",
+            },
+        ]
+        beginner_tip = rule.get("beginner_tip") or "先只改一处，再重新编译或运行；用新的错误信息验证你的假设。"
+        verification = rule.get("verification") or [
+            "重新运行触发错误的命令，确认原来的错误消失。",
+            "补充一个最小回归用例，确保修复没有引入新问题。",
+        ]
         return {
             "summary": f"最可能的原因：{rule['cause']}。",
             "likely_causes": [
@@ -621,12 +689,15 @@ def diagnose_offline(error: str, code: str, language: str) -> dict:
                     "explanation": rule["explanation"],
                 }
             ],
+            "error_path": error_path,
             "fixes": fixes,
             "example": (
                 {"before": rule["before"], "after": rule["after"]}
                 if rule["before"] and rule["after"]
                 else None
             ),
+            "beginner_tip": beginner_tip,
+            "verification": list(verification),
             "checklist": list(rule["checklist"]),
             "focus_line": focus_line,
             "focus_code": focus_code,
@@ -654,8 +725,20 @@ def diagnose_offline(error: str, code: str, language: str) -> dict:
                 "explanation": "当前文本没有命中常见错误模式，需要完整堆栈、输入和复现步骤才能进一步判断。",
             }
         ],
+        "error_path": [
+            {
+                "title": "错误信息不足",
+                "detail": "当前文本没有命中常见错误模式，无法把代码状态和报错一步对应起来。",
+                "evidence": "需要完整堆栈、最小可复现代码和输入",
+            }
+        ],
         "fixes": fixes,
         "example": None,
+        "beginner_tip": "先把完整错误文本和最小复现代码准备好；只截最后一行通常会丢掉根因。",
+        "verification": [
+            "补全信息后重新提交诊断",
+            "按修复步骤修改后重新运行，确认原错误消失",
+        ],
         "checklist": [
             "复制完整堆栈（不要只截最后一行）",
             "提供最小可复现代码和输入",

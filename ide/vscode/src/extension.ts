@@ -110,8 +110,11 @@ interface ExplainData {
 interface DiagnoseData {
   summary: string;
   likely_causes: Array<{ cause: string; confidence: number; explanation: string }>;
+  error_path: Array<{ title: string; detail: string; evidence: string }>;
   fixes: string[];
   example: { before: string; after: string } | null;
+  beginner_tip: string;
+  verification: string[];
   checklist: string[];
   focus_line: number | null;
   focus_code: string | null;
@@ -531,6 +534,7 @@ class KeryxAgentSession {
     const mode = String(message.mode || "generate");
     const prompt = String(message.prompt || "");
     const requestedLanguage = String(message.language || "python");
+    const providedLanguage = requestedLanguage && requestedLanguage !== "auto" ? requestedLanguage : undefined;
     const workspace = String(message.workspace || this.currentWorkspace());
     const editor = vscode.window.activeTextEditor;
     const activeLanguage = editor ? languageForEditor(editor) : undefined;
@@ -544,13 +548,24 @@ class KeryxAgentSession {
       return;
     }
     if (mode === "diagnose" && !prompt.trim()) {
-      this.postError(mode, "请先粘贴错误信息。");
+      this.postError(mode, "请先粘贴错误信息，或用“分析当前文件的错误”。");
       return;
     }
-    const target = editor && activeLanguage ? getCodeTarget(editor) : undefined;
-    const language = mode === "generate" ? requestedLanguage : activeLanguage || requestedLanguage;
+    const target = requiresCode && editor && activeLanguage ? getCodeTarget(editor) : undefined;
+    const language = mode === "generate" ? requestedLanguage : providedLanguage || activeLanguage || requestedLanguage;
     const xprPath = await this.findXpr(workspace);
     const selection = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
+    const fullText = editor ? editor.document.getText() : "";
+    const providedCode = typeof message.code === "string" ? message.code : undefined;
+    const diagnosisCode =
+      providedCode ??
+      (fullText.length <= 20000 ? fullText : selection);
+    const providedContext: Record<string, string> = {};
+    if (typeof message.root === "string" && message.root) providedContext.root = message.root;
+    if (typeof message.file_path === "string" && message.file_path) {
+      providedContext.file_path = message.file_path;
+    }
+    const requestContext = { ...(editor ? fileContextFields(editor) : {}), ...providedContext };
     const client = new KeryxClient(getEndpoint());
     try {
       const body: Record<string, unknown> = {};
@@ -559,36 +574,36 @@ class KeryxAgentSession {
         body.prompt = prompt;
         body.language = language;
         body.context = selection;
-        Object.assign(body, fileContextFields(editor));
+        Object.assign(body, requestContext);
         if (xprPath) body.xpr_path = xprPath;
         payload = await withProgress("Keryx 正在生成代码……", () => client.post<unknown>("/api/generate", body));
       } else if (mode === "review") {
         body.code = target?.code || "";
         body.language = language;
-        Object.assign(body, fileContextFields(editor));
+        Object.assign(body, requestContext);
         if (xprPath) body.xpr_path = xprPath;
         payload = await withProgress("Keryx 正在审查代码……", () => client.post<unknown>("/api/review", body));
       } else if (mode === "explain") {
         body.code = target?.code || "";
         body.language = language;
-        Object.assign(body, fileContextFields(editor));
+        Object.assign(body, requestContext);
         payload = await withProgress("Keryx 正在解释代码……", () => client.post<unknown>("/api/explain", body));
       } else if (mode === "tests") {
         body.code = target?.code || "";
         body.language = language;
         body.requirement = prompt;
-        Object.assign(body, fileContextFields(editor));
+        Object.assign(body, requestContext);
         payload = await withProgress("Keryx 正在生成测试……", () => client.post<unknown>("/api/tests", body));
       } else if (mode === "docs") {
         body.code = target?.code || "";
         body.language = language;
-        Object.assign(body, fileContextFields(editor));
+        Object.assign(body, requestContext);
         payload = await withProgress("Keryx 正在生成文档……", () => client.post<unknown>("/api/docs", body));
       } else if (mode === "diagnose") {
         body.error = prompt;
-        body.code = target?.code || "";
+        body.code = diagnosisCode;
         body.language = language;
-        Object.assign(body, fileContextFields(editor));
+        Object.assign(body, requestContext);
         payload = await withProgress("Keryx 正在诊断错误……", () => client.post<unknown>("/api/diagnose", body));
       } else {
         this.postError(mode, "不支持的 Keryx 操作。");
@@ -651,6 +666,7 @@ class KeryxAgentSession {
 class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
   private view: vscode.WebviewView | undefined;
   private session: KeryxAgentSession | undefined;
+  private pendingDiagnose: Record<string, unknown> | undefined;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -678,6 +694,20 @@ class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
       undefined,
       []
     );
+    const pending = this.pendingDiagnose;
+    this.pendingDiagnose = undefined;
+    if (pending) this.session.runWhenReady(pending);
+  }
+
+  diagnose(message: Record<string, unknown>): void {
+    const payload = { type: "run", mode: "diagnose", ...message };
+    this.session?.setWorkspace(String(message.workspace || ""));
+    if (this.session) {
+      this.session.runWhenReady(payload);
+    } else {
+      this.pendingDiagnose = payload;
+    }
+    void vscode.commands.executeCommand("workbench.view.extension.keryx");
   }
 
   refresh(): void {
@@ -743,14 +773,30 @@ class KeryxAssistantPanel {
     void this.session?.sendInit();
   }
 
-  diagnose(errorText: string, workspace: string): void {
+  diagnose(
+    errorText: string,
+    workspace: string,
+    context?: Record<string, string>
+  ): void {
+    const captured: Record<string, string> = {};
+    const editor = vscode.window.activeTextEditor;
+    if (editor && editor.document.uri.scheme === "file") {
+      const full = editor.document.getText();
+      const code = full.length <= 20000 ? full : editor.document.getText(editor.selection);
+      if (code) captured.code = code;
+      const language = languageForEditor(editor);
+      if (language) captured.language = language;
+      Object.assign(captured, fileContextFields(editor));
+    }
+    const finalContext = { ...captured, ...(context || {}) };
     this.open([], workspace);
     this.session?.runWhenReady({
       type: "run",
       mode: "diagnose",
       prompt: errorText,
       workspace,
-      language: "auto",
+      ...finalContext,
+      language: String(finalContext.language || "auto"),
     });
   }
 }
@@ -1222,8 +1268,15 @@ async function runDiagnose(output: vscode.OutputChannel): Promise<void> {
     payload.data.focus_line !== null && payload.data.focus_line !== undefined
       ? `优先检查第 ${payload.data.focus_line} 行${payload.data.focus_code ? `：\`${payload.data.focus_code}\`` : ""}`
       : "";
+  const errorPath = (payload.data.error_path || [])
+    .map(
+      (step, index) =>
+        `${index + 1}. **${step.title}**：${step.detail}${step.evidence ? `（证据：${step.evidence}）` : ""}`
+    )
+    .join("\n");
+  const verification = payload.data.verification.map((item, index) => `${index + 1}. ${item}`).join("\n");
   const example = payload.data.example
-    ? `\n## 对照示例\n\n错误写法：\n\n\`\`\`${language}\n${payload.data.example.before}\n\`\`\`\n\n修复写法：\n\n\`\`\`${language}\n${payload.data.example.after}\n\`\`\`\n`
+    ? `\n## 修改前后对照\n\n错误写法：\n\n\`\`\`${language}\n${payload.data.example.before}\n\`\`\`\n\n修复写法：\n\n\`\`\`${language}\n${payload.data.example.after}\n\`\`\`\n`
     : "";
 
   const markdown = [
@@ -1233,21 +1286,197 @@ async function runDiagnose(output: vscode.OutputChannel): Promise<void> {
     "",
     payload.data.summary,
     "",
+    payload.data.beginner_tip ? `> ${payload.data.beginner_tip}` : "",
+    "",
+    "## 错误路径",
+    "",
+    errorPath || "未提供",
+    "",
     "## 可能原因",
     "",
     causes || "未提供",
     "",
-    "## 修复顺序",
+    "## 修改方法",
     "",
     fixes || "未提供",
     "",
     example,
+    "## 修改后验证",
+    "",
+    verification || "未提供",
+    "",
     "## 接下来检查",
     "",
     checklist || "未提供",
     "",
   ].join("\n");
   await openNewDocument(markdown, "markdown");
+}
+
+interface KeryxDiagnosticDescriptor {
+  uri: vscode.Uri;
+  line: number;
+  column: number;
+  message: string;
+  code: string;
+  source: string;
+}
+
+function diagnosticCodeValue(code: vscode.Diagnostic["code"]): string {
+  if (code === undefined || code === null) return "";
+  if (typeof code === "string" || typeof code === "number") return String(code);
+  return String(code.value ?? "");
+}
+
+function diagnosticWindow(
+  document: vscode.TextDocument,
+  line: number
+): { code: string; startLine: number } {
+  const full = document.getText();
+  if (full.length <= 20000) return { code: full, startLine: 0 };
+  const safeLine = Math.max(0, Math.min(document.lineCount - 1, line));
+  const start = Math.max(0, safeLine - 80);
+  const end = Math.min(document.lineCount, safeLine + 81);
+  let code = "";
+  for (let index = start; index < end; index += 1) {
+    const text = document.lineAt(index).text;
+    if (code.length + text.length + 1 > 19000) break;
+    code += text + (index < end - 1 ? "\n" : "");
+  }
+  return { code, startLine: start };
+}
+
+function diagnosticErrorText(
+  document: vscode.TextDocument,
+  line: number,
+  column: number,
+  message: string,
+  code: string,
+  source: string,
+  startLine: number
+): string {
+  const safeLine = Math.max(0, Math.min(document.lineCount - 1, line));
+  const label = [source, code].filter(Boolean).join(" ");
+  const parts = [
+    `[${label || "VS Code 诊断"}] ${message}`,
+    `文件: ${document.uri.fsPath}`,
+    `位置: 第 ${safeLine + 1} 行，第 ${column + 1} 列`,
+    `出错行: ${document.lineAt(safeLine).text.trim()}`,
+  ];
+  if (startLine > 0) parts.push(`附带代码片段从原文件第 ${startLine + 1} 行开始。`);
+  return parts.join("\n");
+}
+
+async function diagnoseFromDiagnostic(
+  descriptor: KeryxDiagnosticDescriptor,
+  output: vscode.OutputChannel
+): Promise<void> {
+  const document = await vscode.workspace.openTextDocument(descriptor.uri);
+  await vscode.window.showTextDocument(document, { preview: true });
+  const window = diagnosticWindow(document, descriptor.line);
+  const error = diagnosticErrorText(
+    document,
+    descriptor.line,
+    descriptor.column,
+    descriptor.message,
+    descriptor.code,
+    descriptor.source,
+    window.startLine
+  );
+  const root = workspaceRootFor(document);
+  const filePath = vscode.workspace.asRelativePath(document.uri, false).replace(/\\/g, "/");
+  output.appendLine(
+    `[diagnostic] ${descriptor.source}${descriptor.code ? " " + descriptor.code : ""} ${descriptor.message.split("\n")[0]}`
+  );
+  activeWorkbenchView?.diagnose({
+    prompt: error,
+    workspace: root,
+    language: mapLanguage(document.languageId) || "auto",
+    code: window.code,
+    root,
+    file_path: filePath,
+  });
+}
+
+async function runDiagnoseFromDiagnostics(output: vscode.OutputChannel): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) {
+    vscode.window.showInformationMessage("Keryx：请先打开包含诊断的文件。");
+    return;
+  }
+  const diagnostics = vscode.languages
+    .getDiagnostics(editor.document.uri)
+    .filter((diagnostic) => diagnostic.severity <= vscode.DiagnosticSeverity.Warning);
+  if (!diagnostics.length) {
+    vscode.window.showInformationMessage("Keryx：当前文件没有错误或警告。");
+    return;
+  }
+  const items = diagnostics.map((diagnostic) => {
+    const code = diagnosticCodeValue(diagnostic.code);
+    const severity = diagnostic.severity === vscode.DiagnosticSeverity.Error ? "错误" : "警告";
+    return {
+      label: `${severity} · 第 ${diagnostic.range.start.line + 1} 行`,
+      description: [diagnostic.source, code].filter(Boolean).join(" "),
+      detail: diagnostic.message.split("\n")[0],
+      diagnostic,
+    };
+  });
+  const picked = items.length === 1 ? items[0] : await vscode.window.showQuickPick(items, {
+    placeHolder: "选择要分析的 VS Code 诊断（包含 C/C++ 等扩展）",
+  });
+  if (!picked) return;
+  const diagnostic = picked.diagnostic;
+  await diagnoseFromDiagnostic(
+    {
+      uri: editor.document.uri,
+      line: diagnostic.range.start.line,
+      column: diagnostic.range.start.character,
+      message: diagnostic.message,
+      code: diagnosticCodeValue(diagnostic.code),
+      source: diagnostic.source || "",
+    },
+    output
+  );
+}
+
+class KeryxDiagnosticCodeActionProvider implements vscode.CodeActionProvider {
+  static readonly providedCodeActionKinds = [vscode.CodeActionKind.QuickFix];
+
+  provideCodeActions(
+    document: vscode.TextDocument,
+    _range: vscode.Range,
+    context: vscode.CodeActionContext,
+    _token: vscode.CancellationToken
+  ): vscode.CodeAction[] {
+    const actions: vscode.CodeAction[] = [];
+    const seen = new Set<string>();
+    for (const diagnostic of context.diagnostics) {
+      if (diagnostic.severity > vscode.DiagnosticSeverity.Warning) continue;
+      const code = diagnosticCodeValue(diagnostic.code);
+      const key = `${diagnostic.range.start.line}:${diagnostic.range.start.character}:${diagnostic.message}:${diagnostic.source || ""}:${code}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const action = new vscode.CodeAction(
+        "Keryx：分析错误路径并给出修改方法",
+        vscode.CodeActionKind.QuickFix
+      );
+      action.diagnostics = [diagnostic];
+      action.command = {
+        command: "keryx.diagnoseDiagnostic",
+        title: "Keryx 错误路径分析",
+        arguments: [
+          document.uri.toString(),
+          diagnostic.range.start.line,
+          diagnostic.range.start.character,
+          diagnostic.message,
+          code,
+          diagnostic.source || "",
+        ],
+      };
+      actions.push(action);
+    }
+    return actions;
+  }
 }
 
 const WORKSPACE_SOURCE_GLOB =
@@ -2135,6 +2364,21 @@ export function activate(context: vscode.ExtensionContext): void {
   register("keryx.docs", () => runDocs(output));
   register("keryx.explain", () => runExplain(output));
   register("keryx.diagnose", () => runDiagnose(output));
+  register("keryx.diagnoseFromDiagnostics", () => runDiagnoseFromDiagnostics(output));
+  register("keryx.diagnoseDiagnostic", async (uri, line, column, message, code, source) => {
+    if (typeof uri !== "string") return;
+    await diagnoseFromDiagnostic(
+      {
+        uri: vscode.Uri.parse(uri),
+        line: Number(line) || 0,
+        column: Number(column) || 0,
+        message: String(message || ""),
+        code: String(code || ""),
+        source: String(source || ""),
+      },
+      output
+    );
+  });
   register("keryx.workspaceReview", () => runWorkspaceReview(output, workspaceDiagnostics));
   register("keryx.vivadoReview", (target) =>
     runVivadoReview(output, target instanceof vscode.Uri ? target : undefined, "check")
@@ -2151,6 +2395,13 @@ export function activate(context: vscode.ExtensionContext): void {
     activeAssistantPanel?.open([], workspace);
   });
   register("keryx.showProvider", () => runShowProvider(output));
+  context.subscriptions.push(
+    vscode.languages.registerCodeActionsProvider(
+      { scheme: "file" },
+      new KeryxDiagnosticCodeActionProvider(),
+      { providedCodeActionKinds: KeryxDiagnosticCodeActionProvider.providedCodeActionKinds }
+    )
+  );
   register("keryx.reindexWorkspace", () => indexWorkspace(output));
   register("keryx.diagnoseTerminal", async () => {
     if (!lastTerminalError) {

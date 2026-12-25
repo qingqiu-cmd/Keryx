@@ -45,7 +45,7 @@ tree-sitter 定位当前节点，返回函数签名、类型、文档、调用�
 入口：
 
 - Hover：光标停在符号上即可看到紧凑信息，点击链接展开；
-- CodeLens：顶层函数/类/接口/类型上方的 `Keryx 上下文`；
+- CodeLens（默认关闭）：顶层函数/类/接口/类型上方的 `Keryx 上下文`；可在设置中开启。
 - 命令：`Keryx: 打开光标上下文`，默认快捷键 `Ctrl+Alt+K`（macOS `Cmd+Alt+K`）；
 - 编辑器右键菜单中的 `Keryx: 打开光标上下文`。
 
@@ -55,8 +55,10 @@ tree-sitter 定位当前节点，返回函数签名、类型、文档、调用�
 - `POST /api/symbol/outline`：返回顶层声明，供 CodeLens 使用；
 - `POST /api/index` 建立的索引用于调用关系与相关上下文；当前文件内容始终以请求中的未保存文本为准。
 
-设置：`keryx.symbolHover`（默认开启）、`keryx.symbolCodeLens`（默认开启）。
+设置：`keryx.symbolHover`（默认开启）、`keryx.symbolCodeLens`（默认关闭，防止编辑器跳动）。
 AI 解读必须由用户点击生成，避免悬停或光标移动时持续消耗模型调用。
+
+**关于“编辑时页面上下跳动”**：`keryx.symbolCodeLens` 默认关闭。CodeLens 会在每个顶层声明上方插入额外行，且异步刷新时会先消失再出现，容易造成正在编辑的代码整体上下移动。Hover 和右侧上下文面板不占用编辑器布局，保留为默认入口；需要 CodeLens 时可在设置里显式开启。
 
 API 边界（已核对本机 VS Code 1.151.1 / @types/vscode 1.150.0，并在真实扩展宿主中执行
 `executeHoverProvider`、`executeCodeLensProvider` 与 `keryx.openSymbolInsight` 验证）：
@@ -76,6 +78,7 @@ API 边界（已核对本机 VS Code 1.151.1 / @types/vscode 1.150.0，并在真
 - **冷启动与超时**：后端 FIM 默认超时 12 秒（可在 `.env` 调大），VS Code 内联补全默认从 5 秒提高到 15 秒、最大 30 秒；用真实 3B CPU 模型卸载后测得冷启动 **5.54 秒**。健康检查会刷新 FIM 可用性并在 `/api/health` 暴露 `fim.timeout`。
 - **多语言 FIM 冒烟稳定化**：Java 样例提供明确的 `Helper.add` 上下文线索，三个语言都增加代码形态/长度校验；连续三轮 JS/Java/C++ `ALL PASS`。
 - **测试生成**：prompt 明确要求“类型注解不等于运行时校验”，异常断言必须能指向实现中的 `raise/throw` 或必然触发的运行时操作；任何测试都不得声称已执行/通过，除非真的运行过。验收脚本新增带类型注解的 `multiply` 样例，多轮生成的 5–9 个 pytest 测试全部**实际运行通过**；原有的 `add` 样例 8 个测试也多次实际运行通过。
+- **大索引内存**：排查到 embedding ranker 会把大工作区的所有候选一次性送入模型，而且候选/查询缓存没有上限；在 7.6GB 的 WSL 上出现过 6.18GB RSS 的 OOM。现在每批最多 16 个候选，缓存改为 4096 条 LRU；重启后验收进程 RSS 约 1.1GB，并新增大批量/缓存上限单测。
 - 测试生成 API 仍只返回测试代码，**不在服务端执行用户代码**；执行证据来自 `scripts/acceptance_smoke.py` 和 pytest 本地运行，不把“生成”写成“通过”。
 
 可复现命令：
@@ -84,6 +87,47 @@ API 边界（已核对本机 VS Code 1.151.1 / @types/vscode 1.150.0，并在真
 .venv/bin/python scripts/acceptance_smoke.py     # 生成测试并实际运行
 .venv/bin/python scripts/multilang_fim_smoke.py  # JS/Java/C++ FIM
 .venv/bin/python scripts/fim_cold_start_smoke.py # 会卸载 Ollama 模型，慎用
+```
+
+## 错误路径分析（面向基础程序员）
+
+先澄清一个容易混淆的地方：截图里带 `C/C++(141)` 的“存在正文时不允许未命名的原型参数”
+来自 VS Code 的 **C/C++ 扩展（ms-vscode.cpptools）** 的编译器/IntelliSense 诊断，不是 Keryx 自己生成的；
+Keryx 不替代编译器，也不会把编译错误伪装成自己的规则结果。现在 Keryx 可以直接读取这些 VS Code 诊断，
+给出面向初学者的“错误路径 + 可照做的修改方法”：
+
+- 在错误气泡或 Problems 的“快速修复 / 灯泡”中选择 **Keryx：分析错误路径并给出修改方法**；
+- 或执行 `Keryx: 分析当前文件的错误`，Keryx 会列出当前文件的 Error/Warning 让你选；
+- Keryx 通过 `vscode.languages.getDiagnostics` 收集诊断来源（C/C++、Keryx、其它扩展），把来源、错误码、消息、文件名、行列和代码送给 `POST /api/diagnose`；
+- 大文件会只带报错附近的代码窗口，不会默认把几万行全部塞给模型；
+- 诊断结果在 Keryx 助手侧边栏以 GitHub 风格显示：**给初学者的提示、错误路径（2–5 步）、最可能原因、编号修改方法、修改前后红绿 diff、修改后验证、接下来检查**。
+
+`/api/diagnose` 的新增字段：
+
+- `error_path`：`{title, detail, evidence}`，解释“编译器/运行时如何理解代码 → 哪一步违反规则 → 证据”；
+- `beginner_tip`：一句话点出初学者常见误解；
+- `verification`：修改后如何验证；
+- 原有的 `likely_causes`、`fixes`、`example`、`checklist`、`focus_line` 保留。
+
+本次还为这个具体错误加了离线规则（`cpp-file-scope-statement`）：即使没有 LLM，也能指出
+“C 语言文件顶层不能直接写执行语句；把 `printf` 放进 `main`、补 `#include <stdio.h>`、用 `%d\n` 输出”。
+
+![Keryx 错误路径分析](docs/screenshots/diagnosis.png)
+
+Keryx 仍然**不会自动改用户源文件**；修改方法由用户确认后手动应用。截图中的
+`int x = 10;.c` 是一个 C 语言测试文件，修复形态应类似：
+
+```c
+#include <stdio.h>
+
+int add(int a, int b) {
+    return a + b;
+}
+
+int main(void) {
+    printf("%d\n", add(1, 2));
+    return 0;
+}
 ```
 
 ## Vivado 工程诊断（第一垂直领域）
@@ -267,7 +311,7 @@ Java 同包类重复与包路径错误、C++ 本地头文件缺失和重复全�
 
 ## 从 VS Code 检查 Vivado 工程
 
-VSIX 1.1.1 增加了光标上下文、内置工作台和自动检查入口。在资源管理器中右键 `.xpr` 可以：
+VSIX 1.1.2 增加了光标上下文、内置工作台和自动检查入口。在资源管理器中右键 `.xpr` 可以：
 - `Keryx: 检查当前 Vivado 工程`：自动运行静态/日志检查和 `xvlog/xelab`；
 - `Keryx: 运行 Vivado 规则与时序检查`：再加 `report_methodology` 和 `check_timing`。
 扩展把路径交给 VS Code 内置 Keryx 编辑区并自动加载；不再打开系统浏览器。规则/时序检查使用已有综合结果。
@@ -303,7 +347,7 @@ RTL 解析优先使用 tree-sitter 解析 Verilog/SystemVerilog，提取模块�
 | 代码解释 | `/api/explain` | 结构摘要、数据流、复杂度、关键行 |
 | 单元测试 | `/api/tests` | 6 个内置任务给出 pytest/Jest/JUnit/C++ 测试；LLM 推断契约 |
 | API 文档 | `/api/docs` | 参数表、返回值、示例；离线结构解析 + LLM 语义文档 |
-| 错误诊断 | `/api/diagnose` | 常见错误规则库；LLM 结合堆栈和代码给修复顺序 |
+| 错误诊断与错误路径 | `/api/diagnose` + VS Code 诊断快速修复 | 读取 C/C++、Keryx 等任意 VS Code 诊断；错误路径、初学者提示、修改方法、diff 和验证步骤 |
 | 多文件项目检查 | `/api/workspace/review` | 本地导入/导出解析、依赖冲突、循环、Java/C++ 跨文件规则；LLM 可选补充 |
 | 光标符号上下文 | `/api/symbol/insight`、`/api/symbol/outline` | tree-sitter 光标定位、Hover/CodeLens、可折叠侧边面板、诊断/关系/上下文、按需 AI 解读 |
 | Vivado 工程诊断 | `/api/vivado/review` | `.xpr`/日志/RTL/XDC/真实 xvlog+xelab/产物清单 |
@@ -454,7 +498,7 @@ software_design/
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
 ├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 159 个自动化测试
+├── tests/                      # 162 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -474,7 +518,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前无 JDK 环境的结果是 **153 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 159 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 31 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 159 passed。测试覆盖：
+当前无 JDK 环境的结果是 **156 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 162 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 34 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 162 passed。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
@@ -483,6 +527,7 @@ pytest -q
 - 模拟模型路径：自动修复、JSON 解析失败回退、测试语法错误回退；
 - CLI 的生成、文件输出、审查退出码和状态命令；
 - 光标符号上下文：Hover 数据、参数/变量/字段定位、TypeScript/Java/C++、符号大纲、AI 显式生成；
+- 错误路径分析：VS Code 诊断读取、C/C++ 文件作用域离线规则、错误路径/初学者提示/验证字段、诊断 Quick Fix、CodeLens 默认关闭；
 - 真实 Webview 冒烟：`ide/vscode/test/webview.smoke.js`（Chromium）与 `ide/vscode/test/extension-host.test.js`（真实 VS Code 扩展宿主）；
 - 多文件项目检查：Python 缺失导出/循环、JS 导出、Java 类重复/包路径、C++ 头文件/重复定义、依赖冲突；
 - 工作区会话、404/422 校验、历史只存元数据；
@@ -531,7 +576,7 @@ pytest -q
 - Python 之外的语法错误主要依赖 IDE/编译器，规则检查是启发式的；
 - 评分是规则加权结果，不是安全认证；
 - 历史只保存元数据，但提示词仍会发送给你配置的模型服务；
-- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.1.1 已编译并打包，内置侧边栏、编辑器工作台和光标上下文；
+- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.1.2 已编译并打包，内置侧边栏、编辑器工作台和光标上下文；
 - Vivado 诊断默认不跑综合/实现，不替代 Vivado 的完整时序和硬件验证；
 - EGO1 虚拟板目前做产物盘点和确认式 ZIP 打包，不自动选择“哪一对 bit/hex 应该烧录”，也不自动导入/烧录；
 - 日志根因规则是保守的已知模式库，未知错误会明确标成“候选”，不会伪造确定根因。

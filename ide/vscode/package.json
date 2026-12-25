@@ -2,7 +2,7 @@
   "name": "keryx",
   "displayName": "Keryx",
   "description": "The herald of executable thought. 在 VS Code 中使用 Keryx：生成、补全、审查、跨文件项目检查、Vivado 工程诊断、单元测试、文档和错误诊断。",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {
@@ -72,6 +72,11 @@
       {
         "command": "keryx.diagnose",
         "title": "Keryx: 诊断错误信息",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.diagnoseFromDiagnostics",
+        "title": "Keryx: 分析当前文件的错误",
         "category": "Keryx"
       },
       {
@@ -157,6 +162,11 @@
           "command": "keryx.openSymbolInsight",
           "when": "editorTextFocus",
           "group": "navigation@8"
+        },
+        {
+          "command": "keryx.diagnoseFromDiagnostics",
+          "when": "editorTextFocus",
+          "group": "navigation@9"
         }
       ]
     },
@@ -227,12 +237,12 @@
         "keryx.symbolHover": {
           "type": "boolean",
           "default": true,
-          "description": "在光标悬停时显示 Keryx 符号签名、文档和调用关系；悬停不调用大模型。"
+          "description": "在光标悬停时显示 Keryx 符号签名、文档和调用关系；悬停不调用大模型，也不会改变编辑器布局。"
         },
         "keryx.symbolCodeLens": {
           "type": "boolean",
-          "default": true,
-          "description": "在顶层函数、类、接口和类型声明上方显示“Keryx 上下文”CodeLens。"
+          "default": false,
+          "description": "在顶层声明上方显示“Keryx 上下文”CodeLens。CodeLens 会占用编辑器的额外行，异步刷新时可能引起上下跳动；默认关闭，需要时再开启。"
         }
       }
     },

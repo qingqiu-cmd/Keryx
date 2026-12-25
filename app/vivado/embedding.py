@@ -11,6 +11,7 @@ from __future__ import annotations
 import glob
 import math
 import os
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,11 @@ class EmbeddingRanker:
         self._model: Any = None
         self._model_inputs: set[str] = set()
         self._tokenizer: Any = None
-        self._cache: dict[str, list[float]] = {}
+        # Query prefixes are unique, and a large workspace has thousands of
+        # chunk vectors.  An unbounded dict eventually OOMs a 7.6 GB WSL box.
+        self._cache: OrderedDict[str, list[float]] = OrderedDict()
+        self._cache_limit = 4096
+        self._batch_size = 16
         self._error = ""
         self._failed = False
 
@@ -135,9 +140,23 @@ class EmbeddingRanker:
             for vector in self._model.embed(texts)
         ]
 
-    def _embedding(self, text: str) -> list[float] | None:
+    def _cache_get(self, text: str) -> list[float] | None:
+        vector = self._cache.get(text)
+        if vector is not None:
+            self._cache.move_to_end(text)
+        return vector
+
+    def _cache_set(self, text: str, vector: list[float]) -> None:
         if text in self._cache:
-            return self._cache[text]
+            self._cache.move_to_end(text)
+        self._cache[text] = vector
+        while len(self._cache) > self._cache_limit:
+            self._cache.popitem(last=False)
+
+    def _embedding(self, text: str) -> list[float] | None:
+        cached = self._cache_get(text)
+        if cached is not None:
+            return cached
         try:
             vectors = self._embed([text])
         except Exception as exc:
@@ -145,8 +164,8 @@ class EmbeddingRanker:
             return None
         if not vectors:
             return None
-        self._cache[text] = vectors[0]
-        return self._cache[text]
+        self._cache_set(text, vectors[0])
+        return vectors[0]
 
     def rank(
         self,
@@ -167,10 +186,11 @@ class EmbeddingRanker:
         ]
         pending = [candidate for candidate in subset if candidate.text not in self._cache]
         try:
-            if pending:
-                vectors = self._embed([candidate.text for candidate in pending])
-                for candidate, vector in zip(pending, vectors):
-                    self._cache[candidate.text] = vector
+            for start in range(0, len(pending), self._batch_size):
+                batch = pending[start : start + self._batch_size]
+                vectors = self._embed([candidate.text for candidate in batch])
+                for candidate, vector in zip(batch, vectors):
+                    self._cache_set(candidate.text, vector)
             query_vector = self._embedding(query)
         except Exception as exc:
             self._error = f"embed: {type(exc).__name__}: {exc}"
@@ -179,7 +199,7 @@ class EmbeddingRanker:
             return []
         scored = []
         for candidate in subset:
-            vector = self._cache.get(candidate.text)
+            vector = self._cache_get(candidate.text)
             if vector:
                 scored.append((candidate.id, self._cosine(query_vector, vector)))
         scored.sort(key=lambda item: (-item[1], item[0]))

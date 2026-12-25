@@ -473,11 +473,20 @@ class DiagnoseExample(BaseModel):
     after: str
 
 
+class DiagnosePathStep(BaseModel):
+    title: str
+    detail: str
+    evidence: str = ""
+
+
 class DiagnoseData(BaseModel):
     summary: str
     likely_causes: list[DiagnoseCause] = Field(default_factory=list)
+    error_path: list[DiagnosePathStep] = Field(default_factory=list)
     fixes: list[str] = Field(default_factory=list)
     example: DiagnoseExample | None = None
+    beginner_tip: str = ""
+    verification: list[str] = Field(default_factory=list)
     checklist: list[str] = Field(default_factory=list)
     focus_line: int | None = None
     focus_code: str | None = None

@@ -186,3 +186,59 @@ def test_test_generation_prompt_forbids_invented_runtime_type_checks() -> None:
     assert "Java/C++ 的类型错误通常是编译期错误" in user
     assert "不要声称已经执行或通过" in user
     assert "每个异常断言都要在 notes 里指出对应实现依据" in user
+
+
+def test_diagnose_prompt_and_llm_payload_keep_error_path(tmp_path):
+    import app.prompts as prompts
+
+    _, user = prompts.build_diagnose_messages(
+        "NameError: name 'total' is not defined",
+        "print(total)",
+        "python",
+        "规则命中：py-nameerror",
+    )
+    assert "error_path" in user
+    assert "面向基础程序员" in user
+    assert "beginner_tip" in user
+    assert "verification" in user
+
+    payload = {
+        "summary": "变量 total 在输出前还没有赋值。",
+        "likely_causes": [
+            {
+                "cause": "变量未初始化",
+                "confidence": 0.93,
+                "explanation": "代码直接读取了 total。",
+            }
+        ],
+        "error_path": [
+            {
+                "title": "解释器执行到 print(total)",
+                "detail": "当前作用域没有 total。",
+                "evidence": "第 1 行 print(total)",
+            },
+            {
+                "title": "于是抛出 NameError",
+                "detail": "读取未定义变量会失败。",
+                "evidence": "NameError: name 'total' is not defined",
+            },
+        ],
+        "fixes": ["在读取前先写 total = 0。"],
+        "example": {"before": "print(total)", "after": "total = 0\nprint(total)"},
+        "beginner_tip": "变量必须先赋值再使用。",
+        "verification": ["重新运行，确认 NameError 消失。"],
+        "checklist": ["检查是否有拼写错误。"],
+        "focus_line": 1,
+    }
+    service, _fake = make_service(tmp_path, [json.dumps(payload)])
+    data, meta = service.diagnose(
+        "NameError: name 'total' is not defined",
+        "print(total)",
+        "python",
+    )
+    assert meta["provider"] == "llm"
+    assert data["error_path"][0]["title"] == "解释器执行到 print(total)"
+    assert data["error_path"][0]["evidence"] == "第 1 行 print(total)"
+    assert data["beginner_tip"] == "变量必须先赋值再使用。"
+    assert data["verification"] == ["重新运行，确认 NameError 消失。"]
+    assert data["focus_line"] == 1

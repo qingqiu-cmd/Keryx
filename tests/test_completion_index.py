@@ -443,3 +443,28 @@ def test_fim_cleanup_trims_repeated_suffix() -> None:
 
     text = " normalize(value);\n}\n```\nExplanation text"
     assert clean_completion(text, "\n}\n") == " normalize(value);"
+
+
+def test_embedding_ranker_batches_candidates_and_bounds_cache(monkeypatch) -> None:
+    from app.config import Settings
+    from app.indexer.vector_store import _VectorCandidate
+    from app.vivado.embedding import EmbeddingRanker
+
+    ranker = EmbeddingRanker(Settings(embedding_enabled=True, embedding_model="fake"))
+    monkeypatch.setattr(ranker, "_load", lambda: object())
+    batches: list[int] = []
+
+    def fake_embed(texts):
+        batches.append(len(texts))
+        return [[1.0, 0.0] for _ in texts]
+
+    monkeypatch.setattr(ranker, "_embed", fake_embed)
+    ranker._batch_size = 4
+    ranker._cache_limit = 7
+    candidates = [_VectorCandidate(id=f"c{index}", text=f"text {index}") for index in range(10)]
+    result = ranker.rank(candidates, "query", top_k=3)
+    assert batches
+    assert all(size <= 4 for size in batches)
+    assert "query" in ranker._cache
+    assert len(ranker._cache) <= 7
+    assert result

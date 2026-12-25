@@ -118,12 +118,17 @@ SYMBOL_INSIGHT_SCHEMA = """{
 }"""
 
 DIAGNOSE_SCHEMA = """{
-  "summary": "第一句话给出最可能的原因",
+  "summary": "用初学者能懂的话，第一句说清发生了什么",
   "likely_causes": [
     {"cause": "原因标题", "confidence": 0.0, "explanation": "为什么这样判断"}
   ],
-  "fixes": ["按优先级排列的修复步骤"],
-  "example": {"before": "错误写法", "after": "修复写法"},
+  "error_path": [
+    {"title": "编译器/运行时看到什么", "detail": "它如何理解这段代码", "evidence": "行号、错误码或代码片段"}
+  ],
+  "fixes": ["按优先级排列的修改步骤，每步尽量给出具体要改的代码"],
+  "example": {"before": "错误写法（尽量是可直接替换的最小片段）", "after": "完整修复写法，必要时包含 #include/import 和 main"},
+  "beginner_tip": "一句话点出初学者常见误解",
+  "verification": ["修改后如何确认问题真的解决"],
   "checklist": ["接下来还要检查什么"],
   "focus_line": 0
 }"""
@@ -436,12 +441,16 @@ def build_diagnose_messages(
 {static_hints or "（没有规则命中）"}
 </offline_hints>
 
-请诊断这个错误：
-- 先看错误文本和堆栈，再判断代码中可能的原因。
-- 只给有依据的原因；confidence 用 0 到 1 表示你的判断强度，不确定就写低。
-- fixes 按“先做什么”排序；能给出最小修复代码就放在 example。
-- 如果是信息不足，明确列出还需要用户提供的材料。
-- 不要建议关闭安全机制或忽略错误。
+请诊断这个错误，面向基础程序员写清楚：
+- 先看错误文本、错误来源/错误码、报错行和代码；只给有依据的原因，confidence 用 0 到 1，不确定就写低。
+- summary 用一句话说清“编译器或运行时正在发生什么”，不要只复述错误文本。
+- error_path 用 2–5 步解释错误是怎么产生的：编译器如何理解代码 → 哪一步不符合语言规则 → 证据。evidence 写行号、错误码或短代码。
+- fixes 必须是可执行的修改步骤；能给出最小修复代码就放在 example。
+- example.after 必须能直接通过当前编译/解释；如果修复需要 #include、import、main 或其它声明，必须一起写进 after，并在 fixes 中说明。
+- verification 给出修改后如何验证，例如重新编译的命令、应看到的结果或应消失的诊断。
+- beginner_tip 用一句话指出初学者最容易误解的地方。
+- 如果信息不足，明确说明还需要完整堆栈、代码或运行环境，不要猜测细节。
+- 不要建议关闭安全机制、忽略错误或伪造已经运行通过。
 - focus_line 填最值得先看的行号；无法确定填 0。
 
 输出 JSON，结构必须严格符合：

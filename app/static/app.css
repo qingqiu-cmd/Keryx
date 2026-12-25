@@ -2093,11 +2093,105 @@ html[data-theme="dark"] .diagnose-focus {
   border-color: #5c4b22;
 }
 
+html[data-theme="dark"] .beginner-tip {
+  border-color: #1f3a5f;
+}
+
 .diagnose-focus .focus-head {
   margin-bottom: 5px;
   color: var(--warning);
   font-size: 10.3px;
   font-weight: 600;
+}
+
+.beginner-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 9px 0;
+  padding: 8px 9px;
+  border: 1px solid #b9d3f7;
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: var(--text-soft);
+  font-size: 10.3px;
+  line-height: 1.5;
+}
+
+.beginner-tip-label {
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.error-path {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.error-step {
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 2px;
+  background: var(--panel-2);
+}
+
+.error-step-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.error-step-index {
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 8.5px;
+}
+
+.error-step-title {
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.error-step-detail {
+  color: var(--text-soft);
+  font-size: 10.3px;
+  line-height: 1.5;
+}
+
+.error-step-evidence {
+  margin-top: 5px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--code-bg);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.verification-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 10.3px;
+  line-height: 1.5;
 }
 
 .cause-card {

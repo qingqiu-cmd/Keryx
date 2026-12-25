@@ -182,6 +182,26 @@ def test_diagnose_python_name_error(client):
     assert payload["fixes"]
 
 
+def test_offline_c_file_scope_diagnosis_has_error_path(client):
+    response = client.post(
+        "/api/diagnose",
+        json={
+            "error": "[C/C++ C/C++(141)] 存在正文时不允许未命名的原型参数",
+            "code": "int add(int a, int b) { return a + b; }\n\nprintf(add(1, 2));\n",
+            "language": "cpp",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert payload["rule_id"] == "cpp-file-scope-statement"
+    assert payload["error_path"]
+    assert "文件作用域" in payload["error_path"][0]["detail"]
+    assert payload["beginner_tip"]
+    assert payload["verification"]
+    assert "#include <stdio.h>" in payload["example"]["after"]
+    assert "int main" in payload["example"]["after"]
+
+
 def test_history_records_metadata_not_code(client):
     clear_history(client)
     response = client.post(

@@ -1194,6 +1194,38 @@ class KeryxService:
             after = str(raw_example.get("after") or "").strip()
             if before and after:
                 example = {"before": before, "after": after}
+        error_path = []
+        raw_path = payload.get("error_path")
+        if isinstance(raw_path, list):
+            for item in raw_path[:6]:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("title") or "").strip()
+                detail = str(item.get("detail") or "").strip()
+                evidence = str(item.get("evidence") or "").strip()
+                if title and detail:
+                    error_path.append(
+                        {"title": title, "detail": detail, "evidence": evidence[:400]}
+                    )
+        if not error_path:
+            error_path = [
+                {
+                    "title": cause["cause"],
+                    "detail": cause["explanation"],
+                    "evidence": "",
+                }
+                for cause in causes[:3]
+            ]
+        beginner_tip = str(payload.get("beginner_tip") or "").strip()
+        verification = _string_list(payload.get("verification"), 6)
+        checklist = _string_list(payload.get("checklist"), 8)
+        if not verification:
+            verification = [
+                "重新运行触发错误的命令，确认原来的错误消失。",
+                "补充一个最小回归用例，确保修复没有引入新问题。",
+            ]
+        if not beginner_tip:
+            beginner_tip = "先只改一处，再重新编译或运行；用新的错误信息验证你的假设。"
         focus_line = _as_int(payload.get("focus_line"), 0)
         focus_code = None
         if focus_line > 0 and code:
@@ -1203,9 +1235,12 @@ class KeryxService:
         return {
             "summary": summary,
             "likely_causes": causes,
+            "error_path": error_path,
             "fixes": _string_list(payload.get("fixes"), 8),
             "example": example,
-            "checklist": _string_list(payload.get("checklist"), 8),
+            "beginner_tip": beginner_tip,
+            "verification": verification,
+            "checklist": checklist,
             "focus_line": focus_line if focus_line > 0 else None,
             "focus_code": focus_code,
             "rule_id": "llm",

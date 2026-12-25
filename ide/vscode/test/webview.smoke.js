@@ -1,5 +1,5 @@
 /*
- * Real Chromium smoke test for the two Keryx webviews.
+ * Real Chromium smoke test for the Keryx webviews.
  *
  * It loads the same HTML/CSS/JS that the extension ships, serves it with the
  * production CSP, stubs acquireVsCodeApi, and exercises layout/interaction.
@@ -211,6 +211,107 @@ async function checkAgentComposer(browser, baseUrl) {
   console.log(`PASS assistant composer: default ${initial.promptHeight}px, ${initial.share} of panel`);
 }
 
+async function checkAssistantDiagnosis(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 1600 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.evaluate(() => {
+    window.postMessage({
+      type: "init",
+      theme: "dark",
+      workspaces: [{ name: "software_design", path: "D:\\TheSubmission\\software_design" }],
+      workspace: "D:\\TheSubmission\\software_design",
+      workbenchUrl: "",
+      editor: {
+        file: "int x = 10;.c",
+        path: "D:\\TheSubmission\\software_design\\codetest\\int x = 10;.c",
+        language: "cpp",
+        supported: true,
+        hasSelection: false,
+      },
+      status: { version: "test", provider: "llm" },
+    }, "*");
+  });
+  const data = {
+    summary: "第 10 行的 printf(add(x,y)); 位于函数外，编译器把它当成了函数原型。",
+    likely_causes: [
+      {
+        cause: "在文件顶层直接写函数调用语句",
+        confidence: 0.95,
+        explanation: "C 语言中可执行语句必须位于函数体内。",
+      },
+    ],
+    error_path: [
+      {
+        title: "编译器在文件顶层看到函数调用",
+        detail: "文件作用域只能放声明和定义。",
+        evidence: "C/C++(141)",
+      },
+      {
+        title: "于是它把代码当成函数原型",
+        detail: "参数列表里的 add(x,y) 没有类型。",
+        evidence: "报错聚焦在 printf(add(x,y));",
+      },
+    ],
+    fixes: [
+      "把 printf(...) 移进 int main(void)。",
+      "在文件顶部加入 #include <stdio.h>。",
+    ],
+    example: {
+      before: "printf(add(1, 2));",
+      after: "#include <stdio.h>\n\nint main(void) {\n    printf(\"%d\\n\", add(1, 2));\n    return 0;\n}",
+    },
+    beginner_tip: "C 语言不是脚本语言：文件顶层不能直接写执行语句。",
+    verification: ["重新编译，确认 C/C++(141) 消失。", "运行程序，确认输出 3。"],
+    checklist: ["检查是否还有别的顶层语句。"],
+    focus_line: 10,
+    focus_code: "printf(add(x,y));",
+  };
+  await page.evaluate((diagnosis) => {
+    window.postMessage({
+      type: "result",
+      mode: "diagnose",
+      data: diagnosis,
+      meta: { provider: "llm", model: "test-model", warnings: [], fallback: false },
+    }, "*");
+  }, data);
+  await page.waitForTimeout(120);
+  const view = await page.evaluate(() => ({
+    text: document.querySelector("#messages")?.innerText || "",
+    steps: document.querySelectorAll(".diag-step").length,
+    beforeLines: document.querySelectorAll(".diff-line.before").length,
+    afterLines: document.querySelectorAll(".diff-line.after").length,
+    tip: document.querySelector(".diag-tip")?.textContent || "",
+    fixes: document.querySelectorAll(".diag-fixes li").length,
+    verify: document.querySelectorAll(".diag-verify li").length,
+  }));
+  if (!view.text.includes("错误路径")) throw new Error("diagnosis error_path missing");
+  if (view.steps < 2) throw new Error("diagnosis path steps missing");
+  if (!view.text.includes("修改方法")) throw new Error("diagnosis fixes heading missing");
+  if (view.beforeLines < 1 || view.afterLines < 1) throw new Error("diagnosis diff missing");
+  if (!view.tip.includes("C 语言不是脚本语言")) throw new Error("beginner tip missing");
+  if (view.fixes < 2) throw new Error("diagnosis fixes missing");
+  if (view.verify < 3) throw new Error("diagnosis verification/checklist missing");
+  if (errors.length) throw new Error(`diagnosis console errors: ${errors.join(" | ")}`);
+  if (process.env.KERYX_UI_SCREENSHOT) {
+    await page
+      .screenshot({
+        path: path.join(__dirname, "..", "..", "..", "docs", "screenshots", "diagnosis.png"),
+        clip: { x: 0, y: 0, width: 620, height: 1120 },
+      })
+      .catch(() => {});
+  }
+  await context.close();
+  console.log("PASS assistant diagnosis: error path, beginner tip, GitHub-style diff and verification");
+}
+
 async function checkSymbolPanel(browser, baseUrl) {
   const context = await browser.newContext({ viewport: { width: 980, height: 760 } });
   await addStub(context);
@@ -372,6 +473,7 @@ async function checkSymbolPanel(browser, baseUrl) {
   const browser = await chromium.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
   try {
     await checkAgentComposer(browser, baseUrl);
+    await checkAssistantDiagnosis(browser, baseUrl);
     await checkSymbolPanel(browser, baseUrl);
   } finally {
     await browser.close();

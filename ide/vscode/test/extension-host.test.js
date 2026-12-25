@@ -36,9 +36,12 @@ exports.run = async function run() {
 
     const commands = await vscode.commands.getCommands(true);
     result.checks.commandRegistered = commands.includes("keryx.openSymbolInsight");
+    result.checks.diagnosisCommandRegistered = commands.includes("keryx.diagnoseFromDiagnostics");
     const config = vscode.workspace.getConfiguration("keryx");
     result.inlineCompletionTimeout = config.get("inlineCompletionTimeout");
     result.checks.inlineCompletionTimeout = (result.inlineCompletionTimeout || 0) >= 15000;
+    result.codeLensDefault = config.get("symbolCodeLens");
+    result.checks.codeLensDefaultOff = result.codeLensDefault === false;
     const health = await fetch("http://127.0.0.1:8000/api/health").then((response) =>
       response.json()
     );
@@ -66,6 +69,19 @@ exports.run = async function run() {
         hover.includes("打开完整上下文")
     );
 
+    const defaultLenses = await vscode.commands.executeCommand(
+      "vscode.executeCodeLensProvider",
+      document.uri
+    );
+    result.defaultKeryxCodeLens = (defaultLenses || []).filter((lens) =>
+      lens.command?.title?.includes("Keryx")
+    ).length;
+    result.checks.codeLensDefaultNoInjectedLines = result.defaultKeryxCodeLens === 0;
+
+    // CodeLens is opt-in now. Enable it explicitly to verify the provider still
+    // works, then remove the override so the package default stays testable.
+    await config.update("symbolCodeLens", true, vscode.ConfigurationTarget.Global);
+    await sleep(150);
     let lenses = [];
     for (let attempt = 0; attempt < 6; attempt += 1) {
       // The outline fetch is debounced for 600ms; querying faster would reset
@@ -82,6 +98,31 @@ exports.run = async function run() {
     const lensTitles = (lenses || []).map((lens) => lens.command?.title).filter(Boolean);
     result.codeLens = lensTitles.slice(0, 10);
     result.checks.codeLens = lensTitles.some((title) => title.includes("Keryx"));
+    await config.update("symbolCodeLens", undefined, vscode.ConfigurationTarget.Global);
+    await sleep(150);
+
+    const fakeCollection = vscode.languages.createDiagnosticCollection("keryx-host-test");
+    const fakeDiagnostic = new vscode.Diagnostic(
+      new vscode.Range(0, 0, 0, 1),
+      "存在正文时不允许未命名的原型参数",
+      vscode.DiagnosticSeverity.Error
+    );
+    fakeDiagnostic.source = "C/C++";
+    fakeDiagnostic.code = "C/C++(141)";
+    fakeCollection.set(document.uri, [fakeDiagnostic]);
+    await sleep(250);
+    const actions = await vscode.commands.executeCommand(
+      "vscode.executeCodeActionProvider",
+      document.uri,
+      fakeDiagnostic.range
+    );
+    result.diagnosisActions = (actions || [])
+      .map((action) => action.title || action.command?.title || "")
+      .filter(Boolean);
+    result.checks.diagnosisCodeAction = result.diagnosisActions.some((title) =>
+      title.includes("Keryx")
+    );
+    fakeCollection.dispose();
 
     await vscode.commands.executeCommand("keryx.openSymbolInsight", {
       path: samplePath,
