@@ -1,8 +1,8 @@
 {
   "name": "keryx",
   "displayName": "Keryx",
-  "description": "The herald of executable thought. 在 VS Code 中使用 Keryx：生成、补全、审查、跨文件项目检查、Vivado 工程诊断、单元测试、文档和错误诊断。",
-  "version": "1.8.7",
+  "description": "%keryx.nls.0%",
+  "version": "1.8.8",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {
@@ -41,168 +41,168 @@
     "commands": [
       {
         "command": "keryx.generate",
-        "title": "Keryx: 生成代码",
+        "title": "%keryx.nls.1%",
         "category": "Keryx"
       },
       {
         "command": "keryx.complete",
-        "title": "Keryx: 在光标处补全",
+        "title": "%keryx.nls.2%",
         "category": "Keryx"
       },
       {
         "command": "keryx.review",
-        "title": "Keryx: 审查选中代码",
+        "title": "%keryx.nls.3%",
         "category": "Keryx"
       },
       {
         "command": "keryx.tests",
-        "title": "Keryx: 为选中代码生成单元测试",
+        "title": "%keryx.nls.4%",
         "category": "Keryx"
       },
       {
         "command": "keryx.docs",
-        "title": "Keryx: 生成 API 文档",
+        "title": "%keryx.nls.5%",
         "category": "Keryx"
       },
       {
         "command": "keryx.explain",
-        "title": "Keryx: 解释选中代码",
+        "title": "%keryx.nls.6%",
         "category": "Keryx"
       },
       {
         "command": "keryx.diagnose",
-        "title": "Keryx: 诊断错误信息",
+        "title": "%keryx.nls.7%",
         "category": "Keryx"
       },
       {
         "command": "keryx.diagnoseFromDiagnostics",
-        "title": "Keryx: 分析当前文件的错误",
+        "title": "%keryx.nls.8%",
         "category": "Keryx"
       },
       {
         "command": "keryx.showProvider",
-        "title": "Keryx: 查看连接状态",
+        "title": "%keryx.nls.9%",
         "category": "Keryx"
       },
       {
         "command": "keryx.workspaceReview",
-        "title": "检查多个文件（跨文件）",
+        "title": "%keryx.nls.10%",
         "category": "Keryx",
         "icon": "$(files)"
       },
       {
         "command": "keryx.runProjectTests",
-        "title": "运行项目测试（需显式确认）",
+        "title": "%keryx.nls.11%",
         "category": "Keryx",
         "icon": "$(beaker)"
       },
       {
         "command": "keryx.vivadoReview",
-        "title": "检查当前 Vivado 工程",
+        "title": "%keryx.nls.12%",
         "category": "Keryx",
         "icon": "$(chip)"
       },
       {
         "command": "keryx.vivadoReports",
-        "title": "运行 Vivado 规则与时序检查",
+        "title": "%keryx.nls.13%",
         "category": "Keryx",
         "icon": "$(checklist)"
       },
       {
         "command": "keryx.openWorkbench",
-        "title": "打开 Keryx 助手",
+        "title": "%keryx.nls.14%",
         "category": "Keryx",
         "icon": "$(link-external)"
       },
       {
         "command": "keryx.openWorkbenchPanel",
-        "title": "在编辑器标签打开工作台",
+        "title": "%keryx.nls.15%",
         "category": "Keryx",
         "icon": "$(link-external)"
       },
       {
         "command": "keryx.openAssistantPanel",
-        "title": "在编辑器标签打开大助手",
+        "title": "%keryx.nls.16%",
         "category": "Keryx",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "keryx.openEditArea",
-        "title": "打开编辑区",
+        "title": "%keryx.nls.17%",
         "category": "Keryx",
         "icon": "$(edit)"
       },
       {
         "command": "keryx.loadEditAreaFiles",
-        "title": "载入文件到编辑区",
+        "title": "%keryx.nls.18%",
         "category": "Keryx",
         "icon": "$(file-add)"
       },
       {
         "command": "keryx.applyEditArea",
-        "title": "将 Keryx 修改载入文件",
+        "title": "%keryx.nls.19%",
         "category": "Keryx",
         "icon": "$(save)"
       },
       {
         "command": "keryx.checkFileFormat",
-        "title": "检查当前文件格式",
+        "title": "%keryx.nls.20%",
         "category": "Keryx"
       },
       {
         "command": "keryx.openSymbolInsight",
-        "title": "打开光标上下文",
+        "title": "%keryx.nls.21%",
         "category": "Keryx",
         "icon": "$(sparkle)"
       },
       {
         "command": "keryx.reindexWorkspace",
-        "title": "重建工作区代码索引",
+        "title": "%keryx.nls.22%",
         "category": "Keryx"
       },
       {
         "command": "keryx.diagnoseTerminal",
-        "title": "诊断最近一次终端错误",
+        "title": "%keryx.nls.23%",
         "category": "Keryx"
       },
       {
         "command": "keryx.askAtCursor",
-        "title": "Keryx: 在此处询问（内联）",
+        "title": "%keryx.nls.24%",
         "category": "Keryx"
       },
       {
         "command": "keryx.quickActions",
-        "title": "Keryx: 快捷操作",
+        "title": "%keryx.nls.25%",
         "category": "Keryx"
       },
       {
         "command": "keryx.quickExplain",
-        "title": "Keryx: 解释当前代码",
+        "title": "%keryx.nls.26%",
         "category": "Keryx"
       },
       {
         "command": "keryx.quickFix",
-        "title": "Keryx: 修复当前诊断",
+        "title": "%keryx.nls.27%",
         "category": "Keryx"
       },
       {
         "command": "keryx.quickTests",
-        "title": "Keryx: 生成当前代码测试",
+        "title": "%keryx.nls.28%",
         "category": "Keryx"
       },
       {
         "command": "keryx.quickDocs",
-        "title": "Keryx: 生成当前代码文档",
+        "title": "%keryx.nls.29%",
         "category": "Keryx"
       },
       {
         "command": "keryx.quickReview",
-        "title": "Keryx: 审查当前代码",
+        "title": "%keryx.nls.30%",
         "category": "Keryx"
       },
       {
         "command": "keryx.quickRewrite",
-        "title": "Keryx: 按指令改写当前代码",
+        "title": "%keryx.nls.31%",
         "category": "Keryx"
       }
     ],
@@ -313,19 +313,19 @@
         "keryx.endpoint": {
           "type": "string",
           "default": "http://127.0.0.1:8000",
-          "description": "Keryx 后端地址。"
+          "description": "%keryx.nls.32%"
         },
         "keryx.enableInlineCompletion": {
           "type": "boolean",
           "default": true,
-          "description": "启用内联补全。补全在停止输入后调用本地 FIM/指令模型。"
+          "description": "%keryx.nls.33%"
         },
         "keryx.inlineCompletionDelay": {
           "type": "number",
           "default": 300,
           "minimum": 0,
           "maximum": 5000,
-          "description": "内联补全的防抖延迟（毫秒）。"
+          "description": "%keryx.nls.34%"
         },
         "keryx.generatedCodeAction": {
           "type": "string",
@@ -334,43 +334,43 @@
             "insertAtCursor"
           ],
           "enumDescriptions": [
-            "生成结果在新文件中打开。",
-            "生成结果插入当前编辑器光标处或替换选区。"
+            "%keryx.nls.35%",
+            "%keryx.nls.36%"
           ],
           "default": "openNew",
-          "description": "“生成代码”命令完成后的处理方式。"
+          "description": "%keryx.nls.37%"
         },
         "keryx.workspaceOpenBrowser": {
           "type": "boolean",
           "default": true,
-          "description": "项目检查完成后自动在内置 Keryx 工作台打开结果（字段名保留兼容）。"
+          "description": "%keryx.nls.38%"
         },
         "keryx.inlineCompletionTimeout": {
           "type": "number",
           "default": 15000,
           "minimum": 500,
           "maximum": 30000,
-          "description": "内联补全的 HTTP 超时（毫秒）。3B FIM 冷启动约 6 秒，默认 15 秒；超过该时间不显示建议。"
+          "description": "%keryx.nls.39%"
         },
         "keryx.indexWorkspaceOnStartup": {
           "type": "boolean",
           "default": true,
-          "description": "启动时扫描当前工作区并上传代码索引，保存/打开文件时增量更新。"
+          "description": "%keryx.nls.40%"
         },
         "keryx.symbolHover": {
           "type": "boolean",
           "default": true,
-          "description": "在光标悬停时显示 Keryx 符号签名、文档和调用关系；悬停不调用大模型，也不会改变编辑器布局。"
+          "description": "%keryx.nls.41%"
         },
         "keryx.symbolCodeLens": {
           "type": "boolean",
           "default": false,
-          "description": "在顶层声明上方显示“Keryx 上下文”CodeLens。CodeLens 会占用编辑器的额外行，异步刷新时可能引起上下跳动；默认关闭，需要时再开启。"
+          "description": "%keryx.nls.42%"
         },
         "keryx.quickCodeLens": {
           "type": "boolean",
           "default": true,
-          "description": "在顶层函数/类上方显示 Keryx 快捷 CodeLens（解释、生成测试）。内联聊天和右键菜单始终可用。"
+          "description": "%keryx.nls.43%"
         },
         "keryx.uiLanguage": {
           "type": "string",
@@ -379,9 +379,9 @@
             "en"
           ],
           "default": "zh",
-          "description": "Keryx 界面与助手回答语言。切换后新的请求会用英文/中文生成说明；命令面板标题等 VS Code 原生 UI 由 VS Code 语言包控制。",
+          "description": "%keryx.nls.44%",
           "enumDescriptions": [
-            "中文",
+            "%keryx.nls.45%",
             "English"
           ]
         }
@@ -401,14 +401,14 @@
         {
           "type": "webview",
           "id": "keryx.workbench",
-          "name": "助手",
-          "contextualTitle": "Keryx 助手"
+          "name": "%keryx.nls.46%",
+          "contextualTitle": "%keryx.nls.47%"
         },
         {
           "type": "webview",
           "id": "keryx.editArea",
-          "name": "编辑区",
-          "contextualTitle": "Keryx 编辑区"
+          "name": "%keryx.nls.48%",
+          "contextualTitle": "%keryx.nls.49%"
         }
       ]
     },
@@ -423,36 +423,36 @@
         "id": "keryx.chat",
         "name": "keryx",
         "fullName": "Keryx",
-        "description": "Keryx 内联代码助手：解释、修复、测试、文档和诊断。",
+        "description": "%keryx.nls.50%",
         "isSticky": true,
         "commands": [
           {
             "name": "ask",
-            "description": "向 Keryx 提问，结合当前选区或文件回答。"
+            "description": "%keryx.nls.51%"
           },
           {
             "name": "explain",
-            "description": "解释当前选区或文件。"
+            "description": "%keryx.nls.52%"
           },
           {
             "name": "fix",
-            "description": "读取当前诊断并给出修复建议。"
+            "description": "%keryx.nls.53%"
           },
           {
             "name": "test",
-            "description": "为当前选区或函数生成测试。"
+            "description": "%keryx.nls.54%"
           },
           {
             "name": "doc",
-            "description": "为当前选区或函数生成文档。"
+            "description": "%keryx.nls.55%"
           },
           {
             "name": "review",
-            "description": "审查当前选区或文件。"
+            "description": "%keryx.nls.56%"
           },
           {
             "name": "rewrite",
-            "description": "按指令改写当前选区。"
+            "description": "%keryx.nls.57%"
           }
         ]
       }
