@@ -189,6 +189,9 @@ exports.run = async function run() {
     const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-workspace-edit-"));
     const workspaceSource = path.join(workspaceRoot, "workspace_sample.py");
     fs.writeFileSync(workspaceSource, "value = 3\n", "utf8");
+    const untitledBefore = vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter((tab) => String(tab.label).startsWith("Untitled")).length;
     await vscode.commands.executeCommand("keryx.editWorkspace", {
       files: [workspaceSource],
     });
@@ -198,6 +201,17 @@ exports.run = async function run() {
         document.uri.scheme === "untitled" && document.getText() === "value = 3\n"
     );
     result.checks.editWorkspaceCommand = Boolean(workspaceStaging);
+    const workspaceTabs = vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .map((tab) => String(tab.label));
+    result.editWorkspaceTabs = workspaceTabs.filter((label) =>
+      label.includes("Keryx 编辑区") || label.startsWith("Untitled")
+    );
+    result.checks.editWorkspacePanel = workspaceTabs.some((label) =>
+      label.includes("Keryx 编辑区")
+    );
+    result.checks.editWorkspaceNoBatchTabs =
+      workspaceTabs.filter((label) => label.startsWith("Untitled")).length <= untitledBefore;
     fs.rmSync(workspaceRoot, { recursive: true, force: true });
     fs.rmSync(editRoot, { recursive: true, force: true });
   } catch (error) {

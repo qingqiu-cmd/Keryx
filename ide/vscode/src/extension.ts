@@ -513,7 +513,7 @@ class KeryxAgentSession {
       type: "init",
       workspaces: this.workspaceItems(),
       workspace: this.currentWorkspace(),
-      workbenchUrl: `${endpoint}/`,
+      workbenchUrl: `${endpoint}/?keryx=${Date.now()}`,
       editor: this.editorInfo(),
       status,
       theme: this.currentTheme(),
@@ -1782,7 +1782,7 @@ function setWorkspaceDiagnostics(
 async function openWorkspaceSession(sessionId: string): Promise<void> {
   const url = `${getEndpoint().replace(/\/+$/, "")}/?workspace=${encodeURIComponent(
     sessionId
-  )}#workspace`;
+  )}&keryx=${Date.now()}#workspace`;
   if (!activeWorkbenchPanel) {
     vscode.window.showWarningMessage("Keryx：内置工作台面板尚未初始化。");
     return;
@@ -2498,7 +2498,10 @@ export function activate(context: vscode.ExtensionContext): void {
       );
       return;
     }
-    await editArea.loadFiles(files.map((file) => ({ path: file, root })));
+    await editArea.loadFiles(files.map((file) => ({ path: file, root })), {
+      open: false,
+      panel: true,
+    });
   });
   register("keryx.openWorkbenchPanel", () => runOpenWorkbenchPanel(output));
   register("keryx.openAssistantPanel", async () => {

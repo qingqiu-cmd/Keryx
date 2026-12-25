@@ -167,7 +167,10 @@ async def internal_exception_handler(request: Request, exc: Exception) -> JSONRe
 
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
-    return FileResponse(settings.static_dir / "index.html")
+    return FileResponse(
+        settings.static_dir / "index.html",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/favicon.svg", include_in_schema=False)

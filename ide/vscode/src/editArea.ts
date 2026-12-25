@@ -38,6 +38,7 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
   public static readonly viewType = "keryx.editArea";
 
   private view?: vscode.WebviewView;
+  private panel?: vscode.WebviewPanel;
   private readonly entries = new Map<string, StagedFile>();
   private readonly disposables: vscode.Disposable[] = [];
   private stateTimer: NodeJS.Timeout | undefined;
@@ -69,6 +70,8 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
   dispose(): void {
     if (this.stateTimer) clearTimeout(this.stateTimer);
     for (const disposable of this.disposables.splice(0)) disposable.dispose();
+    this.panel?.dispose();
+    this.panel = undefined;
     for (const entry of this.entries.values()) {
       void this.closeStagingTab(entry);
     }
@@ -76,7 +79,41 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
   }
 
   async show(): Promise<void> {
-    await this.revealView();
+    await this.openPanel();
+  }
+
+  async openPanel(): Promise<void> {
+    const media = vscode.Uri.joinPath(this.extensionUri, "media");
+    if (!this.panel) {
+      this.panel = vscode.window.createWebviewPanel(
+        "keryx.editAreaPanel",
+        "Keryx 编辑区",
+        vscode.ViewColumn.Beside,
+        {
+          enableScripts: true,
+          retainContextWhenHidden: true,
+          localResourceRoots: [media],
+        }
+      );
+      this.panel.webview.options = {
+        enableScripts: true,
+        localResourceRoots: [media],
+      };
+      this.panel.webview.html = this.renderHtml(this.panel.webview);
+      this.panel.webview.onDidReceiveMessage((message: Record<string, unknown>) => {
+        void this.handleViewMessage(message);
+      });
+      this.panel.onDidDispose(
+        () => {
+          this.panel = undefined;
+        },
+        undefined,
+        []
+      );
+    } else {
+      this.panel.reveal(vscode.ViewColumn.Beside, false);
+    }
+    this.postState();
   }
 
   resolveWebviewView(webviewView: vscode.WebviewView): void {
@@ -86,7 +123,7 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
       enableScripts: true,
       localResourceRoots: [media],
     };
-    webviewView.webview.html = this.renderHtml(webviewView);
+    webviewView.webview.html = this.renderHtml(webviewView.webview);
     webviewView.webview.onDidReceiveMessage((message: Record<string, unknown>) => {
       void this.handleViewMessage(message);
     });
@@ -96,21 +133,31 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
     this.postState();
   }
 
-  async loadFiles(files: EditSourceFile[]): Promise<void> {
+  async loadFiles(
+    files: EditSourceFile[],
+    options: { open?: boolean; panel?: boolean } = {}
+  ): Promise<void> {
+    const open = options.open ?? files.length === 1;
     let loaded = 0;
     for (const file of files) {
       try {
-        if (await this.addFile(file)) loaded += 1;
+        if (await this.addFile(file, open)) loaded += 1;
       } catch (error) {
         this.output.appendLine(`[edit-area] ${errorMessage(error)}`);
         void vscode.window.showWarningMessage(`Keryx：无法载入 ${file.path || "文件"}：${errorMessage(error)}`);
       }
     }
     if (loaded) {
-      await this.revealView();
+      if (options.panel) {
+        await this.openPanel();
+      } else {
+        await this.revealView();
+      }
       void vscode.window.showInformationMessage(
-        `Keryx：已载入 ${loaded} 个文件到修改稿。编辑后点击“将 Keryx 修改载入文件”写回原文件。`
+        `Keryx：已载入 ${loaded} 个文件到修改稿。在 Keryx 编辑区选择“打开修改稿”，编辑后点击“将 Keryx 修改载入文件”写回原文件。`
       );
+    } else if (options.panel) {
+      await this.openPanel();
     }
     this.postState();
   }
@@ -129,7 +176,9 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
       },
     });
     if (!uris?.length) return;
-    await this.loadFiles(uris.map((uri) => ({ path: uri.fsPath })));
+    await this.loadFiles(uris.map((uri) => ({ path: uri.fsPath })), {
+      panel: Boolean(this.panel),
+    });
   }
 
   async applyAll(): Promise<void> {
@@ -259,7 +308,7 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
     }
   }
 
-  private async addFile(file: EditSourceFile): Promise<boolean> {
+  private async addFile(file: EditSourceFile, show = true): Promise<boolean> {
     const sourcePath = this.resolveSourcePath(file);
     if (!sourcePath) return false;
     const sourceUri = vscode.Uri.file(sourcePath);
@@ -267,7 +316,7 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
       (entry) => entry.sourceUri.fsPath === sourceUri.fsPath
     );
     if (existing) {
-      await this.openEntry(existing.id);
+      if (show) await this.openEntry(existing.id);
       return false;
     }
     try {
@@ -301,10 +350,12 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
       applied: false,
     };
     this.entries.set(id, entry);
-    await vscode.window.showTextDocument(staging, {
-      preview: false,
-      viewColumn: vscode.ViewColumn.Beside,
-    });
+    if (show) {
+      await vscode.window.showTextDocument(staging, {
+        preview: false,
+        viewColumn: vscode.ViewColumn.Beside,
+      });
+    }
     return true;
   }
 
@@ -383,7 +434,6 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
   }
 
   private postState(): void {
-    if (!this.view) return;
     const files = [...this.entries.values()].map((entry) => ({
       id: entry.id,
       sourcePath: entry.sourcePath,
@@ -394,28 +444,34 @@ export class KeryxEditArea implements vscode.WebviewViewProvider, vscode.Disposa
       stagingOpen: entry.stagingOpen,
       lines: entry.currentText.split("\n").length,
     }));
-    this.view.description = files.length ? `${files.length} 个修改稿` : "";
-    void this.view.webview.postMessage({
+    const state = {
       type: "state",
       files,
       busy: this.busy,
       canApply: files.some((file) => file.dirty && file.stagingOpen && !file.applied),
-    });
+    };
+    if (this.view) {
+      this.view.description = files.length ? `${files.length} 个修改稿` : "";
+      void this.view.webview.postMessage(state);
+    }
+    if (this.panel) {
+      void this.panel.webview.postMessage(state);
+    }
   }
 
-  private renderHtml(view: vscode.WebviewView): string {
+  private renderHtml(webview: vscode.Webview): string {
     const media = vscode.Uri.joinPath(this.extensionUri, "media");
     const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-    const css = view.webview.asWebviewUri(vscode.Uri.joinPath(media, "agent.css")).toString();
-    const editCss = view.webview.asWebviewUri(vscode.Uri.joinPath(media, "edit-area.css")).toString();
-    const js = view.webview.asWebviewUri(vscode.Uri.joinPath(media, "edit-area.js")).toString();
-    const icon = view.webview.asWebviewUri(vscode.Uri.joinPath(media, "keryx-assistant.png")).toString();
+    const css = webview.asWebviewUri(vscode.Uri.joinPath(media, "agent.css")).toString();
+    const editCss = webview.asWebviewUri(vscode.Uri.joinPath(media, "edit-area.css")).toString();
+    const js = webview.asWebviewUri(vscode.Uri.joinPath(media, "edit-area.js")).toString();
+    const icon = webview.asWebviewUri(vscode.Uri.joinPath(media, "keryx-assistant.png")).toString();
     const template = fs.readFileSync(
       path.join(media.fsPath, "edit-area.html"),
       "utf8"
     );
     return template
-      .replace(/{{csp}}/g, view.webview.cspSource)
+      .replace(/{{csp}}/g, webview.cspSource)
       .replace(/{{nonce}}/g, nonce)
       .replace(/{{css}}/g, css)
       .replace(/{{editCss}}/g, editCss)
