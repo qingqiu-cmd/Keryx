@@ -16,20 +16,22 @@ from .analyzers.common import (
     sort_issues,
 )
 from .analyzers.review import review_code
-from .completion import complete_offline
+from .completion import complete_offline as _complete_offline
 from .completion_stats import CompletionStats
 from .completion_cache import CompletionCache
 from .config import Settings
 from .db import HistoryStore
-from .diagnose import diagnose_offline
-from .docgen import generate_docs_offline
-from .explain import explain_offline
+from .diagnose import diagnose_offline as _diagnose_offline
+from .docgen import generate_docs_offline as _generate_docs_offline
+from .explain import explain_offline as _explain_offline
 from .knowledge import format_knowledge, retrieve_knowledge
 from .llm import LLMClient, LLMError
-from .offline import detect_task, generate_offline
+from .offline import detect_task, generate_offline as _generate_offline
+from .offline_i18n import localize_offline, localize_warnings, translate_offline
+from .ui_language import current_ui_language
 from .policy import PRODUCT_PERMISSIONS
 from .static_tools import run_static_tools, tool_status
-from .testgen import generate_tests_offline
+from .testgen import generate_tests_offline as _generate_tests_offline
 from .vivado.bundle import create_ego1_bundle
 from .file_identity import evaluate as evaluate_file_identity
 from .fim import FimClient, FimError
@@ -112,6 +114,30 @@ def _looks_like_python_syntax_error(test_code: str) -> bool:
     except SyntaxError:
         return True
     return False
+
+
+def generate_offline(*args, **kwargs):
+    return localize_offline(_generate_offline(*args, **kwargs))
+
+
+def diagnose_offline(*args, **kwargs):
+    return localize_offline(_diagnose_offline(*args, **kwargs))
+
+
+def generate_docs_offline(*args, **kwargs):
+    return localize_offline(_generate_docs_offline(*args, **kwargs))
+
+
+def explain_offline(*args, **kwargs):
+    return localize_offline(_explain_offline(*args, **kwargs))
+
+
+def generate_tests_offline(*args, **kwargs):
+    return localize_offline(_generate_tests_offline(*args, **kwargs))
+
+
+def complete_offline(*args, **kwargs):
+    return localize_offline(_complete_offline(*args, **kwargs))
 
 
 class KeryxService:
@@ -1694,9 +1720,13 @@ class KeryxService:
         if provider == "offline":
             self._offline_warnings("workspace", warnings)
 
+        if current_ui_language() == "en":
+            data = localize_offline(data)
         languages = data.get("languages") or []
         history_language = languages[0] if len(languages) == 1 else "mixed"
         title = f"项目检查：{len(files)} 个文件"
+        if current_ui_language() == "en":
+            title = translate_offline(title)
         data, meta = self._finish(
             action="workspace",
             language=history_language,
@@ -1872,6 +1902,8 @@ class KeryxService:
         data, meta = stored
         data = dict(data)
         data["session_id"] = session_id
+        if current_ui_language() == "en":
+            data = localize_offline(data)
         return data, meta
 
     # ------------------------------------------------------------------

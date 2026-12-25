@@ -296,3 +296,40 @@ def test_missing_workspace_session_english_with_header(client):
     )
     assert response.status_code == 404
     assert "project session" in response.json()["detail"].lower()
+
+
+def test_offline_diagnosis_english_with_header(client):
+    import re
+
+    response = client.post(
+        "/api/diagnose",
+        json={
+            "error": "Traceback (most recent call last):\n  File \"app.py\", line 12\nNameError: name 'total' is not defined",
+            "code": "print(total)",
+            "language": "python",
+        },
+        headers={"X-Keryx-UI-Language": "en"},
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert "Most likely cause" in payload["summary"]
+    assert "undefined" in payload["likely_causes"][0]["cause"].lower()
+    assert payload["fixes"]
+    assert not re.search(r"[\u4e00-\u9fff]", str(payload["summary"]))
+    assert not re.search(r"[\u4e00-\u9fff]", str(payload["likely_causes"]))
+    assert not re.search(r"[\u4e00-\u9fff]", str(payload["fixes"]))
+    assert not re.search(r"[\u4e00-\u9fff]", str(payload["error_path"]))
+
+
+def test_offline_explain_english_with_header(client):
+    import re
+
+    response = client.post(
+        "/api/explain",
+        json={"code": "def add(a, b):\n    return a + b\n", "language": "python"},
+        headers={"X-Keryx-UI-Language": "en"},
+    )
+    assert response.status_code == 200
+    payload = response.json()["data"]
+    assert "function" in payload["summary"].lower() or "code" in payload["summary"].lower()
+    assert not re.search(r"[\u4e00-\u9fff]", payload["summary"])

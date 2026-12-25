@@ -357,3 +357,28 @@ def test_workspace_runs_node_syntax_checks(client):
         and issue.get("category") == "syntax"
         for issue in data["issues"]
     )
+
+
+def test_workspace_english_with_header(client):
+    import re
+
+    response = client.post(
+        "/api/workspace/review",
+        json={
+            "files": [
+                {"path": "pkg/main.py", "content": "from .utils import missing_name\n", "language": "auto"},
+                {"path": "pkg/utils.py", "content": "def real_name():\n    return 1\n", "language": "auto"},
+            ]
+        },
+        headers={"X-Keryx-UI-Language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    data = payload["data"]
+    assert data["summary"]
+    assert not re.search(r"[\u4e00-\u9fff]", data["summary"])
+    for item in data["issues"]:
+        for key in ("message", "detail", "suggestion", "evidence", "fix"):
+            value = item.get(key)
+            if isinstance(value, str):
+                assert not re.search(r"[\u4e00-\u9fff]", value), (key, value)
