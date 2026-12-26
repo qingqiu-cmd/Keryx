@@ -724,3 +724,10 @@
     display: none !important;
   }
 }
+
+
+/* Route A 2.5D final: sound state icons */
+.keryx-hero__icon-sound-on { display: none; }
+.keryx-hero[data-keryx-sound="on"] .keryx-hero__icon-sound-on { display: block; }
+.keryx-hero[data-keryx-sound="on"] .keryx-hero__icon-sound-off { display: none; }
+.keryx-hero[data-keryx-route="25d"] .keryx-hero__scene { cursor: default; touch-action: manipulation; }
