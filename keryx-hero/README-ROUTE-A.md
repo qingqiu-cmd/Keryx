@@ -27,6 +27,7 @@
 - 右上角 Sound 按钮是轻量、可访问的开关；`aria-label` 为“开启/关闭 Keryx 声音”，键盘可操作。
 - 状态存入 `localStorage`（key: `keryx.hero.sound`，值为 `on`/`off`）。有存储值时按存储值；首次无存储值时为静音。
 - 点击/按键/触摸首次解锁音频；若存储为 `on`，解锁后启动低音量潺潺流水；默认静音时即使解锁也不播放。
+- 若页面加载时 localStorage 已是 `on` 但音频尚未解锁：第一次点 Sound 只解锁并保持开启（不会误关），之后点击才静音。任何 pointerdown/keydown/touchstart 都会把页面视为已聚焦并解除失焦 gate。
 - 开启后仅播放低音量潺潺流水（WebAudio 合成；不是长段环境鸟鸣）。
 - 静音、Pause、页面不可见、窗口失焦时通过主音频 gate 立即静音并停止流水；恢复时按状态接续。
 - `prefers-reduced-motion`：默认仍静音，且不启动流水；控制器隐藏。

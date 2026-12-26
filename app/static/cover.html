@@ -1699,7 +1699,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     this.narrow = this.mobileMq ? this.mobileMq.matches : false;
     this.reduced = this.config.reducedMotion === 'static' || (this.reducedMq ? this.reducedMq.matches : false);
     this.highDpr = Math.min(global.devicePixelRatio || 1, this.narrow ? this.config.mobileMaxDpr : this.config.maxDpr);
-    this.focused = typeof doc.hasFocus === 'function' ? doc.hasFocus() : true;
+    this.focused = true;
     var storedSound = null;
     try {
       if (global.localStorage) storedSound = global.localStorage.getItem(this.config.audioStorageKey || 'keryx.hero.sound');
@@ -1799,9 +1799,9 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     this._bind(this.el, 'pointerleave', function () { self._onPointerLeave(); }, { passive: true });
     this._bind(this.el, 'pointercancel', function () { self._onPointerCancel(); }, { passive: true });
     this._bind(global, 'pointerup', function (e) { self._onPointerUp(e); }, { passive: true });
-    this._bind(global, 'pointerdown', function (e) { self._unlockAudio(e); }, { passive: true });
-    this._bind(global, 'keydown', function (e) { self._unlockAudio(e); }, { passive: true });
-    this._bind(global, 'touchstart', function (e) { self._unlockAudio(e); }, { passive: true });
+    this._bind(global, 'pointerdown', function (e) { self.focused = true; self._unlockAudio(e); }, { passive: true });
+    this._bind(global, 'keydown', function (e) { self.focused = true; self._unlockAudio(e); }, { passive: true });
+    this._bind(global, 'touchstart', function (e) { self.focused = true; self._unlockAudio(e); }, { passive: true });
     this._bind(global, 'blur', function () { self.focused = false; self._syncAmbience(); }, { passive: true });
     this._bind(global, 'focus', function () { self.focused = true; self._syncAmbience(); }, { passive: true });
   };
@@ -4204,6 +4204,14 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
   };
 
   KeryxHero.prototype._toggleSound = function () {
+    this.focused = true;
+    /* After a reload the stored state may be "on" while the browser still
+       blocks audio. The first click on an already-on button must unlock and
+       keep sound on, not mute it. */
+    if (this.soundOn && !this._audioUnlocked) {
+      this._unlockAudio();
+      return;
+    }
     this.soundOn = !this.soundOn;
     this._saveSoundPref();
     this._setSoundUI();
