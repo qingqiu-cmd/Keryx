@@ -73,6 +73,7 @@
       beak: { x: 0.63, y: 0.31 },
       noteInterval: 4600,
       noteBurst: 2,
+      birdInterval: 4600,
       noteLife: 2.5
     },
     kerkHome: { desktop: { x: 0.705, y: 0.255 }, narrow: { x: 0.53, y: 0.17 } },
@@ -912,6 +913,7 @@
       } else {
         this._setState('HEAD');
         this.headNextNoteAt = this.time + 1.8;
+        this.birdNextAt = this.time + 1.8;
         this._startLoop();
       }
       return;
@@ -1212,6 +1214,15 @@
     }
   };
 
+  KeryxHero.prototype._updateBirds = function (dt) {
+    if (this.reduced) return;
+    if (this.time >= this.birdNextAt) {
+      this._playBirdCall();
+      var interval = (this.config.head && (this.config.head.birdInterval || this.config.head.noteInterval)) || 4600;
+      this.birdNextAt = this.time + Math.max(1800, interval) / 1000;
+    }
+  };
+
   KeryxHero.prototype._initHeadMode = function () {
     this.kerk = null;
     this.fish = [];
@@ -1226,17 +1237,12 @@
     this.tap = null;
     this.headNoteSerial = 0;
     this.headNextNoteAt = this.time + 2.2;
+    this.birdNextAt = this.time + 2.2;
     this.state = this.reduced ? 'REDUCED' : 'HEAD';
     this.el.setAttribute('data-keryx-ready', 'false');
     this.el.setAttribute('data-keryx-mode', 'head');
     this.el.setAttribute('data-keryx-interactive', 'false');
     this._setState(this.state);
-    if (this.reduced) {
-      this._spawnHeadNoteGroup(true);
-      for (var i = 0; i < this.notes.length; i += 1) {
-        this.notes[i].age = this.notes[i].life * 0.30;
-      }
-    }
   };
 
   KeryxHero.prototype._drawHead = function (ctx) {
@@ -1543,8 +1549,7 @@
 
     this._updatePetals(dt);
     if (this.config.headOnly) {
-      this._updateHeadNotes(dt);
-      this._updateNotes(dt);
+      this._updateBirds(dt);
       return;
     }
     this._updateFish(dt);
@@ -2349,7 +2354,6 @@
     this._drawWaterLayer(fx);
     if (this.config.headOnly) {
       this._drawHead(fx);
-      this._drawNotes(fx);
       return;
     }
     this._drawKerk(fx);
@@ -3097,6 +3101,7 @@
       this.lastTimestamp = 0;
       this.headNoteSerial = 0;
       this.headNextNoteAt = this.time + 2.2;
+      this.birdNextAt = this.time + 2.2;
       this.el.setAttribute('data-keryx-interactive', 'false');
       this._setPlayingUI();
       this._draw();

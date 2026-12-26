@@ -17,11 +17,9 @@ const assetFiles = {
   sceneBackdrop: 'assets/keryx-night-pond.webp',
   sceneWaterMask: 'assets/keryx-night-pond-mask.webp',
   petalSprite: 'assets/petal-sheet.webp',
-  kerkIcon: 'assets/kerk-icon.webp',
-  /* Kerk head intentionally omitted: the final cover keeps the dynamic
-     night-pond background and the beak-position notes, with no right-side
-     Kerk or code fish. */
-  notesSheet: 'assets/kerk-route-a/notes.jpg'
+  kerkIcon: 'assets/kerk-icon.webp'
+  /* Kerk head and visual note sheets are intentionally omitted: the final
+     cover keeps the dynamic night-pond background and periodic bird calls. */
 };
 
 const mime = {
@@ -69,6 +67,7 @@ async function buildSingle(outFile, links) {
   /* Explicitly clear the head slot: the deep-merged defaults would otherwise
      still point at assets/kerk-head.webp (including in the split page). */
   assets.kerkHead = '';
+  assets.notesSheet = '';
   const cssInlined = css.replace(/url\("assets\/kerk-icon\.webp"\)/g, `url("${await dataUri('assets/kerk-icon.webp')}")`);
   const config = `window.KERYX_HERO_CONFIG = ${JSON.stringify({ headOnly: true, assets, links })};\n${queryHelper}`;
   const styles = `<style id="keryx-hero-component-css">\n${cssInlined}</style>`;
