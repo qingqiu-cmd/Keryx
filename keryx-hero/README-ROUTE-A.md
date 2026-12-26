@@ -3,59 +3,61 @@
 当前生产封面：`app/static/cover.html`（由 `node tools/build.mjs` 生成，部署后占据 `/`）。
 完整单文件 demo：`keryx-hero-demo.html`。拆分版：`index.html`。
 
-按最新方向收敛为：
+当前范围（按用户确认）：
 
-- 右侧无 Kerk 大头照；无动态翠鸟、无代码鱼、无捕鱼/俯冲/水面交互。
-- **动态音符画面已移除**（不再加载音符图，不绘制/排程任何音符）。
-- 保留当前夜景动态场景：背景图、花瓣、水面微光、鼠标花瓣视差。
-- 保留自然鸟鸣音效：默认开启，基准间隔 4.6s（约 3–6s 随机浮动），首声 2.2s；音量 `0.34`，克制不吵。
-- 新增潺潺溪流环境声：默认开启，与鸟鸣叠加模拟自然环境；`waterVolume=0.12`，音量克制。
-- 保留 Pause/Replay/Sound；Sound 默认开启。
-- 标题、CTA、顶部 K 印章、顶部静态像素 Kerk → GitHub 链接、SEO 均保留。
+- 保持纯夜景动态场景；**不恢复 Kerk、代码鱼、待机音符画面或捕鱼交互**。
+- 不做 Kerk 待机/捕鱼事件音频（IDLE_SING、俯冲、捕鱼收尾音等均未启用）。
+- 保留低音量潺潺流水背景；不再播放连续环境鸟鸣。
+- 声音按钮、默认静音、localStorage 状态、解锁后才可播放、失焦/不可见暂停、一键静音均为通用能力。
 
 ![Desktop](preview-desktop.jpg)
 
-## 生产构建实际加载
+![Storyboard](preview-storyboard.jpg)
 
-`assets` 只包含：
+## 画面
 
-- `keryx-night-pond.webp` 夜景背景
-- `keryx-night-pond-mask.webp` 水形遮罩
-- `petal-sheet.webp` 花瓣
-- `kerk-icon.webp` 顶部静态像素图标
-
-`kerkHead`、`notesSheet` 均明确为空；`assets/kerk-head*`、`assets/kerk-route-a/notes.jpg` 及旧动态 Kerk/代码鱼切图均保留为历史档案，不进入构建。顶部小像素 Kerk 是原有静态 GitHub 入口，位于左上角，不属于右侧动态元素。
+- 背景图、花瓣、水面微光、鼠标花瓣视差保留；无右侧 Kerk、无代码鱼、无音符。
+- 标题、CTA、顶部 K 印章、顶部静态像素 Kerk → GitHub 链接、SEO 均保留。
+- 生产构建只加载：`keryx-night-pond.webp`、`keryx-night-pond-mask.webp`、`petal-sheet.webp`、`kerk-icon.webp`。
+- `kerkHead`、`notesSheet` 明确为空；旧的 Kerk/代码鱼/音符素材保留为历史档案，不进入构建。
 
 ## 声音
 
-- `sound: true`，`volume: 0.34`。
-- 自然鸟鸣用 WebAudio 生成：2–4 音节、随机音高/声像/颤音，偶尔双鸟回应；不是外部音频文件。
-- 每 4.6s 触发一次，首声 2.2s；Pause 会暂停排程，Replay 会重排。
-- 浏览器自动播放策略下，首次点击/按键/触摸后真正出声；之后正常。Sound 默认开启，可静音；`?sound=0` 可强制关闭。
-- 视觉音符已完全移除；不再需要音符 sheet。
+- **默认静音**：首次进入页面不会自动出声，遵守浏览器 autoplay。
+- 右上角 Sound 按钮是轻量、可访问的开关；`aria-label` 为“开启/关闭 Keryx 声音”，键盘可操作。
+- 状态存入 `localStorage`（key: `keryx.hero.sound`，值为 `on`/`off`）。有存储值时按存储值；首次无存储值时为静音。
+- 点击/按键/触摸首次解锁音频；若存储为 `on`，解锁后启动低音量潺潺流水；默认静音时即使解锁也不播放。
+- 开启后仅播放低音量潺潺流水（WebAudio 合成；不是长段环境鸟鸣）。
+- 静音、Pause、页面不可见、窗口失焦时通过主音频 gate 立即静音并停止流水；恢复时按状态接续。
+- `prefers-reduced-motion`：默认仍静音，且不启动流水；控制器隐藏。
+- 不加载外部音频；没有 Kerk 事件音。所有 Kerk 音频映射在当前范围被明确关闭。
 
-## 其它参数
+### 音频参数
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `headOnly` | `true` | 生产 scene/audio 容器模式（无 Kerk head、无鱼） |
-| `assets.kerkHead` | `''` | 明确关闭大头照 |
-| `assets.notesSheet` | `''` | 明确关闭视觉音符 |
-| `head.birdInterval` | 4600ms | 鸟鸣间隔 |
-| `sound` / `volume` | true / .34 | 默认开启；可静音 |
-| `waterVolume` | .12 | 流水相对音量；最终约等于 `volume × waterVolume` |
-| `water` / `petalSprite` | 沿用 | 背景动态未改 |
+| `mutedDefault` | `true` | 首次无 localStorage 时静音 |
+| `audioStorageKey` | `keryx.hero.sound` | 声音状态存储 key |
+| `masterVolume` | .34 | 总音量 |
+| `waterVolume` | .12 | 潺潺流水相对音量 |
+| `chirpVolume` / `dingVolume` | .70 / .60 | 为将来 Kerk 事件音频预留；当前不触发 |
+| `useSynthFallback` | `true` | 当前音频全部 WebAudio 合成 |
+| `audioAssets` | 空路径 | 未来可放短鸟鸣/水滴/叮等文件；当前未加载 |
+| `synthesized stream` | 高通 480Hz + 中/高频带通层 + 随机小气泡 | 低音量，无低频河流轰鸣 |
+
+### 未接入的 Kerk 事件音
+
+当前封面无 Kerk/代码鱼，因此以下映射按确认结果不启用：`IDLE_SING` 短鸟鸣、`IDLE_WING` 拍翅、单击出水滴、双击俯冲风声/点水叮/收尾鸟鸣。若以后恢复动态 Kerk，可接 `assets/audio/` 下的短文件（见 `assets/audio/SOURCES.md`），当前代码已保留 `chirpVolume`、`dingVolume`、`audioAssets`、`useSynthFallback` 参数位。
 
 ## 验收
 
-- [x] 无右侧 Kerk 大头照；无动态翠鸟、无代码鱼。
-- [x] 无任何动态音符画面；音符图不加载。
-- [x] 背景、花瓣、水面微光保持；鼠标花瓣视差保留。
-- [x] 鸟鸣约每 3–6s 触发（基准 4.6s），首声 2.2s；Sound 默认开启、音量 .34；可静音。
-- [x] 潺潺溪流默认开启；Pause、Sound 静音、页面不可见时停止，恢复后接续。
-- [x] Pause/Replay/Sound 正常；减弱动态为静态（无鸟鸣排程）。
-- [x] 标题、CTA、顶部 K 印章和 GitHub 图标不被遮挡。
-- [x] 1920/1280/760/390 均无布局重叠。
+- [x] 默认静音；按钮默认 `aria-pressed=false`，aria-label“开启 Keryx 声音”。
+- [x] 首次交互解锁音频；存储为 on 时可播放低音量流水；存储为 off/无存储时保持静音。
+- [x] localStorage `on/off` 持久化；不写入真实用户之外的第三方。
+- [x] 静音/失焦/不可见立即 gate 到 0；恢复后按状态接续。
+- [x] 无 Kerk 音频、无代码鱼、无视觉音符；无连续环境鸟鸣。
+- [x] 移动端 tap 可解锁/切换；Pause/Replay/Sound 保留。
+- [x] 背景动态与 1920/1280/760/390 布局不回归。
 
 ## 构建
 
@@ -70,4 +72,4 @@ node tools/build.mjs
 - `index.html`：拆分版
 - `../app/static/cover.html`：生产封面
 
-旧的 3D/动态 Route A 说明见 `README.md`；生产不加载。
+音频来源与可替换文件见 `assets/audio/SOURCES.md`；当前无任何第三方音频文件。

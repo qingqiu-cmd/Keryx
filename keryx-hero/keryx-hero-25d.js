@@ -100,9 +100,16 @@
     catchDuration: 0.30,
     riseDuration: 0.78,
     returnDuration: 0.34,
-    sound: true,
+    sound: false,
     volume: 0.34,
     waterVolume: 0.12,
+    masterVolume: 0.34,
+    chirpVolume: 0.70,
+    dingVolume: 0.60,
+    mutedDefault: true,
+    useSynthFallback: true,
+    audioAssets: { chirp: '', ding: '', wing: '', drop: '', splash: '', whoosh: '' },
+    audioStorageKey: 'keryx.hero.sound',
     maxDpr: 2,
     mobileMaxDpr: 1.5,
     lowPower: 'auto'
@@ -750,7 +757,9 @@
     this.dpr = 1;
     this.narrow = false;
     this.audioCtx = null;
+    this._audioMaster = null;
     this._audioUnlocked = false;
+    this.focused = true;
     this._waterGain = null;
     this._waterGain2 = null;
     this._waterGain3 = null;
@@ -808,6 +817,17 @@
     this.narrow = this.mobileMq ? this.mobileMq.matches : false;
     this.reduced = this.config.reducedMotion === 'static' || (this.reducedMq ? this.reducedMq.matches : false);
     this.highDpr = Math.min(global.devicePixelRatio || 1, this.narrow ? this.config.mobileMaxDpr : this.config.maxDpr);
+    this.focused = typeof doc.hasFocus === 'function' ? doc.hasFocus() : true;
+    var storedSound = null;
+    try {
+      if (global.localStorage) storedSound = global.localStorage.getItem(this.config.audioStorageKey || 'keryx.hero.sound');
+    } catch (error) {
+      storedSound = null;
+    }
+    if (storedSound === 'on') this.soundOn = true;
+    else if (storedSound === 'off') this.soundOn = false;
+    else this.soundOn = this.config.mutedDefault === false;
+    if (this.reduced) this.soundOn = false;
     this.state = this.reduced ? 'REDUCED' : 'IDLE';
     this.el.setAttribute('data-keryx-route', '25d');
     this.el.setAttribute('data-keryx-sound', 'off');
@@ -833,8 +853,8 @@
     this.el.setAttribute('data-keryx-sound', on ? 'on' : 'off');
     if (this.soundButton) {
       this.soundButton.setAttribute('aria-pressed', on ? 'true' : 'false');
-      this.soundButton.setAttribute('aria-label', on ? 'Mute sound' : 'Enable sound');
-      this.soundButton.setAttribute('title', on ? 'Mute sound' : 'Enable sound');
+      this.soundButton.setAttribute('aria-label', on ? '关闭 Keryx 声音' : '开启 Keryx 声音');
+      this.soundButton.setAttribute('title', on ? '关闭 Keryx 声音' : '开启 Keryx 声音');
     }
     if (this.soundLabel) this.soundLabel.textContent = on ? 'Sound' : 'Sound';
   };
@@ -900,6 +920,8 @@
     this._bind(global, 'pointerdown', function (e) { self._unlockAudio(e); }, { passive: true });
     this._bind(global, 'keydown', function (e) { self._unlockAudio(e); }, { passive: true });
     this._bind(global, 'touchstart', function (e) { self._unlockAudio(e); }, { passive: true });
+    this._bind(global, 'blur', function () { self.focused = false; self._syncAmbience(); }, { passive: true });
+    this._bind(global, 'focus', function () { self.focused = true; self._syncAmbience(); }, { passive: true });
   };
 
   KeryxHero.prototype._isUI = function (target) {
@@ -1563,7 +1585,6 @@
 
     this._updatePetals(dt);
     if (this.config.headOnly) {
-      this._updateBirds(dt);
       this._updateWaterBubbles();
       return;
     }
@@ -2907,14 +2928,36 @@
      Controls / sound
      ------------------------------------------------------------------------ */
 
+  KeryxHero.prototype._audioGateOn = function () {
+    return !!(this.soundOn && this._audioUnlocked && !this.reduced && !this.paused && this.inView && this.visible && this.focused);
+  };
+
+  KeryxHero.prototype._updateAudioGate = function () {
+    if (!this._audioMaster || !this.audioCtx) return;
+    try {
+      this._audioMaster.gain.value = this._audioGateOn() ? 1 : 0;
+    } catch (error) {}
+  };
+
+  KeryxHero.prototype._saveSoundPref = function () {
+    try {
+      if (global.localStorage) global.localStorage.setItem(this.config.audioStorageKey || 'keryx.hero.sound', this.soundOn ? 'on' : 'off');
+    } catch (error) {}
+  };
+
   KeryxHero.prototype._ensureAudio = function () {
     if (this.audioCtx) return this.audioCtx;
     var AC = global.AudioContext || global.webkitAudioContext;
     if (!AC) return null;
     try {
       this.audioCtx = new AC();
+      var bus = this.audioCtx.createGain();
+      bus.gain.value = this._audioGateOn() ? 1 : 0;
+      bus.connect(this.audioCtx.destination);
+      this._audioMaster = bus;
     } catch (error) {
       this.audioCtx = null;
+      this._audioMaster = null;
     }
     return this.audioCtx;
   };
@@ -2931,7 +2974,7 @@
       var t = ac.currentTime;
       var master = ac.createGain();
       master.gain.value = Math.max(0, Math.min(1, this.config.volume == null ? 0.12 : this.config.volume));
-      master.connect(ac.destination);
+      master.connect(this._audioMaster || ac.destination);
       if (kind === 'ding') {
         var o1 = ac.createOscillator();
         var o2 = ac.createOscillator();
@@ -3013,7 +3056,7 @@
       source.connect(hp);
       hp.connect(lp);
       lp.connect(gain);
-      gain.connect(ac.destination);
+      gain.connect(this._audioMaster || ac.destination);
 
       var source2 = ac.createBufferSource();
       source2.buffer = buffer;
@@ -3027,7 +3070,7 @@
       gain2.gain.value = 0.0001;
       source2.connect(bp2);
       bp2.connect(gain2);
-      gain2.connect(ac.destination);
+      gain2.connect(this._audioMaster || ac.destination);
 
       var source3 = ac.createBufferSource();
       source3.buffer = buffer;
@@ -3041,7 +3084,7 @@
       gain3.gain.value = 0.0001;
       source3.connect(bp3);
       bp3.connect(gain3);
-      gain3.connect(ac.destination);
+      gain3.connect(this._audioMaster || ac.destination);
 
       var lfo = ac.createOscillator();
       var lfoGain = ac.createGain();
@@ -3081,7 +3124,7 @@
   };
 
   KeryxHero.prototype._startWater = function () {
-    if (!this.soundOn || this.reduced || this.paused || !this.inView || !this.visible) return;
+    if (!this.soundOn || this.reduced || this.paused || !this.inView || !this.visible || !this.focused) return;
     var ac = this._ensureAudio();
     if (!ac) return;
     if (ac.state === 'suspended') {
@@ -3091,7 +3134,7 @@
     if (!this._audioUnlocked) return;
     ac = this._ensureWater();
     if (!ac || !this._waterGain) return;
-    var base = Math.max(0, Math.min(1, this.config.volume == null ? 0.34 : this.config.volume));
+    var base = Math.max(0, Math.min(1, this.config.masterVolume == null ? (this.config.volume == null ? 0.34 : this.config.volume) : this.config.masterVolume));
     var target = base * Math.max(0, Math.min(1, this.config.waterVolume == null ? 0.12 : this.config.waterVolume));
     var t = ac.currentTime;
     try {
@@ -3141,7 +3184,7 @@
     var ac = this._ensureAudio();
     if (!ac || ac.state !== 'running') return;
     try {
-      var base = Math.max(0, Math.min(1, this.config.volume == null ? 0.34 : this.config.volume)) *
+      var base = Math.max(0, Math.min(1, this.config.masterVolume == null ? (this.config.volume == null ? 0.34 : this.config.volume) : this.config.masterVolume)) *
         Math.max(0, Math.min(1, this.config.waterVolume == null ? 0.12 : this.config.waterVolume));
       var t = ac.currentTime + 0.01;
       var dur = 0.028 + Math.random() * 0.055;
@@ -3161,9 +3204,9 @@
         var pan = ac.createStereoPanner();
         pan.pan.value = (Math.random() - 0.5) * 0.9;
         g.connect(pan);
-        pan.connect(ac.destination);
+        pan.connect(this._audioMaster || ac.destination);
       } else {
-        g.connect(ac.destination);
+        g.connect(this._audioMaster || ac.destination);
       }
       o.start(t);
       o.stop(t + dur + 0.02);
@@ -3171,11 +3214,12 @@
   };
 
   KeryxHero.prototype._syncAmbience = function () {
-    if (this.soundOn && this._audioUnlocked && !this.reduced && !this.paused && this.inView && this.visible) {
+    if (this.soundOn && this._audioUnlocked && !this.reduced && !this.paused && this.inView && this.visible && this.focused) {
       this._startWater();
     } else {
       this._stopWater();
     }
+    this._updateAudioGate();
   };
 
   KeryxHero.prototype._playBirdCall = function () {
@@ -3209,9 +3253,9 @@
           pan = ac.createStereoPanner();
           pan.pan.value = (Math.random() - 0.5) * 0.8;
           master.connect(pan);
-          pan.connect(ac.destination);
+          pan.connect(this._audioMaster || ac.destination);
         } else {
-          master.connect(ac.destination);
+          master.connect(this._audioMaster || ac.destination);
         }
         var pattern = patterns[Math.floor(Math.random() * patterns.length)];
         var when = phraseStart;
@@ -3257,7 +3301,7 @@
   };
 
   KeryxHero.prototype._unlockAudio = function (event) {
-    if (!this.soundOn || this._audioUnlocked) return;
+    if (this._audioUnlocked) return;
     if (event && event.target && event.target.closest && event.target.closest('[data-keryx-sound]')) return;
     var ac = this._ensureAudio();
     if (!ac) return;
@@ -3266,41 +3310,39 @@
       try {
         ac.resume().then(function () {
           self._audioUnlocked = true;
+          self._updateAudioGate();
           self._syncAmbience();
-          if (self.soundOn) self._playBirdCall();
         }).catch(function () {});
       } catch (error) {}
     } else {
       this._audioUnlocked = true;
-      this._playBirdCall();
+      this._updateAudioGate();
+      this._syncAmbience();
     }
   };
 
   KeryxHero.prototype._toggleSound = function () {
-    if (this.soundOn && !this._audioUnlocked) {
-      var locked = this._ensureAudio();
-      if (locked && locked.state === 'suspended') {
-        this._unlockAudio();
-        return;
-      }
-    }
     this.soundOn = !this.soundOn;
+    this._saveSoundPref();
     this._setSoundUI();
-    if (!this.soundOn) this._stopWater();
-    if (this.soundOn) {
-      var self = this;
-      var ac = this._ensureAudio();
-      if (ac && ac.state === 'suspended') {
-        try {
-          ac.resume().then(function () {
-            self._audioUnlocked = true;
-            if (self.soundOn) self._playBirdCall();
-          }).catch(function () {});
-        } catch (error) {}
-      } else if (ac) {
-        this._audioUnlocked = true;
-        this._playBirdCall();
-      }
+    if (!this.soundOn) {
+      this._stopWater();
+      this._updateAudioGate();
+      return;
+    }
+    var self = this;
+    var ac = this._ensureAudio();
+    if (ac && ac.state === 'suspended') {
+      try {
+        ac.resume().then(function () {
+          self._audioUnlocked = true;
+          self._updateAudioGate();
+          self._syncAmbience();
+        }).catch(function () {});
+      } catch (error) {}
+    } else if (ac) {
+      this._audioUnlocked = true;
+      this._updateAudioGate();
     }
     this._syncAmbience();
   };
