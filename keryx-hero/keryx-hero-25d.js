@@ -1,6 +1,8 @@
 /* ==========================================================================
-   Keryx Hero — Route A 2.5D final
-   Sprite-based kingfisher, interactive code fish, water-clipped effects.
+   Keryx Hero — Route A 2.5D final / head-only scene
+   Static Kerk bust from the supplied art on the right; background, petals and
+   water shimmer stay alive; periodic notes leave the beak. The dynamic Kerk
+   and code-fish path is kept only as an opt-in legacy mode.
 
    The uploaded multi-frame sheets are sliced and matted at runtime. Each
    storyboard image has a pure dark background and a watermark at the bottom;
@@ -18,7 +20,7 @@
   if (!doc) return;
 
   var TAU = Math.PI * 2;
-  var VERSION = '3.0.0';
+  var VERSION = '4.0.0';
   var SCRIPT_URL = doc.currentScript && doc.currentScript.src ? doc.currentScript.src : '';
   var SCRIPT_BASE = '';
   try {
@@ -32,11 +34,16 @@
 
   var DEFAULTS = {
     assetBase: '',
+    /* The production cover is the static big-head scene: no animated Kerk
+       and no code fish. Set headOnly:false to use the previous interactive
+       sprites when their full asset set is supplied. */
+    headOnly: true,
     assets: {
       sceneBackdrop: 'assets/keryx-night-pond.webp',
       sceneWaterMask: 'assets/keryx-night-pond-mask.webp',
       petalSprite: 'assets/petal-sheet.webp',
       kerkIcon: 'assets/kerk-icon.webp',
+      kerkHead: 'assets/kerk-head.webp',
       kerkHero: 'assets/kerk-route-a/hero.jpg',
       turnSheet: 'assets/kerk-route-a/turn-sheet.jpg',
       diveSheet: 'assets/kerk-route-a/dive-sheet.jpg',
@@ -57,9 +64,20 @@
     /* The tiny Kerk size. The source sheets are high-resolution, so display
        height is deliberately small. */
     kerkHeight: { desktop: 200, narrow: 108 },
+    /* Large right-side Kerk bust. Width fractions are of the viewport; the
+       rendered height follows the cutout aspect ratio. */
+    head: {
+      desktop: { width: 0.50, right: 0.04, top: 0.15, maxHeight: 0.72 },
+      narrow: { width: 0.95, right: 0.03, top: 0.09, maxHeight: 0.42 },
+      fallbackAspect: 1.62,
+      beak: { x: 0.63, y: 0.31 },
+      noteInterval: 4600,
+      noteBurst: 2,
+      noteLife: 2.5
+    },
     kerkHome: { desktop: { x: 0.705, y: 0.255 }, narrow: { x: 0.53, y: 0.17 } },
     fishHeight: { desktop: 58, narrow: 36 },
-    noteHeight: { desktop: 36, narrow: 26 },
+    noteHeight: { desktop: 58, narrow: 38 },
     maxFish: 4,
     initialFish: 1,
     fishFollow: { stiffness: 55, damping: 10, spacingX: 20, spacingY: 7 },
@@ -821,6 +839,7 @@
   };
 
   KeryxHero.prototype._canInteract = function () {
+    if (this.config.headOnly) return false;
     return !!(this.ready && !this.paused && !this.reduced && this.inView && this.visible);
   };
 
@@ -881,6 +900,18 @@
 
   KeryxHero.prototype._onReducedChange = function () {
     this.reduced = this.config.reducedMotion === 'static' || (this.reducedMq ? this.reducedMq.matches : false);
+    if (this.config.headOnly) {
+      if (this.reduced) {
+        this._setState('REDUCED');
+        this._stopLoop();
+        this._draw();
+      } else {
+        this._setState('HEAD');
+        this.headNextNoteAt = this.time + 1.8;
+        this._startLoop();
+      }
+      return;
+    }
     if (this.reduced) {
       this._setState(this.state === 'IDLE' ? 'REDUCED' : this.state);
       this._stopLoop();
@@ -943,11 +974,13 @@
     var self = this;
     var assets = this.config.assets || {};
     var base = this.config.assetBase || '';
-    var keys = [
-      'sceneBackdrop', 'sceneWaterMask', 'petalSprite', 'kerkIcon',
-      'kerkHero', 'turnSheet', 'diveSheet', 'idleSheet', 'notesSheet',
-      'rippleDing', 'codeFishSheet', 'waterRipplesSheet'
-    ];
+    var keys = this.config.headOnly
+      ? ['sceneBackdrop', 'sceneWaterMask', 'petalSprite', 'kerkIcon', 'kerkHead', 'notesSheet']
+      : [
+          'sceneBackdrop', 'sceneWaterMask', 'petalSprite', 'kerkIcon',
+          'kerkHero', 'turnSheet', 'diveSheet', 'idleSheet', 'notesSheet',
+          'rippleDing', 'codeFishSheet', 'waterRipplesSheet'
+        ];
     var jobs = keys.map(function (key) {
       return loadImage(assets[key], base).then(function (image) {
         self.images[key] = image || null;
@@ -970,7 +1003,8 @@
       scene: this.images.sceneBackdrop || null,
       sceneWaterMask: this.images.sceneWaterMask || null,
       petal: makePetalSheet(this.images.petalSprite) || null,
-      kerkIcon: this.images.kerkIcon || null
+      kerkIcon: this.images.kerkIcon || null,
+      kerkHead: this.images.kerkHead || null
     };
 
     function build(key, spec, erase) {
@@ -985,6 +1019,33 @@
         if (ref && ref.h) sheet.scale = spec.targetHeight / ref.h;
       }
       return sheet;
+    }
+
+    if (this.config.headOnly) {
+      this.sheets = {
+        notes: build('notesSheet', SHEET_SPECS.notesSheet, null)
+      };
+      this.art.kerkHead = this.images.kerkHead || null;
+      if (!this.art.petal) this.art.petal = this._buildPetalFallback();
+      if (this.art.scene && this.art.sceneWaterMask) {
+        try {
+          var sw0 = 320;
+          var sh0 = 180;
+          var maskCanvas0 = makeCanvas(sw0, sh0);
+          var mctx0 = maskCanvas0.getContext('2d');
+          mctx0.drawImage(this.art.sceneWaterMask, 0, 0, sw0, sh0);
+          this.sceneMaskSample = {
+            w: sw0,
+            h: sh0,
+            data: mctx0.getImageData(0, 0, sw0, sh0).data
+          };
+        } catch (error) {
+          this.sceneMaskSample = null;
+        }
+      } else {
+        this.sceneMaskSample = null;
+      }
+      return;
     }
 
     this.sheets = {
@@ -1023,6 +1084,23 @@
   KeryxHero.prototype._onAssetsReady = function () {
     this._resize(true);
     this._initPetals();
+    if (this.config.headOnly) {
+      this._initHeadMode();
+      this.ready = true;
+      this.el.setAttribute('data-keryx-ready', 'true');
+      this.el.setAttribute('data-keryx-interactive', 'false');
+      this.el.setAttribute('data-keryx-motion', this.reduced ? 'reduce' : 'auto');
+      this._setPlayingUI();
+      this._draw();
+      this._setRevealed(true);
+      if (this.reduced) {
+        this.playing = false;
+        this._setPlayingUI();
+        return;
+      }
+      this._startLoop();
+      return;
+    }
     this._resetToIdle();
     this._seedInitialFish();
     this.ready = true;
@@ -1039,6 +1117,160 @@
       return;
     }
     this._startLoop();
+  };
+
+  /* ------------------------------------------------------------------------
+     Static big-head mode
+     ------------------------------------------------------------------------ */
+
+  KeryxHero.prototype._makeHeadLayout = function () {
+    if (!this.config.headOnly) return null;
+    var w = this.width;
+    var h = this.height;
+    var narrow = this.narrow;
+    var hcfg = this.config.head || {};
+    var cfg = narrow ? (hcfg.narrow || hcfg.desktop) : hcfg.desktop;
+    if (!cfg) cfg = narrow ? DEFAULTS.head.narrow : DEFAULTS.head.desktop;
+    var image = this.art && this.art.kerkHead;
+    var iw = image ? (image.naturalWidth || image.width) : 0;
+    var ih = image ? (image.naturalHeight || image.height) : 0;
+    var aspect = (iw && ih) ? iw / ih : (hcfg.fallbackAspect || 1.62);
+    var height = Math.min((w * (cfg.width || 0.48)) / aspect, h * (cfg.maxHeight || 0.72));
+    var width = height * aspect;
+    var top = h * (cfg.top == null ? 0.15 : cfg.top);
+    var right = w * (cfg.right == null ? 0.04 : cfg.right);
+    if (narrow) {
+      top = Math.max(top, 64);
+      var contentTop = h;
+      try {
+        var er = this.el.getBoundingClientRect();
+        var cr = this.content ? this.content.getBoundingClientRect() : null;
+        if (cr) contentTop = cr.top - er.top;
+      } catch (error) {
+        contentTop = h;
+      }
+      var available = contentTop - top - 18;
+      if (available > 80 && height > available) {
+        height = available;
+        width = height * aspect;
+      }
+    }
+    var x = w - right - width;
+    if (!narrow && x < w * 0.46) {
+      x = w * 0.46;
+      width = w - right - x;
+      height = width / aspect;
+    }
+    return { x: x, y: top, w: width, h: height, aspect: aspect };
+  };
+
+  KeryxHero.prototype._headBeakPoint = function () {
+    var r = this.headLayout;
+    if (!r) return null;
+    var b = (this.config.head && this.config.head.beak) || { x: 0.63, y: 0.31 };
+    return { x: r.x + r.w * b.x, y: r.y + r.h * b.y };
+  };
+
+  KeryxHero.prototype._spawnHeadNoteGroup = function (freeze) {
+    if (!this.sheets.notes || !this.sheets.notes.frames.length) return;
+    var at = this._headBeakPoint();
+    if (!at) return;
+    var frames = this.sheets.notes.frames.length;
+    var order = [0, 2, 1, 3];
+    var burst = Math.max(1, this.config.head && this.config.head.noteBurst ? this.config.head.noteBurst : 2);
+    var r = this.headLayout;
+    for (var i = 0; i < burst; i += 1) {
+      var index = order[(this.headNoteSerial || 0) % order.length];
+      this.headNoteSerial = (this.headNoteSerial || 0) + 1;
+      this.notes.push({
+        x: at.x + (i - (burst - 1) / 2) * r.w * 0.028 + (Math.random() - 0.5) * r.w * 0.012,
+        y: at.y + (Math.random() - 0.5) * r.h * 0.022,
+        vx: 9 + Math.random() * 13,
+        vy: -(22 + Math.random() * 16),
+        age: 0,
+        life: 2.2 + Math.random() * 0.6,
+        frame: Math.min(frames - 1, index),
+        rot: (Math.random() - 0.5) * 0.24,
+        spin: (Math.random() - 0.5) * 0.55,
+        phase: Math.random() * TAU,
+        scale: 0.82 + Math.random() * 0.25
+      });
+    }
+    if (this.notes.length > 14) this.notes.splice(0, this.notes.length - 14);
+    if (!freeze) this._playTone('sing');
+  };
+
+  KeryxHero.prototype._updateHeadNotes = function (dt) {
+    if (this.reduced) return;
+    if (this.time >= this.headNextNoteAt) {
+      this._spawnHeadNoteGroup(false);
+      this.headNextNoteAt = this.time + Math.max(1800, (this.config.head && this.config.head.noteInterval) || 4600) / 1000;
+    }
+  };
+
+  KeryxHero.prototype._initHeadMode = function () {
+    this.kerk = null;
+    this.fish = [];
+    this.ripples = [];
+    this.bubbles = [];
+    this.splashes = [];
+    this.checks = [];
+    this.goldParticles = [];
+    this.notes = [];
+    this.pendingSingle = null;
+    this.lastTap = null;
+    this.tap = null;
+    this.headNoteSerial = 0;
+    this.headNextNoteAt = this.time + 2.2;
+    this.state = this.reduced ? 'REDUCED' : 'HEAD';
+    this.el.setAttribute('data-keryx-ready', 'false');
+    this.el.setAttribute('data-keryx-mode', 'head');
+    this.el.setAttribute('data-keryx-interactive', 'false');
+    this._setState(this.state);
+    if (this.reduced) {
+      this._spawnHeadNoteGroup(true);
+      for (var i = 0; i < this.notes.length; i += 1) {
+        this.notes[i].age = this.notes[i].life * 0.30;
+      }
+    }
+  };
+
+  KeryxHero.prototype._drawHead = function (ctx) {
+    var head = this.art && this.art.kerkHead;
+    var r = this.headLayout;
+    if (!head || !r) return;
+    var cx = r.x + r.w * 0.57;
+    var cy = r.y + r.h * 0.42;
+    var rad = Math.max(r.w, r.h) * 0.62;
+    var glow = ctx.createRadialGradient(cx, cy, rad * 0.05, cx, cy, rad);
+    glow.addColorStop(0, 'rgba(34, 211, 238, 0.15)');
+    glow.addColorStop(0.45, 'rgba(34, 211, 238, 0.06)');
+    glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = glow;
+    ctx.fillRect(r.x - r.w * 0.18, r.y - r.h * 0.16, r.w * 1.36, r.h * 1.42);
+    var warm = ctx.createRadialGradient(
+      r.x + r.w * 0.66, r.y + r.h * 0.31, 0,
+      r.x + r.w * 0.66, r.y + r.h * 0.31, r.w * 0.30
+    );
+    warm.addColorStop(0, 'rgba(245, 185, 66, 0.08)');
+    warm.addColorStop(1, 'rgba(245, 185, 66, 0)');
+    ctx.fillStyle = warm;
+    ctx.fillRect(r.x + r.w * 0.30, r.y, r.w * 0.8, r.h * 0.68);
+    ctx.restore();
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(1, 8, 11, 0.58)';
+    ctx.shadowBlur = 42;
+    ctx.shadowOffsetY = 22;
+    ctx.globalAlpha = 0.88;
+    ctx.drawImage(head, r.x, r.y, r.w, r.h);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.97;
+    ctx.drawImage(head, r.x, r.y, r.w, r.h);
+    ctx.restore();
   };
 
   KeryxHero.prototype._buildPetalFallback = function () {
@@ -1120,6 +1352,7 @@
     this.fishHeight = fishCfg;
     this.noteHeight = noteCfg;
     this.petalCount = narrow ? 9 : 16;
+    this.headLayout = this.config.headOnly ? this._makeHeadLayout() : null;
   };
 
   KeryxHero.prototype._resize = function (force) {
@@ -1143,6 +1376,10 @@
     this._makeLayout();
     if (this.ready) {
       this._reflowPetals(oldW, oldH);
+      if (this.config.headOnly) {
+        this._draw();
+        return;
+      }
       this._clampAllFish();
       if (this.state !== 'IDLE' && this.state !== 'REDUCED') {
         this._resetToIdle();
@@ -1301,6 +1538,11 @@
     this.pointer.y = clamp(this.pointer.y, -1, 1);
 
     this._updatePetals(dt);
+    if (this.config.headOnly) {
+      this._updateHeadNotes(dt);
+      this._updateNotes(dt);
+      return;
+    }
     this._updateFish(dt);
     this._updateKerk(dt);
     this._updateNotes(dt);
@@ -2071,7 +2313,8 @@
   }
 
   KeryxHero.prototype._draw = function () {
-    if (!this.ready || !this.ctx || !this.fxCtx || !this.kerk) return;
+    if (!this.ready || !this.ctx || !this.fxCtx) return;
+    if (!this.config.headOnly && !this.kerk) return;
     var w = this.width;
     var h = this.height;
     var dpr = this.dpr;
@@ -2100,6 +2343,11 @@
     fx.globalCompositeOperation = 'source-over';
     fx.clearRect(0, 0, w, h);
     this._drawWaterLayer(fx);
+    if (this.config.headOnly) {
+      this._drawHead(fx);
+      this._drawNotes(fx);
+      return;
+    }
     this._drawKerk(fx);
     this._drawNotes(fx);
     this._drawChecks(fx);
@@ -2457,6 +2705,7 @@
   };
 
   KeryxHero.prototype._onPointerDown = function (event) {
+    if (this.config.headOnly) return;
     if (!this.ready) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     var pt = this._eventPoint(event);
@@ -2478,6 +2727,7 @@
     var pt = this._eventPoint(event);
     if (!pt) return;
     this._setPointerFromPoint(pt);
+    if (this.config.headOnly) return;
     if (this.tap && this.tap.id === event.pointerId) {
       var dx = pt.x - this.tap.x;
       var dy = pt.y - this.tap.y;
@@ -2608,6 +2858,7 @@
   };
 
   KeryxHero.prototype._onPointerUp = function (event) {
+    if (this.config.headOnly) return;
     if (!this.ready) return;
     var down = this.tap;
     if (!down) return;
@@ -2718,6 +2969,20 @@
 
   KeryxHero.prototype._replay = function () {
     if (!this.ready || this.reduced) return;
+    if (this.config.headOnly) {
+      this.notes = [];
+      this.paused = false;
+      this.playing = true;
+      this.time = 0;
+      this.lastTimestamp = 0;
+      this.headNoteSerial = 0;
+      this.headNextNoteAt = this.time + 2.2;
+      this.el.setAttribute('data-keryx-interactive', 'false');
+      this._setPlayingUI();
+      this._draw();
+      this._startLoop();
+      return;
+    }
     this._clearPendingSingle();
     this._clearLastTap();
     this.notes = [];
@@ -2746,6 +3011,7 @@
   KeryxHero.prototype.getFish = function () { return this.fish.length; };
 
   KeryxHero.prototype.triggerWaterTap = function (x, y) {
+    if (this.config.headOnly) return false;
     if (!this.ready) return false;
     var pt = { x: x, y: y };
     if (!this._isWater(x, y)) return false;

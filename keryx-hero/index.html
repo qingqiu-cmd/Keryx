@@ -134,15 +134,13 @@
 </section>
   </main>
 <script>
-window.KERYX_HERO_CONFIG = {"assets":{"sceneBackdrop":"assets/keryx-night-pond.webp","sceneWaterMask":"assets/keryx-night-pond-mask.webp","petalSprite":"assets/petal-sheet.webp","kerkIcon":"assets/kerk-icon.webp","kerkHero":"assets/kerk-route-a/hero.jpg","turnSheet":"assets/kerk-route-a/turn-sheet.jpg","diveSheet":"assets/kerk-route-a/dive-sheet.jpg","idleSheet":"assets/kerk-route-a/idle-sheet.jpg","notesSheet":"assets/kerk-route-a/notes.jpg","rippleDing":"assets/kerk-route-a/ripple-ding.jpg","codeFishSheet":"assets/kerk-route-a/code-fish.jpg","waterRipplesSheet":"assets/kerk-route-a/water-ripples.jpg"},"links":{"enter":"http://127.0.0.1:8000/workspace/#generate","docs":"http://127.0.0.1:8000/api/docs"}};
+window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"assets/keryx-night-pond.webp","sceneWaterMask":"assets/keryx-night-pond-mask.webp","petalSprite":"assets/petal-sheet.webp","kerkIcon":"assets/kerk-icon.webp","notesSheet":"assets/kerk-route-a/notes.jpg"},"links":{"enter":"http://127.0.0.1:8000/workspace/#generate","docs":"http://127.0.0.1:8000/api/docs"}};
 (function () {
   var q = new URLSearchParams(location.search);
   var cfg = window.KERYX_HERO_CONFIG || (window.KERYX_HERO_CONFIG = {});
   if (q.get('motion') === 'static') cfg.reducedMotion = 'static';
   if (q.get('autoplay') === '0') cfg.autoplay = false;
   if (q.get('sound') === '1') cfg.sound = true;
-  if (q.get('beak') === 'yellow') cfg.beakColor = 'yellow';
-  if (q.get('beak') === 'black') cfg.beakColor = 'black';
   if (q.get('fallback') === '1') cfg.assets = {};
 })();
 </script>

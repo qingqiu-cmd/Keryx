@@ -11,19 +11,17 @@ const css = await read('keryx-hero.css');
 const js = await read('keryx-hero-25d.js');
 const template = await read('demo.template.html');
 
+/* The production cover is the static Kerk big-head scene. The old Route A
+   Kerk sheets / code fish are deliberately not inlined any more. */
 const assetFiles = {
   sceneBackdrop: 'assets/keryx-night-pond.webp',
   sceneWaterMask: 'assets/keryx-night-pond-mask.webp',
   petalSprite: 'assets/petal-sheet.webp',
   kerkIcon: 'assets/kerk-icon.webp',
-  kerkHero: 'assets/kerk-route-a/hero.jpg',
-  turnSheet: 'assets/kerk-route-a/turn-sheet.jpg',
-  diveSheet: 'assets/kerk-route-a/dive-sheet.jpg',
-  idleSheet: 'assets/kerk-route-a/idle-sheet.jpg',
-  notesSheet: 'assets/kerk-route-a/notes.jpg',
-  rippleDing: 'assets/kerk-route-a/ripple-ding.jpg',
-  codeFishSheet: 'assets/kerk-route-a/code-fish.jpg',
-  waterRipplesSheet: 'assets/kerk-route-a/water-ripples.jpg'
+  /* Kerk head intentionally omitted: the final cover keeps the dynamic
+     night-pond background and the beak-position notes, with no right-side
+     Kerk or code fish. */
+  notesSheet: 'assets/kerk-route-a/notes.jpg'
 };
 
 const mime = {
@@ -50,8 +48,6 @@ const queryHelper = `(function () {
   if (q.get('motion') === 'static') cfg.reducedMotion = 'static';
   if (q.get('autoplay') === '0') cfg.autoplay = false;
   if (q.get('sound') === '1') cfg.sound = true;
-  if (q.get('beak') === 'yellow') cfg.beakColor = 'yellow';
-  if (q.get('beak') === 'black') cfg.beakColor = 'black';
   if (q.get('fallback') === '1') cfg.assets = {};
 })();`;
 
@@ -69,8 +65,11 @@ const demoScript = `(function () {
 async function buildSingle(outFile, links) {
   const assets = {};
   for (const [key, rel] of Object.entries(assetFiles)) assets[key] = await dataUri(rel);
+  /* Explicitly clear the head slot: the deep-merged defaults would otherwise
+     still point at assets/kerk-head.webp (including in the split page). */
+  assets.kerkHead = '';
   const cssInlined = css.replace(/url\("assets\/kerk-icon\.webp"\)/g, `url("${await dataUri('assets/kerk-icon.webp')}")`);
-  const config = `window.KERYX_HERO_CONFIG = ${JSON.stringify({ assets, links })};\n${queryHelper}`;
+  const config = `window.KERYX_HERO_CONFIG = ${JSON.stringify({ headOnly: true, assets, links })};\n${queryHelper}`;
   const styles = `<style id="keryx-hero-component-css">\n${cssInlined}</style>`;
   const scripts = `<script id="keryx-hero-25d-js">\n${js}</script>\n<script>\n${demoScript}\n</script>`;
   const html = template
@@ -89,16 +88,9 @@ async function buildSplit() {
     sceneWaterMask: 'assets/keryx-night-pond-mask.webp',
     petalSprite: 'assets/petal-sheet.webp',
     kerkIcon: 'assets/kerk-icon.webp',
-    kerkHero: 'assets/kerk-route-a/hero.jpg',
-    turnSheet: 'assets/kerk-route-a/turn-sheet.jpg',
-    diveSheet: 'assets/kerk-route-a/dive-sheet.jpg',
-    idleSheet: 'assets/kerk-route-a/idle-sheet.jpg',
-    notesSheet: 'assets/kerk-route-a/notes.jpg',
-    rippleDing: 'assets/kerk-route-a/ripple-ding.jpg',
-    codeFishSheet: 'assets/kerk-route-a/code-fish.jpg',
-    waterRipplesSheet: 'assets/kerk-route-a/water-ripples.jpg'
+    notesSheet: 'assets/kerk-route-a/notes.jpg'
   };
-  const config = `window.KERYX_HERO_CONFIG = ${JSON.stringify({ assets: paths, links: DEMO_LINKS })};\n${queryHelper}`;
+  const config = `window.KERYX_HERO_CONFIG = ${JSON.stringify({ headOnly: true, assets: paths, links: DEMO_LINKS })};\n${queryHelper}`;
   const styles = '<link rel="stylesheet" href="./keryx-hero.css">';
   const scripts = '<script src="./keryx-hero-25d.js"></script>\n<script>\n' + demoScript + '\n</script>';
   const html = template
