@@ -117,19 +117,6 @@
       </svg>
       <span>Replay</span>
     </button>
-    <button type="button" class="keryx-hero__control" data-keryx-sound aria-label="开启 Keryx 声音" aria-pressed="false" title="开启 Keryx 声音">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2.5 6.2h2.3L7.6 4v8L4.8 9.8H2.5Z" fill="currentColor"/>
-        <g class="keryx-hero__icon-sound-on" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
-          <path d="M9.4 5.4a3.5 3.5 0 0 1 0 5.2"/>
-          <path d="M11.2 3.8a5.7 5.7 0 0 1 0 8.4"/>
-        </g>
-        <g class="keryx-hero__icon-sound-off" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
-          <path d="m9.5 6 3.2 4m0-4-3.2 4"/>
-        </g>
-      </svg>
-      <span data-keryx-sound-label>Sound</span>
-    </button>
   </div>
 </section>
   </main>
@@ -140,8 +127,6 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"assets/ke
   var cfg = window.KERYX_HERO_CONFIG || (window.KERYX_HERO_CONFIG = {});
   if (q.get('motion') === 'static') cfg.reducedMotion = 'static';
   if (q.get('autoplay') === '0') cfg.autoplay = false;
-  if (q.get('sound') === '1') cfg.sound = true;
-  if (q.get('sound') === '0') cfg.sound = false;
   if (q.get('fallback') === '1') cfg.assets = {};
 })();
 </script>
