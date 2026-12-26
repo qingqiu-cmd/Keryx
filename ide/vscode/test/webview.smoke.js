@@ -494,6 +494,19 @@ async function checkSymbolPanel(browser, baseUrl) {
   if (value.aiDisabled) throw new Error("AI button should be enabled after insight");
   if (value.status !== "已就绪") throw new Error(`unexpected status: ${value.status}`);
 
+  await send({ type: "language", value: "en" });
+  await page.waitForTimeout(80);
+  value = await state();
+  if (value.kind !== "Function") throw new Error(`English kind label missing: ${value.kind}`);
+  if (value.status !== "Ready") throw new Error(`English status missing: ${value.status}`);
+  if ((await page.title()) !== "Keryx Symbol Context") throw new Error("English panel title missing");
+  const englishSection = await page.locator('details[data-section="symbol"] summary span').first().innerText();
+  if (englishSection !== "Current symbol") throw new Error(`English section label missing: ${englishSection}`);
+  await send({ type: "language", value: "zh" });
+  await page.waitForTimeout(80);
+  value = await state();
+  if (value.kind !== "函数" || value.status !== "已就绪") throw new Error("Chinese labels were not restored");
+
   const withErrors = {
     ...fixture.data,
     file_diagnostics: [
@@ -631,7 +644,7 @@ async function checkSymbolPanel(browser, baseUrl) {
   });
   await page.waitForTimeout(60);
   const fallback = await page.evaluate(() => document.querySelector("#ai-content")?.innerText || "");
-  if (!fallback.includes("未配置模型")) throw new Error("AI fallback warning missing");
+  if (fallback.includes("未配置模型")) throw new Error("AI fallback warning should not be displayed");
 
   await page.keyboard.press("Escape");
   await page.waitForTimeout(30);

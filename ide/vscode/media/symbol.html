@@ -68,7 +68,6 @@
         <details class="insight-section" data-section="ai">
           <summary><span>AI 解读</span><span class="section-meta" id="ai-meta">按需生成</span></summary>
           <div class="section-body">
-            <p class="muted">模型解读只在需要时生成，可取消；结果必须人工复核。</p>
             <div class="ai-actions">
               <button class="btn primary" id="ai-run" type="button">生成 AI 解读</button>
               <button class="btn" id="ai-cancel" type="button" hidden>取消</button>
@@ -76,14 +75,9 @@
             <div id="ai-content"></div>
           </div>
         </details>
-        <ul class="note-list" id="notes"></ul>
       </div>
     </main>
 
-    <footer class="symbol-footer">
-      <span id="footer-provider">确定性分析</span>
-      <span class="footer-note">悬停不调用大模型；模型输出不可信，请人工复核。</span>
-    </footer>
   </div>
   <script nonce="{{nonce}}" src="{{js}}"></script>
 </body>

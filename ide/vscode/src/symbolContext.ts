@@ -430,6 +430,11 @@ export class SymbolContextController implements vscode.Disposable {
     this.disposables.push(
       vscode.window.onDidChangeActiveColorTheme(() => {
         this.postToPanel({ type: "theme", value: this.currentTheme() });
+      }),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (!event.affectsConfiguration("keryx.uiLanguage")) return;
+        if (this.panel) this.panel.title = this.panelTitle();
+        this.postToPanel({ type: "language", value: this.currentLanguage() });
       })
     );
   }
@@ -489,6 +494,16 @@ export class SymbolContextController implements vscode.Disposable {
         this.scheduleFollow(event.textEditor);
       })
     );
+  }
+
+  private currentLanguage(): "zh" | "en" {
+    return vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh") === "en"
+      ? "en"
+      : "zh";
+  }
+
+  private panelTitle(): string {
+    return this.currentLanguage() === "en" ? "Keryx Symbol Context" : "Keryx 光标上下文";
   }
 
   private currentTheme(): "dark" | "light" {
@@ -559,7 +574,7 @@ export class SymbolContextController implements vscode.Disposable {
       const media = vscode.Uri.joinPath(this.deps.extensionUri, "media");
       this.panel = vscode.window.createWebviewPanel(
         "keryx.symbolContext",
-        "Keryx 光标上下文",
+        this.panelTitle(),
         vscode.ViewColumn.Beside,
         {
           enableScripts: true,
@@ -626,6 +641,7 @@ export class SymbolContextController implements vscode.Disposable {
         type: "init",
         theme: this.currentTheme(),
         follow: this.follow,
+        language: this.currentLanguage(),
       });
       if (this.target) await this.refreshDeterministic();
       return;
