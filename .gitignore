@@ -41,5 +41,5 @@ ide/vscode/test/extension-host-result.json
 /vivado.jou
 /vivado.log
 
-# Local visual prototypes
-keryx-hero*/
+# Local visual prototypes (keep the production keryx-hero cover tracked)
+keryx-hero-lookdev*/

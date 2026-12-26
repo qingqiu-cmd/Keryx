@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06131A">
+  <meta name="description" content="Keryx is a local-first, project-aware AI coding workbench for code generation, review, tests, explanations and multi-file project checks. VS Code extension, FastAPI backend and web workbench.">
+  <meta name="author" content="Keryx">
+  <meta name="robots" content="index, follow">
+  <meta name="application-name" content="Keryx">
+  <title>Keryx — The herald of executable thought. | Local-first AI coding workbench</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/static/favicon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Keryx">
+  <meta property="og:title" content="Keryx — The herald of executable thought.">
+  <meta property="og:description" content="Local-first, project-aware AI coding workbench: generate, review, test, explain and check multi-file projects.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/qingqiu-cmd/Keryx/main/docs/cover-og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Keryx interactive cover: a jade kingfisher over a night pond with the Keryx title and links to the workbench and GitHub.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Keryx — The herald of executable thought.">
+  <meta name="twitter:description" content="Local-first, project-aware AI coding workbench.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/qingqiu-cmd/Keryx/main/docs/cover-og.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Keryx",
+    "alternateName": "Keryx Code Herald",
+    "description": "Local-first, project-aware AI coding workbench with code generation, completion, review, explanation, unit tests, API docs, diagnostics, multi-file project checks and Vivado project support.",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Windows, macOS, Linux",
+    "codeRepository": "https://github.com/qingqiu-cmd/Keryx",
+    "sameAs": "https://github.com/qingqiu-cmd/Keryx",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+  <style>
+    /* DEMO-ONLY page reset. The component itself never styles html, body or main. */
+    html { background: #06131A; }
+    body { margin: 0; min-height: 100vh; background: #06131A; }
+    main { display: block; }
+  </style>
+<link rel="stylesheet" href="./keryx-hero.css">
+</head>
+<body>
+  <main>
+<section class="keryx-hero" data-keryx-hero data-keryx-revealed="false" aria-label="Keryx — Code Herald" lang="en">
+  <noscript>
+    <style>
+      .keryx-hero .keryx-hero__content > * {
+        opacity: 1 !important;
+        transform: none !important;
+        pointer-events: auto !important;
+      }
+      .keryx-hero .keryx-hero__controls { display: none !important; }
+    </style>
+  </noscript>
+
+  <div class="keryx-hero__scene" aria-hidden="true">
+    <canvas class="keryx-hero__canvas" width="1600" height="900"></canvas>
+    <canvas class="keryx-hero__bird-canvas" width="1600" height="900"></canvas>
+    <canvas class="keryx-hero__fx-canvas" width="1600" height="900"></canvas>
+    <div class="keryx-hero__veil"></div>
+  </div>
+
+  <div class="keryx-hero__content">
+    <div class="keryx-hero__mark">
+      <a class="keryx-hero__seal" href="/workspace/#generate" data-keryx-link="enter" aria-label="Enter Keryx" title="Enter Keryx">
+      <svg viewBox="0 0 64 64" focusable="false" aria-hidden="true">
+        <path class="keryx-hero__seal-frame" d="M9 3h46v6h6v46h-6v6H9v-6H3V9h6Z"/>
+        <path class="keryx-hero__seal-inner" d="M13 13h38v38H13z"/>
+        <g shape-rendering="crispEdges">
+          <path class="keryx-hero__seal-stem" d="M14 14h5v5h-5zM19 14h5v5h-5zM14 19h5v5h-5zM19 19h5v5h-5zM14 24h5v5h-5zM19 24h5v5h-5zM14 29h5v5h-5zM19 29h5v5h-5zM14 34h5v5h-5zM19 34h5v5h-5zM14 39h5v5h-5zM19 39h5v5h-5zM14 44h5v5h-5zM19 44h5v5h-5z"/>
+          <path class="keryx-hero__seal-arm" d="M44 14h5v5h-5zM39 19h5v5h-5zM34 24h5v5h-5zM24 29h5v5h-5zM29 29h5v5h-5zM34 34h5v5h-5zM39 39h5v5h-5zM44 44h5v5h-5z"/>
+          <path class="keryx-hero__seal-accent" d="M48 18h3v3h-3z"/>
+        </g>
+        <path class="keryx-hero__seal-corner" d="M9 9h4v4H9zm42 0h4v4h-4zM9 51h4v4H9zm42 0h4v4h-4z"/>
+      </svg>
+      </a>
+      <a class="keryx-hero__bird-mark" href="https://github.com/qingqiu-cmd/Keryx" target="_blank" rel="noopener noreferrer" aria-label="Keryx on GitHub" title="Keryx on GitHub"></a>
+    </div>
+
+    <h1 class="keryx-hero__title">KERYX</h1>
+    <p class="keryx-hero__subtitle">CODE HERALD</p>
+    <p class="keryx-hero__slogan">The herald of executable thought.</p>
+
+    <div class="keryx-hero__actions">
+      <!-- The build adds workbench URLs; standalone demos may override them via window.KERYX_HERO_CONFIG.links. -->
+      <a class="keryx-hero__cta" href="/workspace/#generate" data-keryx-cta="enter">
+        <span>Enter Keryx</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2.2 8h10.7M9 4.1 12.9 8 9 11.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+      <a class="keryx-hero__cta keryx-hero__cta--ghost" href="/api/docs" data-keryx-cta="docs">View Docs</a>
+    </div>
+  </div>
+
+  <div class="keryx-hero__controls" role="group" aria-label="Hero animation controls">
+    <button type="button" class="keryx-hero__control" data-keryx-pause aria-label="Pause animation">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <g class="keryx-hero__icon-pause" fill="currentColor">
+          <rect x="4" y="3" width="2.4" height="10" rx=".45"/>
+          <rect x="9.6" y="3" width="2.4" height="10" rx=".45"/>
+        </g>
+        <path class="keryx-hero__icon-play" d="M5.3 3.2 12 8l-6.7 4.8Z" fill="currentColor"/>
+      </svg>
+      <span data-keryx-pause-label>Pause</span>
+    </button>
+    <button type="button" class="keryx-hero__control" data-keryx-replay aria-label="Replay animation">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M13 8a5 5 0 1 1-1.45-3.53M13 2.7V5.9H9.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Replay</span>
+    </button>
+  </div>
+</section>
+  </main>
+<script>
+window.KERYX_HERO_CONFIG = {"assets":{},"links":{"enter":"http://127.0.0.1:8000/workspace/#generate","docs":"http://127.0.0.1:8000/api/docs"}};
+(function () {
+  var q = new URLSearchParams(location.search);
+  var cfg = window.KERYX_HERO_CONFIG || (window.KERYX_HERO_CONFIG = {});
+  if (q.get('fallback') === '1') {
+    cfg.assets = {
+      sceneBackdrop: '',
+      sceneWaterMask: '',
+      bambooBg: '',
+      peachForeground: '',
+      kerkFallback: '',
+      pondBase: '',
+      waterMask: '',
+      rippleSprite: '',
+      waterRipples: '',
+      petalSprite: '',
+      kingfisherSpriteSheet: '',
+      codeFish: '',
+      kMark: ''
+    };
+  }
+  if (q.has('autoplay')) cfg.autoplay = q.get('autoplay') !== '0';
+  if (q.has('loop')) cfg.loop = q.get('loop') !== '0';
+  if (q.has('idle')) cfg.idleDelay = Number(q.get('idle'));
+  if (q.get('motion') === 'static') cfg.reducedMotion = 'static';
+  if (q.get('render') === '2d') cfg.use3D = false;
+})();
+</script>
+<script src="./keryx-hero-3d.js"></script>
+<script src="./keryx-hero.js"></script>
+<script>
+(function () {
+  /* DEMO ONLY: stop placeholder CTA links from jumping when no target exists.
+     In production, replace the href values in the markup with real URLs. */
+  document.addEventListener('click', function (event) {
+    var link = event.target && event.target.closest ? event.target.closest('.keryx-hero a[href^="#"]') : null;
+    if (!link) return;
+    var href = link.getAttribute('href');
+    if (!href || href.length < 2) return;
+    try {
+      if (!document.querySelector(href)) event.preventDefault();
+    } catch (e) {
+      event.preventDefault();
+    }
+  });
+
+  /* DEMO ONLY: ?tap=1 fires one interactive water tap after the hero is ready. */
+  window.addEventListener('load', function () {
+    var q = new URLSearchParams(location.search);
+    if (!q.has('tap')) return;
+    var el = document.querySelector('[data-keryx-hero]');
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries += 1;
+      var hero = window.KeryxHero && KeryxHero.getInstance(el);
+      if (hero && hero.ready) {
+        clearInterval(timer);
+        window.setTimeout(function () { hero.triggerWaterTap(); }, 550);
+      } else if (tries > 200) {
+        clearInterval(timer);
+      }
+    }, 50);
+  });
+})();
+</script>
+</body>
+</html>

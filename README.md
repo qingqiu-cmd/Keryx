@@ -13,7 +13,7 @@ Verilog/SystemVerilog 和 XDC，能调用的地方调用真实 Vivado XSim（`xv
 “通用 AI 代码工具”转向“项目现场证据驱动的工程助手”。大模型是可选的解释层，
 不是唯一能力来源。
 
-界面采用 GitHub 风格：白色画布、细边框卡片、绿色主按钮、issue 标签和问题式报告；保留左侧工具面板、中央工作区、右侧属性面板、底部状态栏；默认浅色，可切换深色。
+界面采用 GitHub 风格：细边框卡片、绿色主按钮、issue 标签和问题式报告；保留左侧工具面板、中央工作区、右侧属性面板、底部状态栏；默认深色，可切换浅色。
 
 Keryx 是一个面向课程设计和作品展示的完整工程：它不只是调用一次模型 API，
 而是把**需求解析、规范检索、代码生成、静态检查、自动修复、单文件审查、
@@ -24,6 +24,26 @@ Keryx 是一个面向课程设计和作品展示的完整工程：它不只是�
 
 项目默认**不需要 API Key** 也能启动和演示；配置任意 OpenAI 兼容服务或 Anthropic Claude 后，
 即可处理开放式的自然语言需求。
+
+## 封面与入口
+
+- 网上入口 / 交互式封面：`/`（`app/static/cover.html`，`Keryx` 项目落地页）
+- 工作台：`/workspace`（保留 `#generate`、`#workspace` 等 hash 路由；VS Code 旧链接 `/?workspace=<session>#workspace` 继续可用）
+- API 文档：`/api/docs`
+- GitHub 仓库：<https://github.com/qingqiu-cmd/Keryx>
+
+封面顶部两个图标已经可点击：**K 印章进入 Keryx 工作台**，**像素 Kerk 鸟进入 GitHub 仓库**。下方 `Enter Keryx` 同样进入工作台，`View Docs` 进入 API 文档。封面在根路径提供 `title`、`description`、Open Graph、Twitter Card 和 SoftwareApplication JSON-LD；工作台本身标记为 `noindex, follow`，避免抢封面搜索入口。
+
+封面/预览素材约定：
+
+| 用途 | 文件 |
+| --- | --- |
+| 交互封面整页截图（1920×1080，可用于 README/展示） | `docs/cover.png` |
+| 网页 Open Graph / Twitter 1200×630 图 | `docs/cover-og.png`（封面 HTML 中引用 GitHub raw 地址） |
+| GitHub 社交预览 1280×640 | `docs/social-preview.png`（GitHub 仓库 Settings → Social preview 手动上传） |
+| 旧 Keryx 品牌横幅 | `docs/brand-banner.png` |
+
+本地 `127.0.0.1` 不会被搜索引擎索引；发布到公开域名后，以上目录结构与 meta 才会发生搜索收录作用。封面根路径提供 `/robots.txt`（允许封面和 API 文档，禁止工作台/API）与动态 `/sitemap.xml`；发布后把 sitemap 提交到 Google/Bing Search Console，并确认公开域名可访问 `https://<domain>/static/cover-og.png` 与 `https://<domain>/`。GitHub 仓库的社交预览需在仓库 Settings → Social preview 手动上传 `docs/social-preview.png`（文件更新不会自动改 GitHub 设置）。
 
 ## 1.8.13 更新
 
@@ -245,9 +265,9 @@ python -m uvicorn app.main:app --reload --port 8000
 > `uv venv && source .venv/bin/activate && uv pip install -r requirements.txt -e .`。
 > 项目启动脚本会优先使用 `uv`，没有 `uv` 才回退到 `python3 -m venv`。
 
-打开 <http://127.0.0.1:8000>。API 文档在 <http://127.0.0.1:8000/api/docs>。
+打开 <http://127.0.0.1:8000> 进入封面；点击 **Enter Keryx** 或直接打开 <http://127.0.0.1:8000/workspace> 进入工作台。API 文档在 <http://127.0.0.1:8000/api/docs>。
 
-首次进入默认是 **Vivado 工程视图**；没有模型 Key 时会显示离线提示，但 Vivado 的
+工作台首次进入默认是 **Vivado 工程视图**；没有模型 Key 时会显示离线提示，但 Vivado 的
 工程/日志/RTL/XDC 检查和真实 `xvlog/xelab` 不依赖大模型。代码生成侧仍是离线演示模式：
 内置 6 个任务 × 4 种语言的可运行示例。开放需求请按下面的“接入模型”配置。
 

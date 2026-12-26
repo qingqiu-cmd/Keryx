@@ -327,7 +327,7 @@ Tools > Custom Commands
 - `ide/vivado/keryx_vivado.tcl` 定义 `keryx_current_xpr`、URL 编码、后端检查和菜单命令；
 - `create_gui_custom_command` 在工具栏/菜单注册；
 - 当前工程路径来自 `get_property DIRECTORY` / `NAME`；
-- 菜单打开 `http://127.0.0.1:8000`，不伪造分析，也不上传工程；
+- 菜单打开 `http://127.0.0.1:8000/workspace`，不伪造分析，也不上传工程；
 - 安装器写入用户级和安装级两份 `Vivado_init.tcl`，升级 Vivado 后重新执行即可。
 
 这部分属于“Vivado 自定义命令 + 浏览器工作台”的集成，不是把整个聊天窗口嵌进 Vivado。
@@ -378,7 +378,7 @@ keryx vivado-bundle "D:/CPU_Design/.../pipeline_cpu.xpr" \
 
 网页：
 
-1. 打开 `http://127.0.0.1:8000`；
+1. 打开 `http://127.0.0.1:8000/workspace`；
 2. 左侧默认进入 `Vivado 工程`；
 3. 选择 `pipeline_cpu`；
 4. 勾选“调用 Vivado xvlog/xelab”；

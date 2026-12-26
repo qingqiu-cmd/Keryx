@@ -1,0 +1,71 @@
+<section class="keryx-hero" data-keryx-hero data-keryx-revealed="false" aria-label="Keryx — Code Herald" lang="en">
+  <noscript>
+    <style>
+      .keryx-hero .keryx-hero__content > * {
+        opacity: 1 !important;
+        transform: none !important;
+        pointer-events: auto !important;
+      }
+      .keryx-hero .keryx-hero__controls { display: none !important; }
+    </style>
+  </noscript>
+
+  <div class="keryx-hero__scene" aria-hidden="true">
+    <canvas class="keryx-hero__canvas" width="1600" height="900"></canvas>
+    <canvas class="keryx-hero__bird-canvas" width="1600" height="900"></canvas>
+    <canvas class="keryx-hero__fx-canvas" width="1600" height="900"></canvas>
+    <div class="keryx-hero__veil"></div>
+  </div>
+
+  <div class="keryx-hero__content">
+    <div class="keryx-hero__mark">
+      <a class="keryx-hero__seal" href="/workspace/#generate" data-keryx-link="enter" aria-label="Enter Keryx" title="Enter Keryx">
+      <svg viewBox="0 0 64 64" focusable="false" aria-hidden="true">
+        <path class="keryx-hero__seal-frame" d="M9 3h46v6h6v46h-6v6H9v-6H3V9h6Z"/>
+        <path class="keryx-hero__seal-inner" d="M13 13h38v38H13z"/>
+        <g shape-rendering="crispEdges">
+          <path class="keryx-hero__seal-stem" d="M14 14h5v5h-5zM19 14h5v5h-5zM14 19h5v5h-5zM19 19h5v5h-5zM14 24h5v5h-5zM19 24h5v5h-5zM14 29h5v5h-5zM19 29h5v5h-5zM14 34h5v5h-5zM19 34h5v5h-5zM14 39h5v5h-5zM19 39h5v5h-5zM14 44h5v5h-5zM19 44h5v5h-5z"/>
+          <path class="keryx-hero__seal-arm" d="M44 14h5v5h-5zM39 19h5v5h-5zM34 24h5v5h-5zM24 29h5v5h-5zM29 29h5v5h-5zM34 34h5v5h-5zM39 39h5v5h-5zM44 44h5v5h-5z"/>
+          <path class="keryx-hero__seal-accent" d="M48 18h3v3h-3z"/>
+        </g>
+        <path class="keryx-hero__seal-corner" d="M9 9h4v4H9zm42 0h4v4h-4zM9 51h4v4H9zm42 0h4v4h-4z"/>
+      </svg>
+      </a>
+      <a class="keryx-hero__bird-mark" href="https://github.com/qingqiu-cmd/Keryx" target="_blank" rel="noopener noreferrer" aria-label="Keryx on GitHub" title="Keryx on GitHub"></a>
+    </div>
+
+    <h1 class="keryx-hero__title">KERYX</h1>
+    <p class="keryx-hero__subtitle">CODE HERALD</p>
+    <p class="keryx-hero__slogan">The herald of executable thought.</p>
+
+    <div class="keryx-hero__actions">
+      <!-- The build adds workbench URLs; standalone demos may override them via window.KERYX_HERO_CONFIG.links. -->
+      <a class="keryx-hero__cta" href="/workspace/#generate" data-keryx-cta="enter">
+        <span>Enter Keryx</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2.2 8h10.7M9 4.1 12.9 8 9 11.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+      <a class="keryx-hero__cta keryx-hero__cta--ghost" href="/api/docs" data-keryx-cta="docs">View Docs</a>
+    </div>
+  </div>
+
+  <div class="keryx-hero__controls" role="group" aria-label="Hero animation controls">
+    <button type="button" class="keryx-hero__control" data-keryx-pause aria-label="Pause animation">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <g class="keryx-hero__icon-pause" fill="currentColor">
+          <rect x="4" y="3" width="2.4" height="10" rx=".45"/>
+          <rect x="9.6" y="3" width="2.4" height="10" rx=".45"/>
+        </g>
+        <path class="keryx-hero__icon-play" d="M5.3 3.2 12 8l-6.7 4.8Z" fill="currentColor"/>
+      </svg>
+      <span data-keryx-pause-label>Pause</span>
+    </button>
+    <button type="button" class="keryx-hero__control" data-keryx-replay aria-label="Replay animation">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M13 8a5 5 0 1 1-1.45-3.53M13 2.7V5.9H9.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Replay</span>
+    </button>
+  </div>
+</section>

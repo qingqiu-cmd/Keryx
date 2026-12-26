@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import PROJECT_ROOT, settings
@@ -202,12 +202,54 @@ async def internal_exception_handler(request: Request, exc: Exception) -> JSONRe
     )
 
 
-@app.get("/", include_in_schema=False)
-def index() -> FileResponse:
+@app.get("/workspace", include_in_schema=False)
+def workspace() -> FileResponse:
+    """The Keryx tool workbench (hash routes such as #generate)."""
     return FileResponse(
         settings.static_dir / "index.html",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+@app.get("/", include_in_schema=False)
+def index(request: Request) -> FileResponse:
+    """Public cover at the root; preserve IDE deep links to the workbench."""
+    if request.query_params.get("workspace"):
+        return FileResponse(
+            settings.static_dir / "index.html",
+            headers={"Cache-Control": "no-cache"},
+        )
+    return FileResponse(
+        settings.static_dir / "cover.html",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots(request: Request) -> PlainTextResponse:
+    base = str(request.base_url).rstrip("/")
+    return PlainTextResponse(
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Allow: /api/docs\n"
+        "Disallow: /workspace\n"
+        "Disallow: /api/\n"
+        f"Sitemap: {base}/sitemap.xml\n",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap(request: Request) -> Response:
+    base = str(request.base_url).rstrip("/")
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{base}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n"
+        f"  <url><loc>{base}/api/docs</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>\n"
+        "</urlset>\n"
+    )
+    return Response(xml, media_type="application/xml", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/favicon.svg", include_in_schema=False)

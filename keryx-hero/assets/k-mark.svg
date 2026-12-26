@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Keryx seal">
+  <path d="M9 3h46v6h6v46h-6v6H9v-6H3V9h6Z" fill="#06131A" fill-opacity=".62" stroke="#F5B942" stroke-width="1.4"/>
+  <path d="M13 13h38v38H13z" fill="none" stroke="#F5B942" stroke-opacity=".24"/>
+  <g shape-rendering="crispEdges">
+    <path fill="#E6F7F8" d="M14 14h5v5h-5zM19 14h5v5h-5zM14 19h5v5h-5zM19 19h5v5h-5zM14 24h5v5h-5zM19 24h5v5h-5zM14 29h5v5h-5zM19 29h5v5h-5zM14 34h5v5h-5zM19 34h5v5h-5zM14 39h5v5h-5zM19 39h5v5h-5zM14 44h5v5h-5zM19 44h5v5h-5z"/>
+    <path fill="#F5B942" d="M44 14h5v5h-5zM39 19h5v5h-5zM34 24h5v5h-5zM24 29h5v5h-5zM29 29h5v5h-5zM34 34h5v5h-5zM39 39h5v5h-5zM44 44h5v5h-5z"/>
+    <path fill="#22D3EE" d="M48 18h3v3h-3z" opacity=".72"/>
+  </g>
+  <path d="M9 9h4v4H9zm42 0h4v4h-4zM9 51h4v4H9zm42 0h4v4h-4z" fill="#F5B942" opacity=".48"/>
+</svg>

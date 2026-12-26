@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KERYX — Kerk fallback sheet generator</title>
+<style>
+  html { background: #06131a; color: #e6f7f8; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  body { margin: 0; padding: 28px; max-width: 1100px; margin: auto; }
+  h1 { font: 600 24px Georgia, serif; color: #f4ebd4; margin: 0 0 6px; }
+  p { color: #93b4ba; margin: 0 0 18px; }
+  canvas { display: none; }
+  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 18px 0; }
+  button, a { background: #f5b942; color: #07141b; border: 0; padding: 10px 16px; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+  a[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+  #sheet { display: block; width: 100%; height: auto; background: #07141b; border: 1px solid #235a66; }
+  code { color: #f5b942; }
+</style>
+</head>
+<body>
+<h1>KERK / FALLBACK SHEET</h1>
+<p>Uses the same <code>keryx-hero-3d.js</code> runtime and pose constants as the hero. Produces the 4-frame
+   <code>assets/kerk-fallback.webp</code> (hover / pre-dive / dive / catch), 4096×1024.</p>
+<div class="bar">
+  <button id="generate" type="button">Generate sheet</button>
+  <a id="download" href="#" download="kerk-fallback.webp" aria-disabled="true">Download kerk-fallback.webp</a>
+  <span id="status">loading Three.js…</span>
+</div>
+<canvas id="kerk" width="1024" height="1024"></canvas>
+<img id="sheet" alt="">
+<script src="../keryx-hero-3d.js"></script>
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.min.js';
+
+const canvas = document.getElementById('kerk');
+const statusEl = document.getElementById('status');
+const sheetEl = document.getElementById('sheet');
+const downloadEl = document.getElementById('download');
+const generateEl = document.getElementById('generate');
+
+const kerk = window.KeryxKerk3D.create(THREE, canvas, {
+  width: 1024,
+  height: 1024,
+  dpr: 1,
+  preserveDrawingBuffer: true
+});
+
+const base = {
+  x: 512, y: 512, scale: 12,
+  yaw: Math.PI, pitch: 0, roll: 0,
+  headYaw: 0, headPitch: 0, headRoll: 0,
+  beakYaw: 0, beakPitch: 0, beakRoll: 0,
+  tailYaw: 0, tailPitch: 0, tailRoll: 0,
+  cameraYaw: 0, cameraPitch: 0,
+  wingOpen: 0.68
+};
+
+/* Keep these in sync with K_PRE_DIVE / K_DIVE / CATCH_RISE in keryx-hero.js. */
+const poses = [
+  base,
+  Object.assign({}, base, { pitch: 0.28, headPitch: 0.14, beakPitch: 0.22, wingOpen: 0.06 }),
+  Object.assign({}, base, { pitch: 0.62, headPitch: 0.18, beakPitch: 0.40, wingOpen: 0.02 }),
+  Object.assign({}, base, { wingOpen: 0.60, beakPitch: 0.18 })
+];
+
+function generate() {
+  const sheet = document.createElement('canvas');
+  sheet.width = 4096;
+  sheet.height = 1024;
+  const c = sheet.getContext('2d');
+  for (let i = 0; i < poses.length; i += 1) {
+    kerk.setPose(poses[i]);
+    kerk.render();
+    c.drawImage(canvas, i * 1024, 0);
+  }
+  return sheet.toDataURL('image/webp', 0.96);
+}
+
+window.KERYX_GENERATE_FALLBACK = generate;
+window.KERYX_FALLBACK_READY = true;
+statusEl.textContent = 'ready';
+
+generateEl.addEventListener('click', function () {
+  statusEl.textContent = 'rendering…';
+  const data = generate();
+  sheetEl.src = data;
+  downloadEl.href = data;
+  downloadEl.setAttribute('aria-disabled', 'false');
+  statusEl.textContent = 'done — replace assets/kerk-fallback.webp with the download';
+});
+</script>
+</body>
+</html>

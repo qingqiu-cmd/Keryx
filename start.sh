@@ -33,6 +33,7 @@ else
   "$PY" -m pip install -r requirements.txt -e .
 fi
 
-echo "启动后打开：http://127.0.0.1:8000"
+echo "封面入口：http://127.0.0.1:8000"
+echo "工作台：http://127.0.0.1:8000/workspace"
 echo "API 文档：http://127.0.0.1:8000/api/docs"
 exec "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
