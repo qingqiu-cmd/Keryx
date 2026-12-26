@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>404 — Keryx · Code Herald</title>
+  <meta name="description" content="404 — 页面不存在或已被移动。Kerk 在水潭边等了一会儿，这条代码鱼已经游走了。">
+  <meta name="robots" content="noindex, follow">
+  <meta name="theme-color" content="#F8F5EF">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="preload" as="image" href="/static/assets/kerk-404-hero.webp" type="image/webp">
+  <style>
+    :root { color-scheme: light; }
+    html { background: #F8F5EF; }
+    body { margin: 0; }
+
+    /* Replaceable hero asset: /static/assets/kerk-404-hero.webp
+       Keep this 16:9 file clean, ideally 1920x1080 WebP. */
+    .keryx-404 {
+      --paper: #F8F5EF;
+      --paper-soft: #FAF8F3;
+      --ink: #06131A;
+      --teal: #0B3B36;
+      --cyan: #0E7490;
+      --gold: #F5B942;
+      --gold-dark: #8A5A12;
+      --muted: #48605C;
+      --line: rgba(11, 59, 54, 0.14);
+      --display: "Keryx Hero Serif", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: "SFMono-Regular", "Cascadia Code", "Roboto Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+
+      box-sizing: border-box;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      color: var(--ink);
+      font-family: var(--sans);
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(130% 80% at 50% 0%, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0) 62%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.14'/%3E%3C/svg%3E");
+      background-size: auto, 160px 160px;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .keryx-404 *,
+    .keryx-404 *::before,
+    .keryx-404 *::after {
+      box-sizing: border-box;
+    }
+
+    .keryx-404 a {
+      color: inherit;
+    }
+
+    .keryx-404__header,
+    .keryx-404__main,
+    .keryx-404__footer {
+      width: 100%;
+      max-width: 1320px;
+      margin-inline: auto;
+      padding-inline: clamp(18px, 5vw, 56px);
+    }
+
+    .keryx-404__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding-top: clamp(18px, 3.2vh, 30px);
+      padding-bottom: clamp(16px, 2.6vh, 24px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .keryx-404__brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      text-decoration: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .keryx-404__seal {
+      display: block;
+      flex: 0 0 auto;
+      width: 38px;
+      height: 38px;
+      overflow: visible;
+    }
+
+    .keryx-404__seal-frame {
+      fill: rgba(248, 245, 239, 0.92);
+      stroke: var(--gold);
+      stroke-width: 1.5;
+    }
+
+    .keryx-404__seal-inner {
+      fill: var(--teal);
+    }
+
+    .keryx-404__seal-stem {
+      fill: var(--gold);
+    }
+
+    .keryx-404__seal-arm {
+      fill: #A9E8E1;
+    }
+
+    .keryx-404__seal-accent {
+      fill: #E8FEFF;
+    }
+
+    .keryx-404__seal-corner {
+      fill: var(--gold);
+      opacity: 0.82;
+    }
+
+    .keryx-404__wordmark {
+      color: var(--ink);
+      font-family: var(--display);
+      font-size: 1.06rem;
+      font-weight: 600;
+      letter-spacing: 0.19em;
+      line-height: 1;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .keryx-404__brand-tag {
+      padding-left: 12px;
+      border-left: 1px solid var(--line);
+      color: var(--gold-dark);
+      font-family: var(--mono);
+      font-size: 0.57rem;
+      font-weight: 700;
+      letter-spacing: 0.25em;
+      line-height: 1.5;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .keryx-404__home {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 44px;
+      color: var(--teal) !important;
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-decoration: none;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .keryx-404__home span {
+      transition: transform 0.25s ease;
+    }
+
+    .keryx-404__home:hover span,
+    .keryx-404__home:focus-visible span {
+      transform: translateX(3px);
+    }
+
+    .keryx-404__main {
+      flex: 1 0 auto;
+      padding-top: clamp(18px, 3.2vh, 36px);
+      padding-bottom: clamp(30px, 5vh, 58px);
+    }
+
+    .keryx-404__art {
+      position: relative;
+      margin: 0;
+      overflow: hidden;
+      border: 1px solid rgba(11, 59, 54, 0.08);
+      border-radius: 5px;
+      background: var(--paper-soft);
+      box-shadow: 0 18px 55px rgba(6, 19, 26, 0.055);
+      animation: keryx-404-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .keryx-404__art::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 15%;
+      height: 12%;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 100% 100%, var(--paper) 0%, rgba(248, 245, 239, 0.96) 30%, rgba(248, 245, 239, 0) 74%);
+    }
+
+    .keryx-404__art img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .keryx-404__art:hover {
+        transform: translateY(-2px);
+      }
+    }
+
+    .keryx-404__copy {
+      max-width: 900px;
+      padding-top: clamp(24px, 4vw, 42px);
+      animation: keryx-404-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: 0.12s;
+    }
+
+    .keryx-404__eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 13px;
+      color: var(--gold-dark);
+      font-family: var(--mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      line-height: 1.4;
+      text-transform: uppercase;
+    }
+
+    .keryx-404__eyebrow::before {
+      content: "";
+      width: 24px;
+      height: 1px;
+      background: var(--gold);
+    }
+
+    .keryx-404__title {
+      margin: 0;
+      color: var(--ink);
+      font-family: var(--display);
+      font-size: clamp(2.05rem, 3.45vw, 3.15rem);
+      font-weight: 500;
+      letter-spacing: 0.005em;
+      line-height: 1.14;
+      text-wrap: balance;
+    }
+
+    .keryx-404__code {
+      color: var(--teal);
+    }
+
+    .keryx-404__body {
+      max-width: 760px;
+      margin: 18px 0 0;
+      color: var(--muted);
+      font-size: clamp(0.96rem, 1.30vw, 1.08rem);
+      line-height: 1.85;
+      text-wrap: pretty;
+    }
+
+    .keryx-404__actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 26px;
+    }
+
+    .keryx-404__btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 46px;
+      padding: 0.72rem 1.15rem;
+      border: 1px solid rgba(11, 59, 54, 0.26);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--teal) !important;
+      cursor: pointer;
+      font-family: var(--sans);
+      font-size: 0.88rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      line-height: 1.2;
+      text-decoration: none;
+      transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease, transform 0.22s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .keryx-404__btn:hover {
+      border-color: rgba(11, 59, 54, 0.5);
+      background: rgba(11, 59, 54, 0.045);
+    }
+
+    .keryx-404__btn--primary {
+      border-color: #E3A72E;
+      background: var(--gold);
+      color: var(--ink) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    }
+
+    .keryx-404__btn--primary:hover {
+      border-color: #D99B1D;
+      background: #FFD164;
+      transform: translateY(-1px);
+    }
+
+    .keryx-404__btn svg {
+      width: 15px;
+      height: 15px;
+      flex: 0 0 auto;
+    }
+
+    .keryx-404__hint {
+      margin: 15px 0 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+      letter-spacing: 0.01em;
+    }
+
+    .keryx-404__hint kbd {
+      display: inline-block;
+      min-width: 1.55em;
+      padding: 0.08em 0.38em;
+      border: 1px solid rgba(11, 59, 54, 0.2);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.42);
+      color: var(--teal);
+      font-family: var(--mono);
+      font-size: 0.78em;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    .keryx-404__footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 24px;
+      padding-top: 18px;
+      padding-bottom: max(24px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.74rem;
+      letter-spacing: 0.02em;
+    }
+
+    .keryx-404__footer span:last-child {
+      font-family: var(--display);
+      font-style: italic;
+      text-align: right;
+    }
+
+    .keryx-404__brand:focus-visible,
+    .keryx-404__home:focus-visible,
+    .keryx-404__btn:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+      border-radius: 5px;
+    }
+
+    @keyframes keryx-404-in {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 760px) {
+      .keryx-404__header {
+        gap: 12px;
+      }
+      .keryx-404__brand-tag {
+        display: none;
+      }
+      .keryx-404__wordmark {
+        font-size: 0.96rem;
+      }
+      .keryx-404__copy {
+        max-width: none;
+      }
+      .keryx-404__title {
+        font-size: clamp(1.85rem, 8vw, 2.45rem);
+        line-height: 1.18;
+      }
+      .keryx-404__body {
+        line-height: 1.75;
+      }
+      .keryx-404__actions {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .keryx-404__btn {
+        width: 100%;
+        min-height: 48px;
+      }
+      .keryx-404__footer {
+        flex-direction: column;
+      }
+      .keryx-404__footer span:last-child {
+        text-align: left;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .keryx-404__art,
+      .keryx-404__copy,
+      .keryx-404__home span,
+      .keryx-404__btn {
+        animation: none !important;
+        transition: none !important;
+      }
+      .keryx-404__art:hover,
+      .keryx-404__btn--primary:hover {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body class="keryx-404">
+  <header class="keryx-404__header">
+    <a class="keryx-404__brand" href="/" aria-label="Keryx 首页">
+      <svg class="keryx-404__seal" viewBox="0 0 64 64" focusable="false" aria-hidden="true">
+        <path class="keryx-404__seal-frame" d="M9 3h46v6h6v46h-6v6H9v-6H3V9h6Z"/>
+        <path class="keryx-404__seal-inner" d="M13 13h38v38H13z"/>
+        <g shape-rendering="crispEdges">
+          <path class="keryx-404__seal-stem" d="M14 14h5v5h-5zM19 14h5v5h-5zM14 19h5v5h-5zM19 19h5v5h-5zM14 24h5v5h-5zM19 24h5v5h-5zM14 29h5v5h-5zM19 29h5v5h-5zM14 34h5v5h-5zM19 34h5v5h-5zM14 39h5v5h-5zM19 39h5v5h-5zM14 44h5v5h-5zM19 44h5v5h-5z"/>
+          <path class="keryx-404__seal-arm" d="M44 14h5v5h-5zM39 19h5v5h-5zM34 24h5v5h-5zM24 29h5v5h-5zM29 29h5v5h-5zM34 34h5v5h-5zM39 39h5v5h-5zM44 44h5v5h-5z"/>
+          <path class="keryx-404__seal-accent" d="M48 18h3v3h-3z"/>
+        </g>
+        <path class="keryx-404__seal-corner" d="M9 9h4v4H9zm42 0h4v4h-4zM9 51h4v4H9zm42 0h4v4h-4z"/>
+      </svg>
+      <span class="keryx-404__wordmark">Keryx</span>
+      <span class="keryx-404__brand-tag">Code Herald</span>
+    </a>
+    <a class="keryx-404__home" href="/">返回首页 <span aria-hidden="true">→</span></a>
+  </header>
+
+  <main class="keryx-404__main" id="main">
+    <figure class="keryx-404__art">
+      <img id="keryx-404-hero"
+           src="/static/assets/kerk-404-hero.webp"
+           width="1920" height="1080"
+           alt="手绘404与停在竹枝上的折纸翠鸟Kerk，水面有金色虚线代码鱼"
+           decoding="async" fetchpriority="high">
+    </figure>
+
+    <section class="keryx-404__copy" aria-labelledby="keryx-404-title">
+      <p class="keryx-404__eyebrow">PAGE NOT FOUND</p>
+      <h1 class="keryx-404__title" id="keryx-404-title"><span class="keryx-404__code">404</span> · Kerk 没叼到这条代码鱼。</h1>
+      <p class="keryx-404__body">页面不存在或已被移动。Kerk 在水潭边等了一会儿，这条代码鱼已经游走了。</p>
+
+      <nav class="keryx-404__actions" aria-label="404 操作">
+        <a class="keryx-404__btn keryx-404__btn--primary" href="/">
+          返回首页
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 8h10.7M9 4.1 12.9 8 9 11.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a class="keryx-404__btn" href="/api/docs">打开文档</a>
+        <button class="keryx-404__btn" type="button" data-keryx-404-retry>重试</button>
+      </nav>
+      <p class="keryx-404__hint">也可以按 <kbd>R</kbd> 重新加载。</p>
+    </section>
+  </main>
+
+  <footer class="keryx-404__footer">
+    <span>Keryx · Code Herald</span>
+    <span>The herald of executable thought.</span>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var retry = document.querySelector("[data-keryx-404-retry]");
+      if (retry) {
+        retry.addEventListener("click", function () {
+          window.location.reload();
+        });
+      }
+      document.addEventListener("keydown", function (event) {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (String(event.key || "").toLowerCase() !== "r") return;
+        var target = event.target;
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || "")) return;
+        event.preventDefault();
+        window.location.reload();
+      });
+    })();
+  </script>
+</body>
+</html>

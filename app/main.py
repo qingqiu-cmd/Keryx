@@ -64,6 +64,7 @@ from .schemas import (
     WorkspaceReviewResponse,
 )
 from .service import KeryxService
+from .notfound import install_notfound_handler
 from .vivado.bundle import VivadoBundleError
 from .vivado.common import VivadoPathError
 from .vivado.report import VivadoCancelled
@@ -82,6 +83,8 @@ app = FastAPI(
     redoc_url="/api/redoc",
     openapi_url="/api/openapi.json",
 )
+
+install_notfound_handler(app)
 
 # The product is designed to run on localhost. Do not expose an unauthenticated
 # instance to the public internet. CORS is intentionally limited to local
