@@ -48,6 +48,7 @@ const queryHelper = `(function () {
   if (q.get('motion') === 'static') cfg.reducedMotion = 'static';
   if (q.get('autoplay') === '0') cfg.autoplay = false;
   if (q.get('sound') === '1') cfg.sound = true;
+  if (q.get('sound') === '0') cfg.sound = false;
   if (q.get('fallback') === '1') cfg.assets = {};
 })();`;
 

@@ -851,7 +851,7 @@
       </svg>
       <span>Replay</span>
     </button>
-    <button type="button" class="keryx-hero__control" data-keryx-sound aria-label="Enable sound" aria-pressed="false" title="Enable sound">
+    <button type="button" class="keryx-hero__control" data-keryx-sound aria-label="Mute sound" aria-pressed="true" title="Mute sound">
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d="M2.5 6.2h2.3L7.6 4v8L4.8 9.8H2.5Z" fill="currentColor"/>
         <g class="keryx-hero__icon-sound-on" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
@@ -875,6 +875,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
   if (q.get('motion') === 'static') cfg.reducedMotion = 'static';
   if (q.get('autoplay') === '0') cfg.autoplay = false;
   if (q.get('sound') === '1') cfg.sound = true;
+  if (q.get('sound') === '0') cfg.sound = false;
   if (q.get('fallback') === '1') cfg.assets = {};
 })();
 </script>
@@ -980,8 +981,8 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     catchDuration: 0.30,
     riseDuration: 0.78,
     returnDuration: 0.34,
-    sound: false,
-    volume: 0.12,
+    sound: true,
+    volume: 0.34,
     maxDpr: 2,
     mobileMaxDpr: 1.5,
     lowPower: 'auto'
@@ -1629,6 +1630,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     this.dpr = 1;
     this.narrow = false;
     this.audioCtx = null;
+    this._audioUnlocked = false;
     this.soundOn = this.config.sound === true;
     this.bound = [];
     this.images = {};
@@ -1766,6 +1768,9 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     this._bind(this.el, 'pointerleave', function () { self._onPointerLeave(); }, { passive: true });
     this._bind(this.el, 'pointercancel', function () { self._onPointerCancel(); }, { passive: true });
     this._bind(global, 'pointerup', function (e) { self._onPointerUp(e); }, { passive: true });
+    this._bind(global, 'pointerdown', function (e) { self._unlockAudio(e); }, { passive: true });
+    this._bind(global, 'keydown', function (e) { self._unlockAudio(e); }, { passive: true });
+    this._bind(global, 'touchstart', function (e) { self._unlockAudio(e); }, { passive: true });
   };
 
   KeryxHero.prototype._isUI = function (target) {
@@ -2078,7 +2083,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
       });
     }
     if (this.notes.length > 14) this.notes.splice(0, this.notes.length - 14);
-    if (!freeze) this._playTone('sing');
+    if (!freeze) this._playBirdCall();
   };
 
   KeryxHero.prototype._updateHeadNotes = function (dt) {
@@ -2533,7 +2538,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     this.idleAction = action;
     this.nextIdleAt = Infinity;
     this._setState('IDLE_' + name.toUpperCase());
-    if (name === 'sing') this._playTone('sing');
+    if (name === 'sing') this._playBirdCall();
   };
 
   KeryxHero.prototype._cancelIdleAction = function () {
@@ -3782,7 +3787,10 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     var ac = this._ensureAudio();
     if (!ac) return;
     try {
-      if (ac.state === 'suspended') ac.resume();
+      if (ac.state === 'suspended') {
+        ac.resume();
+        return;
+      }
       var t = ac.currentTime;
       var master = ac.createGain();
       master.gain.value = Math.max(0, Math.min(1, this.config.volume == null ? 0.12 : this.config.volume));
@@ -3823,13 +3831,126 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     }
   };
 
+  KeryxHero.prototype._playBirdCall = function () {
+    if (!this.soundOn) return;
+    var ac = this._ensureAudio();
+    if (!ac) return;
+    if (ac.state === 'suspended') {
+      try { ac.resume(); } catch (error) {}
+      return;
+    }
+    this._audioUnlocked = true;
+    try {
+      var self = this;
+      var base = Math.max(0, Math.min(1, this.config.volume == null ? 0.34 : this.config.volume));
+      var now = ac.currentTime;
+      var patterns = [
+        [{ f0: 2500, f1: 3200, dur: 0.10, gap: 0.11, gain: 0.070 }, { f0: 3000, f1: 2400, dur: 0.16, gap: 0, gain: 0.058 }],
+        [{ f0: 2800, f1: 3350, dur: 0.08, gap: 0.09, gain: 0.065 }, { f0: 2800, f1: 3350, dur: 0.08, gap: 0.09, gain: 0.060 }, { f0: 3100, f1: 2700, dur: 0.13, gap: 0, gain: 0.052 }],
+        [{ f0: 3300, f1: 3700, dur: 0.07, gap: 0.07, gain: 0.058 }, { f0: 3400, f1: 3800, dur: 0.07, gap: 0.07, gain: 0.055 }, { f0: 3500, f1: 3900, dur: 0.07, gap: 0.07, gain: 0.052 }, { f0: 3300, f1: 2800, dur: 0.12, gap: 0, gain: 0.048 }],
+        [{ f0: 2200, f1: 2700, dur: 0.12, gap: 0.13, gain: 0.072 }, { f0: 2800, f1: 3200, dur: 0.12, gap: 0, gain: 0.058 }],
+        [{ f0: 3000, f1: 2500, dur: 0.15, gap: 0.10, gain: 0.065 }, { f0: 2600, f1: 3000, dur: 0.10, gap: 0.08, gain: 0.060 }, { f0: 3000, f1: 3600, dur: 0.12, gap: 0, gain: 0.055 }]
+      ];
+      var phrases = Math.random() < 0.30 ? 2 : 1;
+      for (var p = 0; p < phrases; p += 1) {
+        var phraseStart = now + 0.05 + p * (0.36 + Math.random() * 0.32);
+        var master = ac.createGain();
+        master.gain.value = base * (p ? 0.55 : 1);
+        var pan = null;
+        if (ac.createStereoPanner) {
+          pan = ac.createStereoPanner();
+          pan.pan.value = (Math.random() - 0.5) * 0.8;
+          master.connect(pan);
+          pan.connect(ac.destination);
+        } else {
+          master.connect(ac.destination);
+        }
+        var pattern = patterns[Math.floor(Math.random() * patterns.length)];
+        var when = phraseStart;
+        for (var i = 0; i < pattern.length; i += 1) {
+          var syl = pattern[i];
+          var o1 = ac.createOscillator();
+          var o2 = ac.createOscillator();
+          var g = ac.createGain();
+          var h = ac.createGain();
+          o1.type = 'sine';
+          o2.type = 'triangle';
+          o1.frequency.setValueAtTime(syl.f0, when);
+          o1.frequency.exponentialRampToValueAtTime(syl.f1, when + syl.dur);
+          o2.frequency.setValueAtTime(syl.f0 * 1.5, when);
+          o2.frequency.exponentialRampToValueAtTime(syl.f1 * 1.5, when + syl.dur);
+          h.gain.value = 0.08;
+          g.gain.setValueAtTime(0.0001, when);
+          g.gain.exponentialRampToValueAtTime(syl.gain, when + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, when + syl.dur);
+          var lfo = ac.createOscillator();
+          var lfoGain = ac.createGain();
+          lfo.frequency.value = 28 + Math.random() * 34;
+          lfoGain.gain.value = (syl.f1 - syl.f0) * 0.015 + 24;
+          lfo.connect(lfoGain);
+          lfoGain.connect(o1.frequency);
+          lfoGain.connect(o2.frequency);
+          o1.connect(g);
+          o2.connect(h);
+          h.connect(g);
+          g.connect(master);
+          o1.start(when);
+          o2.start(when);
+          lfo.start(when);
+          o1.stop(when + syl.dur + 0.03);
+          o2.stop(when + syl.dur + 0.03);
+          lfo.stop(when + syl.dur + 0.03);
+          when += syl.dur + syl.gap;
+        }
+      }
+    } catch (error) {
+      /* audio is optional */
+    }
+  };
+
+  KeryxHero.prototype._unlockAudio = function (event) {
+    if (!this.soundOn || this._audioUnlocked) return;
+    if (event && event.target && event.target.closest && event.target.closest('[data-keryx-sound]')) return;
+    var ac = this._ensureAudio();
+    if (!ac) return;
+    var self = this;
+    if (ac.state === 'suspended') {
+      try {
+        ac.resume().then(function () {
+          self._audioUnlocked = true;
+          if (self.soundOn) self._playBirdCall();
+        }).catch(function () {});
+      } catch (error) {}
+    } else {
+      this._audioUnlocked = true;
+      this._playBirdCall();
+    }
+  };
+
   KeryxHero.prototype._toggleSound = function () {
+    if (this.soundOn && !this._audioUnlocked) {
+      var locked = this._ensureAudio();
+      if (locked && locked.state === 'suspended') {
+        this._unlockAudio();
+        return;
+      }
+    }
     this.soundOn = !this.soundOn;
     this._setSoundUI();
     if (this.soundOn) {
+      var self = this;
       var ac = this._ensureAudio();
-      if (ac && ac.state === 'suspended') ac.resume();
-      this._playTone('sing');
+      if (ac && ac.state === 'suspended') {
+        try {
+          ac.resume().then(function () {
+            self._audioUnlocked = true;
+            if (self.soundOn) self._playBirdCall();
+          }).catch(function () {});
+        } catch (error) {}
+      } else if (ac) {
+        this._audioUnlocked = true;
+        this._playBirdCall();
+      }
     }
   };
 
