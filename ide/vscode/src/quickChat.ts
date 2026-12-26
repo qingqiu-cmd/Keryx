@@ -638,17 +638,17 @@ class QuickCodeLensProvider implements vscode.CodeLensProvider {
         const range = new vscode.Range(startLine, 0, startLine, 0);
         lenses.push(
           new vscode.CodeLens(range, {
-            title: uiText("Keryx: 解释", "Keryx: Explain"),
+            title: "Keryx: Explain",
             command: "keryx.quickExplain",
-            tooltip: uiText(`用 Keryx 解释 ${item.name}`, `Explain ${item.name} with Keryx`),
+            tooltip: `Explain ${item.name} with Keryx`,
             arguments: [argument],
           })
         );
         lenses.push(
           new vscode.CodeLens(range, {
-            title: uiText("Keryx: 生成测试", "Keryx: Generate tests"),
+            title: "Keryx: Generate tests",
             command: "keryx.quickTests",
-            tooltip: uiText(`为 ${item.name} 生成测试`, `Generate tests for ${item.name}`),
+            tooltip: `Generate tests for ${item.name}`,
             arguments: [argument],
           })
         );
