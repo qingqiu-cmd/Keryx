@@ -1,12 +1,12 @@
 # Keryx Hero
 
-> **当前生产封面是 Scene-only 动态夜景版**：右侧 Kerk 大头照、动态翠鸟和代码鱼已移除；保留夜景背景、花瓣、水光、自然鸟鸣与持续流水环境声（默认开启）及 Pause/Replay/Sound；动态音符画面已移除。详见 [README-ROUTE-A.md](README-ROUTE-A.md)。下面的 3D 说明与 `keryx-hero-3d.js` 仅历史参考。
+> **当前生产封面是 Scene-only 动态夜景版**：右侧 Kerk 大头照、动态翠鸟和代码鱼已移除；保留夜景背景、花瓣、水光、自然鸟鸣与潺潺溪流环境声（默认开启）及 Pause/Replay/Sound；动态音符画面已移除。详见 [README-ROUTE-A.md](README-ROUTE-A.md)。下面的 3D 说明与 `keryx-hero-3d.js` 仅历史参考。
 
 暗夜新中式像素国风 + 代码信使的 Hero 开场。标题、CTA、印章在真实 DOM 中；水面、特效和回退翠鸟用 Canvas 2D；主翠鸟是一套可选的 Three.js 程序化折纸低模。无外部模型文件、无外部贴图链接。
 
 ![Desktop preview](preview-desktop.jpg)
 
-> 画面与控件里没有汉字；自然鸟鸣与流水环境声默认开启，可用右上角 Sound 静音。
+> 画面与控件里没有汉字；自然鸟鸣与潺潺溪流环境声默认开启，可用右上角 Sound 静音。
 
 ![Opening sequence storyboard](preview-storyboard.jpg)
 

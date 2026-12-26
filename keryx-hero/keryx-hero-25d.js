@@ -753,8 +753,12 @@
     this._audioUnlocked = false;
     this._waterGain = null;
     this._waterGain2 = null;
+    this._waterGain3 = null;
     this._waterLfo = null;
+    this._waterLfo2 = null;
     this._waterSources = [];
+    this._waterActive = false;
+    this._waterNextBubbleAt = 0;
     this.soundOn = this.config.sound === true;
     this.bound = [];
     this.images = {};
@@ -1560,6 +1564,7 @@
     this._updatePetals(dt);
     if (this.config.headOnly) {
       this._updateBirds(dt);
+      this._updateWaterBubbles();
       return;
     }
     this._updateFish(dt);
@@ -2997,11 +3002,11 @@
       source.loop = true;
       var hp = ac.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.value = 150;
-      hp.Q.value = 0.4;
+      hp.frequency.value = 480;
+      hp.Q.value = 0.5;
       var lp = ac.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 1500;
+      lp.frequency.value = 3800;
       lp.Q.value = 0.35;
       var gain = ac.createGain();
       gain.gain.value = 0.0001;
@@ -3013,35 +3018,63 @@
       var source2 = ac.createBufferSource();
       source2.buffer = buffer;
       source2.loop = true;
-      source2.playbackRate.value = 1.07;
-      var bp = ac.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 2200;
-      bp.Q.value = 0.55;
+      source2.playbackRate.value = 1.09;
+      var bp2 = ac.createBiquadFilter();
+      bp2.type = 'bandpass';
+      bp2.frequency.value = 1250;
+      bp2.Q.value = 0.85;
       var gain2 = ac.createGain();
       gain2.gain.value = 0.0001;
-      source2.connect(bp);
-      bp.connect(gain2);
+      source2.connect(bp2);
+      bp2.connect(gain2);
       gain2.connect(ac.destination);
+
+      var source3 = ac.createBufferSource();
+      source3.buffer = buffer;
+      source3.loop = true;
+      source3.playbackRate.value = 1.17;
+      var bp3 = ac.createBiquadFilter();
+      bp3.type = 'bandpass';
+      bp3.frequency.value = 3100;
+      bp3.Q.value = 1.05;
+      var gain3 = ac.createGain();
+      gain3.gain.value = 0.0001;
+      source3.connect(bp3);
+      bp3.connect(gain3);
+      gain3.connect(ac.destination);
 
       var lfo = ac.createOscillator();
       var lfoGain = ac.createGain();
-      lfo.frequency.value = 0.07;
-      lfoGain.gain.value = 0.006;
+      lfo.frequency.value = 0.09;
+      lfoGain.gain.value = 0.005;
       lfo.connect(lfoGain);
       lfoGain.connect(gain.gain);
       lfo.start();
 
+      var lfo2 = ac.createOscillator();
+      var lfo2Gain = ac.createGain();
+      lfo2.frequency.value = 0.21;
+      lfo2Gain.gain.value = 0.0035;
+      lfo2.connect(lfo2Gain);
+      lfo2Gain.connect(gain2.gain);
+      lfo2Gain.connect(gain3.gain);
+      lfo2.start();
+
       source.start();
       source2.start();
+      source3.start();
       this._waterGain = gain;
       this._waterGain2 = gain2;
+      this._waterGain3 = gain3;
       this._waterLfo = lfo;
-      this._waterSources = [source, source2];
+      this._waterLfo2 = lfo2;
+      this._waterSources = [source, source2, source3];
     } catch (error) {
       this._waterGain = null;
       this._waterGain2 = null;
+      this._waterGain3 = null;
       this._waterLfo = null;
+      this._waterLfo2 = null;
       this._waterSources = [];
     }
     return ac;
@@ -3063,13 +3096,22 @@
     var t = ac.currentTime;
     try {
       this._waterGain.gain.cancelScheduledValues(t);
-      this._waterGain.gain.setTargetAtTime(target, t, 0.9);
+      this._waterGain.gain.setTargetAtTime(target * 0.42, t, 0.9);
       this._waterGain2.gain.cancelScheduledValues(t);
-      this._waterGain2.gain.setTargetAtTime(target * 0.30, t, 0.9);
+      this._waterGain2.gain.setTargetAtTime(target * 0.28, t, 0.9);
+      if (this._waterGain3) {
+        this._waterGain3.gain.cancelScheduledValues(t);
+        this._waterGain3.gain.setTargetAtTime(target * 0.14, t, 0.9);
+      }
+      this._waterActive = true;
+      if (!this._waterNextBubbleAt || this._waterNextBubbleAt < this.time) {
+        this._waterNextBubbleAt = this.time + 0.25 + Math.random() * 0.35;
+      }
     } catch (error) {}
   };
 
   KeryxHero.prototype._stopWater = function () {
+    this._waterActive = false;
     if (!this._waterGain || !this.audioCtx) return;
     var t = this.audioCtx.currentTime;
     try {
@@ -3079,6 +3121,52 @@
         this._waterGain2.gain.cancelScheduledValues(t);
         this._waterGain2.gain.setTargetAtTime(0.0001, t, 0.35);
       }
+      if (this._waterGain3) {
+        this._waterGain3.gain.cancelScheduledValues(t);
+        this._waterGain3.gain.setTargetAtTime(0.0001, t, 0.35);
+      }
+    } catch (error) {}
+  };
+
+  KeryxHero.prototype._updateWaterBubbles = function () {
+    if (!this._waterActive || !this._audioUnlocked) return;
+    if (this.time < this._waterNextBubbleAt) return;
+    this._spawnWaterBubble();
+    if (Math.random() < 0.16) this._spawnWaterBubble();
+    this._waterNextBubbleAt = this.time + 0.10 + Math.random() * 0.34;
+  };
+
+  KeryxHero.prototype._spawnWaterBubble = function () {
+    if (!this.soundOn || !this._waterActive) return;
+    var ac = this._ensureAudio();
+    if (!ac || ac.state !== 'running') return;
+    try {
+      var base = Math.max(0, Math.min(1, this.config.volume == null ? 0.34 : this.config.volume)) *
+        Math.max(0, Math.min(1, this.config.waterVolume == null ? 0.12 : this.config.waterVolume));
+      var t = ac.currentTime + 0.01;
+      var dur = 0.028 + Math.random() * 0.055;
+      var f0 = 780 + Math.random() * 1500;
+      var f1 = f0 * (1.12 + Math.random() * 0.62);
+      var o = ac.createOscillator();
+      var g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      var peak = base * (0.30 + Math.random() * 0.38);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      if (ac.createStereoPanner) {
+        var pan = ac.createStereoPanner();
+        pan.pan.value = (Math.random() - 0.5) * 0.9;
+        g.connect(pan);
+        pan.connect(ac.destination);
+      } else {
+        g.connect(ac.destination);
+      }
+      o.start(t);
+      o.stop(t + dur + 0.02);
     } catch (error) {}
   };
 
