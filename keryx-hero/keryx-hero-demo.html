@@ -984,6 +984,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     returnDuration: 0.34,
     sound: true,
     volume: 0.34,
+    waterVolume: 0.12,
     maxDpr: 2,
     mobileMaxDpr: 1.5,
     lowPower: 'auto'
@@ -1632,6 +1633,10 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     this.narrow = false;
     this.audioCtx = null;
     this._audioUnlocked = false;
+    this._waterGain = null;
+    this._waterGain2 = null;
+    this._waterLfo = null;
+    this._waterSources = [];
     this.soundOn = this.config.sound === true;
     this.bound = [];
     this.images = {};
@@ -1750,6 +1755,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
         self.inView = !!entry.isIntersecting;
         if (!self.inView) self._stopLoop();
         else self._startLoop();
+        self._syncAmbience();
       }, { threshold: 0.03 });
       this.intersectionObserver.observe(this.el);
     }
@@ -1792,11 +1798,13 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
         this._setState('REDUCED');
         this._stopLoop();
         this._draw();
+        this._syncAmbience();
       } else {
         this._setState('HEAD');
         this.headNextNoteAt = this.time + 1.8;
         this.birdNextAt = this.time + 1.8;
         this._startLoop();
+        this._syncAmbience();
       }
       return;
     }
@@ -1819,6 +1827,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
       this.lastTimestamp = 0;
       this._startLoop();
     }
+    this._syncAmbience();
   };
 
   KeryxHero.prototype._onResize = function () {
@@ -2101,7 +2110,8 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     if (this.time >= this.birdNextAt) {
       this._playBirdCall();
       var interval = (this.config.head && (this.config.head.birdInterval || this.config.head.noteInterval)) || 4600;
-      this.birdNextAt = this.time + Math.max(1800, interval) / 1000;
+      var jitter = interval * 0.35;
+      this.birdNextAt = this.time + Math.max(1800, interval + (Math.random() * 2 - 1) * jitter) / 1000;
     }
   };
 
@@ -3835,6 +3845,133 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     }
   };
 
+  KeryxHero.prototype._ensureWater = function () {
+    var ac = this._ensureAudio();
+    if (!ac) return null;
+    if (this._waterGain) return ac;
+    try {
+      var sr = ac.sampleRate;
+      var length = Math.floor(sr * 4.0);
+      var buffer = ac.createBuffer(2, length, sr);
+      var b0 = 0;
+      var b1 = 0;
+      var b2 = 0;
+      var b3 = 0;
+      var b4 = 0;
+      var b5 = 0;
+      var b6 = 0;
+      for (var ch = 0; ch < 2; ch += 1) {
+        var data = buffer.getChannelData(ch);
+        for (var i = 0; i < length; i += 1) {
+          var white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+          b6 = white * 0.115926;
+        }
+      }
+      var source = ac.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      var hp = ac.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 150;
+      hp.Q.value = 0.4;
+      var lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1500;
+      lp.Q.value = 0.35;
+      var gain = ac.createGain();
+      gain.gain.value = 0.0001;
+      source.connect(hp);
+      hp.connect(lp);
+      lp.connect(gain);
+      gain.connect(ac.destination);
+
+      var source2 = ac.createBufferSource();
+      source2.buffer = buffer;
+      source2.loop = true;
+      source2.playbackRate.value = 1.07;
+      var bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2200;
+      bp.Q.value = 0.55;
+      var gain2 = ac.createGain();
+      gain2.gain.value = 0.0001;
+      source2.connect(bp);
+      bp.connect(gain2);
+      gain2.connect(ac.destination);
+
+      var lfo = ac.createOscillator();
+      var lfoGain = ac.createGain();
+      lfo.frequency.value = 0.07;
+      lfoGain.gain.value = 0.006;
+      lfo.connect(lfoGain);
+      lfoGain.connect(gain.gain);
+      lfo.start();
+
+      source.start();
+      source2.start();
+      this._waterGain = gain;
+      this._waterGain2 = gain2;
+      this._waterLfo = lfo;
+      this._waterSources = [source, source2];
+    } catch (error) {
+      this._waterGain = null;
+      this._waterGain2 = null;
+      this._waterLfo = null;
+      this._waterSources = [];
+    }
+    return ac;
+  };
+
+  KeryxHero.prototype._startWater = function () {
+    if (!this.soundOn || this.reduced || this.paused || !this.inView || !this.visible) return;
+    var ac = this._ensureAudio();
+    if (!ac) return;
+    if (ac.state === 'suspended') {
+      try { ac.resume(); } catch (error) {}
+      return;
+    }
+    if (!this._audioUnlocked) return;
+    ac = this._ensureWater();
+    if (!ac || !this._waterGain) return;
+    var base = Math.max(0, Math.min(1, this.config.volume == null ? 0.34 : this.config.volume));
+    var target = base * Math.max(0, Math.min(1, this.config.waterVolume == null ? 0.12 : this.config.waterVolume));
+    var t = ac.currentTime;
+    try {
+      this._waterGain.gain.cancelScheduledValues(t);
+      this._waterGain.gain.setTargetAtTime(target, t, 0.9);
+      this._waterGain2.gain.cancelScheduledValues(t);
+      this._waterGain2.gain.setTargetAtTime(target * 0.30, t, 0.9);
+    } catch (error) {}
+  };
+
+  KeryxHero.prototype._stopWater = function () {
+    if (!this._waterGain || !this.audioCtx) return;
+    var t = this.audioCtx.currentTime;
+    try {
+      this._waterGain.gain.cancelScheduledValues(t);
+      this._waterGain.gain.setTargetAtTime(0.0001, t, 0.35);
+      if (this._waterGain2) {
+        this._waterGain2.gain.cancelScheduledValues(t);
+        this._waterGain2.gain.setTargetAtTime(0.0001, t, 0.35);
+      }
+    } catch (error) {}
+  };
+
+  KeryxHero.prototype._syncAmbience = function () {
+    if (this.soundOn && this._audioUnlocked && !this.reduced && !this.paused && this.inView && this.visible) {
+      this._startWater();
+    } else {
+      this._stopWater();
+    }
+  };
+
   KeryxHero.prototype._playBirdCall = function () {
     if (!this.soundOn) return;
     var ac = this._ensureAudio();
@@ -3844,6 +3981,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
       return;
     }
     this._audioUnlocked = true;
+    this._syncAmbience();
     try {
       var self = this;
       var base = Math.max(0, Math.min(1, this.config.volume == null ? 0.34 : this.config.volume));
@@ -3922,6 +4060,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
       try {
         ac.resume().then(function () {
           self._audioUnlocked = true;
+          self._syncAmbience();
           if (self.soundOn) self._playBirdCall();
         }).catch(function () {});
       } catch (error) {}
@@ -3941,6 +4080,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
     }
     this.soundOn = !this.soundOn;
     this._setSoundUI();
+    if (!this.soundOn) this._stopWater();
     if (this.soundOn) {
       var self = this;
       var ac = this._ensureAudio();
@@ -3956,6 +4096,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
         this._playBirdCall();
       }
     }
+    this._syncAmbience();
   };
 
   KeryxHero.prototype._togglePause = function () {
@@ -3971,6 +4112,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
       this.lastTimestamp = 0;
       this._startLoop();
     }
+    this._syncAmbience();
   };
 
   KeryxHero.prototype._replay = function () {
@@ -3988,6 +4130,7 @@ window.KERYX_HERO_CONFIG = {"headOnly":true,"assets":{"sceneBackdrop":"data:imag
       this._setPlayingUI();
       this._draw();
       this._startLoop();
+      this._syncAmbience();
       return;
     }
     this._clearPendingSingle();
