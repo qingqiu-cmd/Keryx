@@ -1,0 +1,259 @@
+{
+  "created_at": "2026-12-26T04:32:19.075591+00:00",
+  "case_count": 2,
+  "price_map": {
+    "ollama": {
+      "input": 0,
+      "output": 0
+    },
+    "deepseek": {
+      "input": 1.0,
+      "output": 4.0
+    }
+  },
+  "arms": {
+    "a": {
+      "route": {
+        "provider": "ollama",
+        "base_url": "http://172.23.64.1:11434/v1",
+        "model": "qwen2.5-coder:7b",
+        "fallbacks": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-chat"
+          }
+        ],
+        "allow_remote_fallback": true
+      },
+      "targets": [
+        {
+          "provider_id": "ollama",
+          "model": "qwen2.5-coder:7b",
+          "base_url": "http://172.23.64.1:11434/v1"
+        },
+        {
+          "provider_id": "deepseek",
+          "model": "deepseek-chat",
+          "base_url": "https://api.deepseek.com/v1"
+        }
+      ],
+      "price_input": null,
+      "price_output": null,
+      "results": [
+        {
+          "id": "py-mutable-default",
+          "title": "可变默认参数",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "可变对象被用作默认参数",
+            "ruff B006: Do not use mutable data structures for parameter defaults",
+            "未校验 items 参数类型，非法输入会抛出难以理解的异常",
+            "原地修改调用方列表的副作用未说明",
+            "缺少公开函数的文档字符串与示例",
+            "缺少对 item 为 None 的约定"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "ollama",
+              "model": "qwen2.5-coder:7b",
+              "ok": false,
+              "elapsed_ms": 60957,
+              "kind": "timeout",
+              "error": "模型请求超时（60 秒），请检查网络、服务地址或调大超时时间。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4298,
+              "prompt_tokens": 1187,
+              "completion_tokens": 990
+            }
+          ],
+          "elapsed_ms": 65501,
+          "warnings": [
+            "任务 review 的模型 ollama/qwen2.5-coder:7b 调用失败：模型请求超时（60 秒），请检查网络、服务地址或调大超时时间。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1187,
+          "completion_tokens": 990
+        },
+        {
+          "id": "py-off-by-one",
+          "title": "循环少访问最后一个元素",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 3,
+          "issue_titles": [
+            "循环边界漏掉最后一个元素",
+            "未处理 None 或不可迭代输入",
+            "缺少测试覆盖边界情况"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "ollama",
+              "model": "qwen2.5-coder:7b",
+              "ok": false,
+              "elapsed_ms": 60248,
+              "kind": "timeout",
+              "error": "模型请求超时（60 秒），请检查网络、服务地址或调大超时时间。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3536,
+              "prompt_tokens": 894,
+              "completion_tokens": 726
+            }
+          ],
+          "elapsed_ms": 64035,
+          "warnings": [
+            "任务 review 的模型 ollama/qwen2.5-coder:7b 调用失败：模型请求超时（60 秒），请检查网络、服务地址或调大超时时间。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 894,
+          "completion_tokens": 726
+        }
+      ],
+      "aggregate": {
+        "cases": 2,
+        "errors": 0,
+        "hit_all": 2,
+        "hit_all_rate": 1.0,
+        "hit_llm": 2,
+        "hit_llm_rate": 1.0,
+        "final_json_ok": 2,
+        "final_json_ok_rate": 1.0,
+        "fallback_cases": 2,
+        "fallback_rate": 1.0,
+        "avg_latency_ms": 64768.0,
+        "p95_latency_ms": 64035,
+        "prompt_tokens": 2081,
+        "completion_tokens": 1716,
+        "estimated_cost": 0.008945,
+        "attempt_failure_kinds": {
+          "timeout": 2
+        }
+      }
+    },
+    "b": {
+      "route": {
+        "provider": "deepseek",
+        "model": "deepseek-chat"
+      },
+      "targets": [
+        {
+          "provider_id": "deepseek",
+          "model": "deepseek-chat",
+          "base_url": "https://api.deepseek.com/v1"
+        }
+      ],
+      "price_input": null,
+      "price_output": null,
+      "results": [
+        {
+          "id": "py-mutable-default",
+          "title": "可变默认参数",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": false,
+          "llm_issue_count": 3,
+          "issue_titles": [
+            "可变对象被用作默认参数",
+            "ruff B006: Do not use mutable data structures for parameter defaults",
+            "未校验 items 参数类型，错误信息不明确",
+            "缺少文档字符串与可运行示例",
+            "原地修改传入列表的副作用未说明"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3894,
+              "prompt_tokens": 1187,
+              "completion_tokens": 654
+            }
+          ],
+          "elapsed_ms": 4101,
+          "warnings": [],
+          "prompt_tokens": 1187,
+          "completion_tokens": 654
+        },
+        {
+          "id": "py-off-by-one",
+          "title": "循环少访问最后一个元素",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 2,
+          "issue_titles": [
+            "循环边界漏掉最后一个元素",
+            "未说明对非数值元素和 None 的处理"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 5306,
+              "prompt_tokens": 894,
+              "completion_tokens": 595
+            }
+          ],
+          "elapsed_ms": 5526,
+          "warnings": [],
+          "prompt_tokens": 894,
+          "completion_tokens": 595
+        }
+      ],
+      "aggregate": {
+        "cases": 2,
+        "errors": 0,
+        "hit_all": 2,
+        "hit_all_rate": 1.0,
+        "hit_llm": 1,
+        "hit_llm_rate": 0.5,
+        "final_json_ok": 2,
+        "final_json_ok_rate": 1.0,
+        "fallback_cases": 0,
+        "fallback_rate": 0.0,
+        "avg_latency_ms": 4813.5,
+        "p95_latency_ms": 4101,
+        "prompt_tokens": 2081,
+        "completion_tokens": 1249,
+        "estimated_cost": 0.007077,
+        "attempt_failure_kinds": {}
+      }
+    }
+  }
+}

@@ -2,7 +2,7 @@
   "name": "keryx",
   "displayName": "Keryx",
   "description": "%keryx.nls.0%",
-  "version": "1.8.14",
+  "version": "1.8.15",
   "publisher": "keryx",
   "license": "MIT",
   "engines": {
@@ -91,12 +91,6 @@
         "icon": "$(files)"
       },
       {
-        "command": "keryx.runProjectTests",
-        "title": "%keryx.nls.11%",
-        "category": "Keryx",
-        "icon": "$(beaker)"
-      },
-      {
         "command": "keryx.vivadoReview",
         "title": "%keryx.nls.12%",
         "category": "Keryx",
@@ -125,24 +119,6 @@
         "title": "%keryx.nls.16%",
         "category": "Keryx",
         "icon": "$(comment-discussion)"
-      },
-      {
-        "command": "keryx.openEditArea",
-        "title": "%keryx.nls.17%",
-        "category": "Keryx",
-        "icon": "$(edit)"
-      },
-      {
-        "command": "keryx.loadEditAreaFiles",
-        "title": "%keryx.nls.18%",
-        "category": "Keryx",
-        "icon": "$(file-add)"
-      },
-      {
-        "command": "keryx.applyEditArea",
-        "title": "%keryx.nls.19%",
-        "category": "Keryx",
-        "icon": "$(save)"
       },
       {
         "command": "keryx.checkFileFormat",
@@ -203,6 +179,11 @@
       {
         "command": "keryx.quickRewrite",
         "title": "%keryx.nls.31%",
+        "category": "Keryx"
+      },
+      {
+        "command": "keryx.setApiToken",
+        "title": "Set API Token",
         "category": "Keryx"
       }
     ],
@@ -345,6 +326,11 @@
           "default": true,
           "description": "%keryx.nls.38%"
         },
+        "keryx.workspaceAutoLoad": {
+          "type": "boolean",
+          "default": true,
+          "description": "%keryx.nls.58%"
+        },
         "keryx.inlineCompletionTimeout": {
           "type": "number",
           "default": 15000,
@@ -356,6 +342,11 @@
           "type": "boolean",
           "default": true,
           "description": "%keryx.nls.40%"
+        },
+        "keryx.vivadoContextWarmOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "%keryx.nls.63%"
         },
         "keryx.symbolHover": {
           "type": "boolean",
@@ -384,6 +375,21 @@
             "%keryx.nls.45%",
             "English"
           ]
+        },
+        "keryx.uiTheme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "dark",
+            "light"
+          ],
+          "default": "auto",
+          "description": "%keryx.nls.59%",
+          "enumDescriptions": [
+            "%keryx.nls.60%",
+            "%keryx.nls.61%",
+            "%keryx.nls.62%"
+          ]
         }
       }
     },
@@ -403,12 +409,6 @@
           "id": "keryx.workbench",
           "name": "%keryx.nls.46%",
           "contextualTitle": "%keryx.nls.47%"
-        },
-        {
-          "type": "webview",
-          "id": "keryx.editArea",
-          "name": "%keryx.nls.48%",
-          "contextualTitle": "%keryx.nls.49%"
         }
       ]
     },

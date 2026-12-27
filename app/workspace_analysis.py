@@ -7,12 +7,15 @@ exports, cycles, package/class structure and dependency conflicts.
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath
+import copy
+import hashlib
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 
 from .analyzers.review import review_code
 from .static_tools import run_static_tools
 from .file_identity import detect_mismatch
-from .utils import language_label
 from .workspace_common import (
     classify_workspace_path,
     dedupe_workspace_issues,
@@ -25,6 +28,43 @@ from .workspace_dependencies import analyze_dependencies
 from .workspace_java import analyze_java
 from .workspace_javascript import analyze_javascript
 from .workspace_python import analyze_python
+
+
+# Per-file results depend only on content and language.  Keep the small cache
+# in-process so refreshing a project or running the model check after a local
+# check does not re-spawn ruff/mypy for unchanged files.
+_FILE_CACHE: "OrderedDict[str, tuple[list[dict], int]]" = OrderedDict()
+_FILE_CACHE_LOCK = Lock()
+_FILE_CACHE_LIMIT = 128
+
+
+def _file_cache_key(content: str, language: str) -> str:
+    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    return f"{digest}:{language}"
+
+
+def _source_issues(content: str, language: str) -> tuple[list[dict], int]:
+    key = _file_cache_key(content, language)
+    with _FILE_CACHE_LOCK:
+        cached = _FILE_CACHE.get(key)
+        if cached is not None:
+            _FILE_CACHE.move_to_end(key)
+            cached_issues, external_count = cached
+            return copy.deepcopy(cached_issues), external_count
+    try:
+        result = review_code(content, language)
+    except Exception:
+        return [], 0
+    review_issues = [dict(issue) for issue in result.get("issues", [])]
+    tool_issues = run_static_tools(content, language)
+    cached_issues = review_issues + [dict(issue) for issue in tool_issues]
+    external_count = len(tool_issues)
+    with _FILE_CACHE_LOCK:
+        _FILE_CACHE[key] = (copy.deepcopy(cached_issues), external_count)
+        _FILE_CACHE.move_to_end(key)
+        while len(_FILE_CACHE) > _FILE_CACHE_LIMIT:
+            _FILE_CACHE.popitem(last=False)
+    return cached_issues, external_count
 
 
 def _file_issue(item: dict, issue: dict) -> dict:
@@ -87,18 +127,27 @@ def analyze_workspace(files: list[dict]) -> dict:
                     "related_files": [],
                 }
             )
-    for item in items:
-        if item["role"] != "source" or item["language"] not in {"python", "java", "javascript", "cpp", "verilog"}:
-            continue
-        try:
-            result = review_code(item["content"], item["language"])
-        except Exception:
-            continue
-        for issue in result.get("issues", []):
-            issues.append(_file_issue(item, issue))
-        for issue in run_static_tools(item["content"], item["language"]):
-            issues.append(_file_issue(item, issue))
-            external_tool_issues += 1
+    source_items = [
+        item
+        for item in items
+        if item["role"] == "source"
+        and item["language"]
+        in {"python", "java", "javascript", "typescript", "cpp", "verilog"}
+    ]
+
+    def analyze_source(item: dict) -> tuple[list[dict], int]:
+        """Review one file; run independent tool processes outside the GIL."""
+        raw_issues, external_count = _source_issues(item["content"], item["language"])
+        return [_file_issue(item, issue) for issue in raw_issues], external_count
+
+    if source_items:
+        # Ruff/mypy and compiler subprocesses dominate large-project latency.
+        # Keep results deterministic (map preserves input order), but run up
+        # to four independent file checks at once.
+        with ThreadPoolExecutor(max_workers=min(4, len(source_items))) as pool:
+            for file_issues, external_count in pool.map(analyze_source, source_items):
+                issues.extend(file_issues)
+                external_tool_issues += external_count
 
     dep_issues, dep_metrics = analyze_dependencies(items)
     py_issues, py_metrics = analyze_python(items)

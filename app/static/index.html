@@ -9,8 +9,8 @@
   <title>Keryx · The herald of executable thought.</title>
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/static/favicon.png">
-  <link rel="stylesheet" href="/static/app.css?v=2.8.13">
-  <link rel="stylesheet" href="/static/github.css?v=2.6.3">
+  <link rel="stylesheet" href="/static/app.css?v=2.8.51">
+  <link rel="stylesheet" href="/static/github.css?v=2.6.4">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -25,6 +25,7 @@
     <symbol id="i-docs" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></symbol>
     <symbol id="i-diagnose" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
     <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="M17 6l2 2"/><path d="M14 9l2 2"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
@@ -58,6 +59,12 @@
       <div class="header-context">
         <span class="header-divider"></span>
         <span class="header-label">工作台</span>
+        <div class="current-workspace" id="current-workspace-pill" title="当前工作区">
+          <svg class="icon"><use href="#i-workspace"></use></svg>
+          <span class="current-workspace-kicker" id="current-workspace-kicker">当前工作区</span>
+          <strong id="current-workspace-name">未载入工作区</strong>
+          <span class="current-workspace-meta" id="current-workspace-count"></span>
+        </div>
       </div>
       <div class="header-actions">
           <button class="icon-button" id="sidebar-toggle" type="button" title="折叠工具导航" aria-label="折叠工具导航" aria-controls="keryx-sidebar" aria-expanded="true">
@@ -128,6 +135,10 @@
 
       <div class="nav-label">本机</div>
       <nav class="nav" aria-label="本机记录">
+        <button class="nav-item" data-nav="settings">
+          <span class="nav-icon"><svg class="icon"><use href="#i-key"></use></svg></span>
+          <span class="nav-text">模型与凭据</span>
+        </button>
         <button class="nav-item" data-nav="history">
           <span class="nav-icon"><svg class="icon"><use href="#i-history"></use></svg></span>
           <span class="nav-text">历史记录</span>
@@ -161,6 +172,9 @@
           <span class="toolbar-divider"></span>
           <button class="tool-btn" type="button" data-nav="history" title="历史记录">
             <svg class="icon"><use href="#i-history"></use></svg><span>历史</span>
+          </button>
+          <button class="tool-btn" id="workspace-top-select" type="button" title="选择 VS Code 工作区" hidden>
+            <svg class="icon"><use href="#i-workspace"></use></svg><span>选择工作区</span>
           </button>
           <button class="tool-btn" type="button" data-nav="workspace" title="项目检查">
             <svg class="icon"><use href="#i-workspace"></use></svg><span>项目</span>
@@ -348,6 +362,10 @@
                 <span class="field-label">待审查代码</span>
                 <textarea id="review-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="# 把要审查的代码粘贴到这里"></textarea>
               </label>
+              <label class="field">
+                <span class="field-label">文件路径（可选，用于输出定位）</span>
+                <input id="review-file" class="input" type="text" maxlength="500" autocomplete="off" placeholder="例如：study_planner/reporting.py">
+              </label>
               <div class="form-actions">
                 <button class="btn btn-primary" id="review-submit" type="submit">
                   <svg class="icon"><use href="#i-review"></use></svg>
@@ -403,6 +421,10 @@
               <label class="field">
                 <span class="field-label">待解释代码</span>
                 <textarea id="explain-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="# 把代码粘贴到这里"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">文件路径（可选，用于输出定位）</span>
+                <input id="explain-file" class="input" type="text" maxlength="500" autocomplete="off" placeholder="例如：study_planner/reporting.py">
               </label>
               <div class="form-actions">
                 <button class="btn btn-primary" id="explain-submit" type="submit">
@@ -464,6 +486,10 @@
                 <span class="field-label">需求 / 契约（可选，帮助推断期望值）</span>
                 <input id="tests-requirement" class="input" type="text" maxlength="5000" placeholder="例如：在升序数组中查找 target；不存在时返回 -1。">
               </label>
+              <label class="field">
+                <span class="field-label">文件路径（可选，用于输出定位）</span>
+                <input id="tests-file" class="input" type="text" maxlength="500" autocomplete="off" placeholder="例如：study_planner/reporting.py">
+              </label>
               <div class="form-actions">
                 <button class="btn btn-primary" id="tests-submit" type="submit">
                   <svg class="icon"><use href="#i-tests"></use></svg>
@@ -519,6 +545,10 @@
               <label class="field">
                 <span class="field-label">源代码</span>
                 <textarea id="docs-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="# 把要生成文档的代码粘贴到这里"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">文件路径（可选，用于输出定位）</span>
+                <input id="docs-file" class="input" type="text" maxlength="500" autocomplete="off" placeholder="例如：study_planner/reporting.py">
               </label>
               <div class="form-actions">
                 <button class="btn btn-primary" id="docs-submit" type="submit">
@@ -583,6 +613,10 @@
                 <span class="field-label">相关代码（可选；会自动读取堆栈中的文件）</span>
                 <textarea id="diagnose-code" class="code-input" rows="8" maxlength="20000" spellcheck="false" placeholder="# 与报错相关的代码片段"></textarea>
               </label>
+              <label class="field">
+                <span class="field-label">当前文件路径（可选，用于定位焦点）</span>
+                <input id="diagnose-file" class="input" type="text" maxlength="500" autocomplete="off" placeholder="例如：study_planner/reporting.py">
+              </label>
               <div class="form-actions">
                 <button class="btn btn-primary" id="diagnose-submit" type="submit">
                   <svg class="icon"><use href="#i-diagnose"></use></svg>
@@ -616,9 +650,16 @@
             <div class="pane-head">
               <span class="pane-kicker">08 / 项目</span>
               <h2>项目文件</h2>
-              <p>选择多个文件或整个文件夹；VS Code 中运行项目检查后，结果也会自动载入这里。</p>
+              <p>选择多个文件、整个文件夹或从 VS Code 打开工作区后，自动完成本地静态检查；需要模型补充语义级问题时，再点击“模型深度检查”。</p>
             </div>
-            <div class="workspace-session-note" id="workspace-session-note" hidden></div>
+            <div class="workspace-identity" id="workspace-identity" title="当前工作区">
+              <span class="workspace-identity-icon" aria-hidden="true"><svg class="icon"><use href="#i-workspace"></use></svg></span>
+              <div class="workspace-identity-copy">
+                <span class="workspace-identity-kicker" id="workspace-identity-kicker">当前工作区</span>
+                <strong id="workspace-identity-name">未载入工作区</strong>
+                <span class="workspace-identity-meta" id="workspace-identity-count"></span>
+              </div>
+            </div>
             <form id="workspace-form" class="stack" novalidate>
               <div class="workspace-loader">
                 <label class="btn btn-primary" for="workspace-files">
@@ -632,7 +673,14 @@
                   <span>选择文件夹</span>
                   <input id="workspace-folder" type="file" webkitdirectory directory multiple hidden>
                 </label>
-                <span class="hint">支持跨文件源码与 requirements / package.json / pom.xml</span>
+                <button class="btn" type="button" id="workspace-load-current" hidden>
+                  <svg class="icon"><use href="#i-workspace"></use></svg>
+                  <span>载入当前工作区</span>
+                </button>
+                <button class="btn" type="button" id="workspace-select-vscode" hidden>
+                  <svg class="icon"><use href="#i-workspace"></use></svg>
+                  <span>选择 VS Code 工作区</span>
+                </button>
               </div>
               <div class="workspace-drop" id="workspace-drop">
                 <svg class="icon"><use href="#i-workspace"></use></svg>
@@ -658,18 +706,25 @@
                 <pre class="code-scroll"><code id="workspace-preview-code"></code></pre>
               </div>
               <div class="form-actions">
-                <button class="btn btn-primary" id="workspace-submit" type="submit">
-                  <svg class="icon"><use href="#i-workspace"></use></svg>
-                  <span>检查项目</span>
+                <button class="btn" id="workspace-local-refresh" type="submit" disabled
+                        title="重新检查当前已载入文件，使用本地静态规则，不调用模型">
+                  <svg class="icon"><use href="#i-review"></use></svg>
+                  <span>刷新本地静态</span>
                 </button>
-                <button class="btn" type="button" id="workspace-run-tests" title="运行项目测试（需确认）">运行测试</button>
+                <button class="btn btn-primary" id="workspace-submit" type="button" disabled
+                        title="调用已配置模型，在本地静态结果上补充语义级问题（会产生模型调用）">
+                  <svg class="icon"><use href="#i-spark"></use></svg>
+                  <span>模型深度检查</span>
+                </button>
                 <button class="btn btn-ghost" type="button" id="workspace-clear">清空</button>
+                <span class="workspace-model-offline-hint" id="workspace-model-offline-hint" hidden>模型未连接：当前只提供本地静态检查</span>
                 <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
               </div>
             </form>
           </div>
           <div class="pane output-pane" id="workspace-output-pane">
             <div class="result-loading" id="workspace-loading" hidden>
+              <p class="result-loading-label" id="workspace-loading-label" role="status" aria-live="polite">正在运行本地静态检查（语法、Ruff、类型规则）…</p>
               <div class="skeleton h18 w60"></div>
               <div class="skeleton h12 space"></div>
               <div class="skeleton code"></div>
@@ -696,6 +751,7 @@
       <section class="view" id="view-vivado" data-view="vivado">
         <div class="workbench">
           <div class="pane input-pane">
+            <aside class="vivado-result-rail" id="vivado-result-rail" aria-label="本次检查摘要与结果导航" hidden></aside>
             <div class="pane-head">
               <span class="pane-kicker">VIVADO / 工程检查</span>
               <h2>Vivado 工程</h2>
@@ -725,7 +781,21 @@
                   <input id="vivado-run-tool" type="checkbox">
                   <span>
                     <strong>编译检查（xvlog / xelab）</strong>
-                    <small>只做编译和连接检查。临时目录运行，不修改工程，不运行综合。</small>
+                    <small>只做编译和连接检查。临时目录运行，不修改工程，不运行综合。结构图和 draw.io 需要此项真正通过。</small>
+                  </span>
+                </label>
+                <label class="toggle-row">
+                  <input id="vivado-run-sim" type="checkbox" checked disabled>
+                  <span>
+                    <strong>仿真 / TB 检查（sim_1）</strong>
+                    <small>同时编译设计 + 仿真文件，并使用仿真 FileSet 的 TopModule 运行 xelab。需要同时勾选编译检查；临时目录运行，不修改工程。</small>
+                  </span>
+                </label>
+                <label class="toggle-row">
+                  <input id="vivado-run-sim-runtime" type="checkbox" disabled>
+                  <span>
+                    <strong>运行仿真（xsim）</strong>
+                    <small>在仿真 elaboration 后运行 xsim，检查 $error / $fatal、UVM_ERROR / UVM_FATAL 和断言失败。需要先勾选仿真 / TB 检查；运行时间由 Testbench 决定。</small>
                   </span>
                 </label>
                 <label class="toggle-row">
@@ -742,12 +812,41 @@
                   <svg class="icon"><use href="#i-chip"></use></svg>
                   <span>运行检查</span>
                 </button>
+                <button class="btn btn-ghost" id="vivado-implementation" type="button">综合 / 实现</button>
                 <button class="btn btn-ghost" id="vivado-clear" type="button">清空</button>
                 <span class="shortcut-hint">Ctrl / ⌘ + Enter</span>
               </div>
             </form>
+            <details class="details-card vivado-file-entry" id="vivado-file-entry">
+              <summary>单文件诊断（不依赖整个工程通过）</summary>
+              <p class="hint">只用一个 .v/.sv 文件运行 xvlog；用于语法、声明、用法和 include 错误。可沿用上方工程提供的 include/define。</p>
+              <form id="vivado-file-form" class="stack" novalidate>
+                <label class="field">
+                  <span class="field-label">Verilog / SystemVerilog 文件</span>
+                  <input id="vivado-file-path" class="input" type="text" maxlength="2000"
+                         placeholder="D:\CPU_Design\...\rtl\alu.v">
+                </label>
+                <div class="form-actions">
+                  <button class="btn btn-primary" id="vivado-file-submit" type="submit">
+                    <svg class="icon"><use href="#i-chip"></use></svg>
+                    <span>运行单文件诊断</span>
+                  </button>
+                  <span class="hint">错误位置会出现在右侧；点击文件和行号可在页面内查看源码。</span>
+                </div>
+              </form>
+            </details>
           </div>
           <div class="pane output-pane" id="vivado-output-pane">
+            <div class="vivado-source-preview" id="vivado-source-preview" hidden>
+              <div class="vivado-source-head">
+                <div class="vivado-source-title">
+                  <strong id="vivado-source-label">源码</strong>
+                  <span id="vivado-source-path"></span>
+                </div>
+                <button class="btn btn-mini" type="button" id="vivado-source-close">关闭</button>
+              </div>
+              <div class="vivado-source-body" id="vivado-source-body"></div>
+            </div>
             <div class="result-loading" id="vivado-loading" hidden>
               <div class="skeleton h18 w60"></div>
               <div class="skeleton h12 space"></div>
@@ -774,6 +873,65 @@
             </div>
             <div id="vivado-output" hidden aria-live="polite"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 模型与凭据 -->
+      <!-- ============================================================ -->
+      <section class="view" id="view-settings" data-view="settings">
+        <div class="page-heading settings-heading">
+          <div>
+            <h2>模型提供商</h2>
+          </div>
+          <div class="settings-connection" id="settings-connection">
+            <span class="status-dot" id="settings-connection-dot"></span>
+            <div>
+              <span class="inspector-label">当前连接</span>
+              <strong id="settings-connection-title">检测中</strong>
+              <small id="settings-connection-note">正在读取模型连接…</small>
+            </div>
+          </div>
+        </div>
+        <div class="settings-notice" id="settings-notice" hidden></div>
+        <form class="settings-card" id="settings-form" autocomplete="off">
+          <div class="settings-card-head">
+            <div>
+              <h3>当前提供商</h3>
+            </div>
+            <span class="badge" id="settings-source-badge">未配置</span>
+          </div>
+          <div class="settings-grid">
+            <label class="field settings-field">
+              <span>提供商</span>
+              <select id="settings-provider" class="select" name="provider" aria-label="提供商"></select>
+            </label>
+            <label class="field settings-field">
+              <span>模型</span>
+              <input id="settings-model" class="input" name="model" type="text" placeholder="模型名称" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field settings-field settings-span">
+              <span>Base URL</span>
+              <input id="settings-base-url" class="input" name="base_url" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field settings-field settings-span">
+              <span>API Key</span>
+              <input id="settings-api-key" class="input" name="api_key" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="粘贴 API Key" aria-describedby="settings-key-hint">
+              <small id="settings-key-hint" class="settings-key-hint"></small>
+            </label>
+          </div>
+          <div class="settings-provider-note" id="settings-provider-note">
+            <a id="settings-provider-docs" href="#" target="_blank" rel="noreferrer" hidden>官方文档</a>
+          </div>
+          <div class="form-actions settings-actions">
+            <button class="btn btn-primary" id="settings-save" type="submit">保存并启用</button>
+            <button class="btn" id="settings-test" type="button" title="发起一次最小模型请求">测试连接</button>
+            <button class="btn btn-ghost danger-text" id="settings-delete" type="button" hidden>删除本机配置</button>
+          </div>
+        </form>
+        <div class="settings-security" id="settings-security">
+          <span class="settings-security-icon"><svg class="icon"><use href="#i-key"></use></svg></span>
+          <p>API Key 使用 Windows DPAPI 按当前用户加密保存在本机，页面只显示部分掩码。</p>
         </div>
       </section>
 
@@ -819,6 +977,7 @@
           </div>
           <p id="status-note">读取 /api/health ...</p>
           <button class="btn btn-mini btn-full" id="health-check" type="button" data-health-check>重新检测</button>
+          <button class="btn btn-mini btn-full" type="button" data-nav="settings">管理模型</button>
         </section>
         <section class="inspector-section">
           <div class="inspector-label">快捷键</div>
@@ -831,13 +990,32 @@
           <code class="inspector-code">keryx status</code>
           <code class="inspector-code">keryx serve</code>
         </section>
-        <div class="inspector-foot">v2.12.4</div>
+        <div class="inspector-foot">v2.12.5</div>
       </aside>
     <footer class="statusbar">
       <div class="statusbar-left"><span class="status-dot" id="statusbar-dot"></span><span id="statusbar-mode">离线演示</span></div>
       <div class="statusbar-center">The herald of executable thought.</div>
       <div class="statusbar-right">keryx 2.12.0</div>
     </footer>
+  </div>
+
+  <div class="checking-modal" id="vivado-checking-modal" hidden role="dialog" aria-modal="true"
+       aria-labelledby="vivado-checking-title" aria-describedby="vivado-checking-note" tabindex="-1">
+    <div class="checking-modal-card">
+      <div class="checking-modal-orbit" aria-hidden="true">
+        <span class="checking-modal-logo"><img src="/static/logo.png" alt=""></span>
+      </div>
+      <div class="checking-modal-copy">
+        <span class="checking-modal-kicker">Vivado 工程检查</span>
+        <h2 id="vivado-checking-title">Keryx 正在努力检查项目中</h2>
+        <p id="vivado-checking-note">检查完成后会自动返回结果，请稍候。</p>
+        <div class="checking-modal-phase">
+          <span class="checking-modal-dot" aria-hidden="true"></span>
+          <span id="vivado-checking-phase" aria-live="polite">准备检查…</span>
+        </div>
+      </div>
+      <div class="checking-modal-track" aria-hidden="true"><span id="vivado-checking-fill"></span></div>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -851,7 +1029,7 @@
   <script src="/static/vendor/prism-markdown.js"></script>
   <script src="/static/vendor/marked.min.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
-  <script src="/static/i18n.js?v=2.8.13"></script>
-  <script src="/static/app.js?v=2.8.13"></script>
+  <script src="/static/i18n.js?v=2.8.51"></script>
+  <script src="/static/app.js?v=2.8.51"></script>
 </body>
 </html>

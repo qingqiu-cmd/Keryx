@@ -22,6 +22,7 @@ class LLMProvider:
     local_api_key: str = ""
     docs_url: str = ""
     notes: str = ""
+    notes_zh: str = ""
 
 
 PROVIDERS: dict[str, LLMProvider] = {
@@ -33,6 +34,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_OPENAI_API_KEY", "OPENAI_API_KEY"),
         docs_url="https://platform.openai.com/docs/api-reference",
         notes="Direct OpenAI endpoint; often needs a VPN/proxy from mainland China.",
+        notes_zh="OpenAI 直连端点；从中国大陆访问通常需要 VPN 或代理。",
     ),
     "deepseek": LLMProvider(
         "deepseek",
@@ -42,6 +44,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"),
         docs_url="https://api-docs.deepseek.com/",
         notes="OpenAI-compatible endpoint; the current API also documents newer model names.",
+        notes_zh="OpenAI 兼容端点；模型名以 DeepSeek 官方当前文档为准。",
     ),
     "openrouter": LLMProvider(
         "openrouter",
@@ -51,6 +54,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
         docs_url="https://openrouter.ai/docs/quickstart",
         notes="One key for many vendors; some models are free, paid models use account credit.",
+        notes_zh="一个 Key 可访问多家模型；部分模型免费，付费模型使用账户余额。",
     ),
     "anthropic": LLMProvider(
         "anthropic",
@@ -61,6 +65,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
         docs_url="https://platform.claude.com/docs/en/api/messages",
         notes="Uses the Messages API, not Chat Completions; model identifiers change over time.",
+        notes_zh="使用 Anthropic Messages API，不是 Chat Completions；模型标识可能更新。",
     ),
     "gemini": LLMProvider(
         "gemini",
@@ -70,6 +75,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
         docs_url="https://ai.google.dev/gemini-api/docs/openai",
         notes="Google's OpenAI-compatible endpoint; often needs a VPN/proxy from mainland China.",
+        notes_zh="Google 的 OpenAI 兼容端点；从中国大陆访问通常需要 VPN 或代理。",
     ),
     "siliconflow": LLMProvider(
         "siliconflow",
@@ -79,6 +85,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_SILICONFLOW_API_KEY", "SILICONFLOW_API_KEY"),
         docs_url="https://docs.siliconflow.cn/",
         notes="OpenAI-compatible; hosted Qwen/DeepSeek model identifiers may change.",
+        notes_zh="OpenAI 兼容；托管的 Qwen/DeepSeek 模型标识可能更新。",
     ),
     "dashscope": LLMProvider(
         "dashscope",
@@ -88,6 +95,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_DASHSCOPE_API_KEY", "DASHSCOPE_API_KEY"),
         docs_url="https://help.aliyun.com/zh/model-studio/",
         notes="OpenAI-compatible mode; model names follow Alibaba Model Studio.",
+        notes_zh="OpenAI 兼容模式；模型名遵循阿里云百炼。",
     ),
     "moonshot": LLMProvider(
         "moonshot",
@@ -97,6 +105,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_MOONSHOT_API_KEY", "MOONSHOT_API_KEY"),
         docs_url="https://platform.moonshot.cn/docs",
         notes="OpenAI-compatible; use the Kimi model id currently shown in your account.",
+        notes_zh="OpenAI 兼容；使用 Kimi 控制台当前显示的模型 ID。",
     ),
     "zhipu": LLMProvider(
         "zhipu",
@@ -106,6 +115,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_ZHIPU_API_KEY", "ZHIPU_API_KEY"),
         docs_url="https://docs.bigmodel.cn/",
         notes="OpenAI-compatible v4 API; current GLM model ids should be set explicitly.",
+        notes_zh="OpenAI 兼容 v4 API；请显式填写当前 GLM 模型 ID。",
     ),
     "groq": LLMProvider(
         "groq",
@@ -115,6 +125,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_GROQ_API_KEY", "GROQ_API_KEY"),
         docs_url="https://console.groq.com/docs/openai",
         notes="OpenAI-compatible; may need a VPN/proxy from mainland China.",
+        notes_zh="OpenAI 兼容；从中国大陆访问可能需要 VPN 或代理。",
     ),
     "together": LLMProvider(
         "together",
@@ -124,6 +135,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_TOGETHER_API_KEY", "TOGETHER_API_KEY"),
         docs_url="https://docs.together.ai/docs/openai-api-compatibility",
         notes="OpenAI-compatible; hosted model ids should be checked in your account.",
+        notes_zh="OpenAI 兼容；托管模型 ID 请以账户控制台为准。",
     ),
     "mistral": LLMProvider(
         "mistral",
@@ -133,6 +145,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_MISTRAL_API_KEY", "MISTRAL_API_KEY"),
         docs_url="https://docs.mistral.ai/api/",
         notes="OpenAI-compatible; may need a VPN/proxy from mainland China.",
+        notes_zh="OpenAI 兼容；从中国大陆访问可能需要 VPN 或代理。",
     ),
     "xai": LLMProvider(
         "xai",
@@ -142,6 +155,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         api_key_envs=("KERYX_XAI_API_KEY", "XAI_API_KEY"),
         docs_url="https://docs.x.ai/docs/api-reference",
         notes="OpenAI-compatible; may need a VPN/proxy from mainland China.",
+        notes_zh="OpenAI 兼容；从中国大陆访问可能需要 VPN 或代理。",
     ),
     "ollama": LLMProvider(
         "ollama",
@@ -151,6 +165,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         local_api_key="ollama",
         docs_url="https://docs.ollama.com/openai",
         notes="Local OpenAI-compatible server; no API key required, the placeholder is accepted by Keryx.",
+        notes_zh="本地 OpenAI 兼容服务；不需要 API Key，占位密钥会被接受。",
     ),
     "lmstudio": LLMProvider(
         "lmstudio",
@@ -160,6 +175,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         local_api_key="lmstudio",
         docs_url="https://lmstudio.ai/docs/app/api/endpoints/openai",
         notes="Start the local server; the placeholder key is accepted by Keryx.",
+        notes_zh="启动本地服务即可；占位密钥会被接受。",
     ),
     "vllm": LLMProvider(
         "vllm",
@@ -169,6 +185,7 @@ PROVIDERS: dict[str, LLMProvider] = {
         local_api_key="local",
         docs_url="https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html",
         notes="Local OpenAI-compatible server; use the served model name.",
+        notes_zh="本地 OpenAI 兼容服务；请填写实际服务的模型名。",
     ),
 }
 

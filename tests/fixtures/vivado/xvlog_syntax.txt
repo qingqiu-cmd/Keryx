@@ -1,0 +1,4 @@
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/probe/syntax_top.v" into library worklib
+INFO: [VRFC 10-311] analyzing module syntax_top
+ERROR: [VRFC 10-4982] syntax error near 'endmodule' [D:/probe/syntax_top.v:7]
+ERROR: [VRFC 10-8549] SystemVerilog keyword 'endmodule' used in incorrect context [D:/probe/syntax_top.v:7]

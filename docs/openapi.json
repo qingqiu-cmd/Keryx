@@ -3,7 +3,7 @@
   "info": {
     "title": "Keryx API",
     "description": "Keryx — The herald of executable thought. 支持自然语言生成、补全、审查、解释、单元测试、API 文档、错误诊断、多文件项目检查、Vivado 工程诊断/方法学时序/EGO1 打包和 keryx CLI。",
-    "version": "2.11.0"
+    "version": "2.12.5"
   },
   "paths": {
     "/api/health": {
@@ -20,6 +20,250 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/providers": {
+      "get": {
+        "tags": [
+          "设置"
+        ],
+        "summary": "Provider Settings",
+        "operationId": "provider_settings_api_settings_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/providers/{provider_id}": {
+      "put": {
+        "tags": [
+          "设置"
+        ],
+        "summary": "Provider Settings Save",
+        "operationId": "provider_settings_save_api_settings_providers__provider_id__put",
+        "parameters": [
+          {
+            "name": "provider_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "设置"
+        ],
+        "summary": "Provider Settings Delete",
+        "operationId": "provider_settings_delete_api_settings_providers__provider_id__delete",
+        "parameters": [
+          {
+            "name": "provider_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/providers/test": {
+      "post": {
+        "tags": [
+          "设置"
+        ],
+        "summary": "Provider Settings Test",
+        "operationId": "provider_settings_test_api_settings_providers_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderTestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/llm": {
+      "get": {
+        "tags": [
+          "系统"
+        ],
+        "summary": "Llm Metrics",
+        "operationId": "llm_metrics_api_metrics_llm_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmMetricsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit": {
+      "get": {
+        "tags": [
+          "系统"
+        ],
+        "summary": "Audit",
+        "operationId": "audit_api_audit_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -191,6 +435,45 @@
         }
       }
     },
+    "/api/completion/stream": {
+      "post": {
+        "tags": [
+          "代码补全"
+        ],
+        "summary": "Completion Stream",
+        "operationId": "completion_stream_api_completion_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/completion/feedback": {
       "post": {
         "tags": [
@@ -299,6 +582,45 @@
                 "schema": {
                   "$ref": "#/components/schemas/AskResponse"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ask/stream": {
+      "post": {
+        "tags": [
+          "快捷问答"
+        ],
+        "summary": "Ask Stream",
+        "operationId": "ask_stream_api_ask_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -725,6 +1047,47 @@
         }
       }
     },
+    "/api/workspace/load": {
+      "post": {
+        "tags": [
+          "项目检查"
+        ],
+        "summary": "Workspace Load",
+        "operationId": "workspace_load_api_workspace_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspace/sessions/{session_id}": {
       "get": {
         "tags": [
@@ -781,6 +1144,129 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VivadoProjectsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/file": {
+      "post": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado File",
+        "operationId": "vivado_file_api_vivado_file_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivadoFileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivadoFileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/source": {
+      "post": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado Source",
+        "operationId": "vivado_source_api_vivado_source_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivadoSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivadoSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/implementation": {
+      "post": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Vivado Implementation",
+        "operationId": "vivado_implementation_api_vivado_implementation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivadoImplementationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivadoImplementationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -934,6 +1420,46 @@
                 "schema": {
                   "$ref": "#/components/schemas/VivadoBundleResponse"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vivado/diagrams/{diagram_id}": {
+      "get": {
+        "tags": [
+          "Vivado 工程"
+        ],
+        "summary": "Download Vivado Diagram",
+        "operationId": "download_vivado_diagram_api_vivado_diagrams__diagram_id__get",
+        "parameters": [
+          {
+            "name": "diagram_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Diagram Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -1144,6 +1670,93 @@
           "meta"
         ],
         "title": "AskResponse"
+      },
+      "AuditData": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "title": "AuditData"
+      },
+      "AuditItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "event": {
+            "type": "string",
+            "title": "Event"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": ""
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "default": ""
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "default": 0
+          },
+          "client": {
+            "type": "string",
+            "title": "Client",
+            "default": ""
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms",
+            "default": 0
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event"
+        ],
+        "title": "AuditItem"
+      },
+      "AuditResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AuditData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "AuditResponse"
       },
       "ClearHistoryResponse": {
         "properties": {
@@ -1554,6 +2167,13 @@
           "explanation": {
             "type": "string",
             "title": "Explanation"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseLocation"
+            },
+            "type": "array",
+            "title": "Locations"
           }
         },
         "type": "object",
@@ -1569,6 +2189,18 @@
           "summary": {
             "type": "string",
             "title": "Summary"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseLocation"
+            },
+            "type": "array",
+            "title": "Locations"
           },
           "likely_causes": {
             "items": {
@@ -1591,6 +2223,16 @@
             "type": "array",
             "title": "Fixes"
           },
+          "fix_locations": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/DiagnoseLocation"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Fix Locations"
+          },
           "example": {
             "anyOf": [
               {
@@ -1600,6 +2242,13 @@
                 "type": "null"
               }
             ]
+          },
+          "example_files": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseExampleFile"
+            },
+            "type": "array",
+            "title": "Example Files"
           },
           "beginner_tip": {
             "type": "string",
@@ -1630,6 +2279,16 @@
               }
             ],
             "title": "Focus Line"
+          },
+          "focus_file": {
+            "type": "string",
+            "title": "Focus File",
+            "default": ""
+          },
+          "focus_function": {
+            "type": "string",
+            "title": "Focus Function",
+            "default": ""
           },
           "focus_code": {
             "anyOf": [
@@ -1682,6 +2341,70 @@
         ],
         "title": "DiagnoseExample"
       },
+      "DiagnoseExampleFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
+          },
+          "function": {
+            "type": "string",
+            "title": "Function",
+            "default": ""
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "default": 0
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "DiagnoseExampleFile"
+      },
+      "DiagnoseLocation": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "default": 0
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line",
+            "default": 0
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "DiagnoseLocation"
+      },
       "DiagnosePathStep": {
         "properties": {
           "title": {
@@ -1696,6 +2419,13 @@
             "type": "string",
             "title": "Evidence",
             "default": ""
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseLocation"
+            },
+            "type": "array",
+            "title": "Locations"
           }
         },
         "type": "object",
@@ -1774,6 +2504,11 @@
           "doc_markdown": {
             "type": "string",
             "title": "Doc Markdown"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
           },
           "format": {
             "type": "string",
@@ -1868,6 +2603,11 @@
             "type": "string",
             "title": "Summary"
           },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
+          },
           "points": {
             "items": {
               "$ref": "#/components/schemas/ExplainPoint"
@@ -1899,6 +2639,11 @@
       },
       "ExplainPoint": {
         "properties": {
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
+          },
           "line": {
             "type": "integer",
             "title": "Line",
@@ -2484,6 +3229,16 @@
             "title": "Call Edges",
             "default": 0
           },
+          "call_edges_name_only": {
+            "type": "integer",
+            "title": "Call Edges Name Only",
+            "default": 0
+          },
+          "call_edges_ambiguous": {
+            "type": "integer",
+            "title": "Call Edges Ambiguous",
+            "default": 0
+          },
           "embedding": {
             "additionalProperties": true,
             "type": "object",
@@ -2603,6 +3358,28 @@
           "source"
         ],
         "title": "KnowledgeRef"
+      },
+      "LlmMetricsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meta"
+        ],
+        "title": "LlmMetricsResponse"
       },
       "LocateData": {
         "properties": {
@@ -2760,6 +3537,29 @@
             "type": "string",
             "title": "Requested Provider",
             "default": "auto"
+          },
+          "attempts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "fallback_used": {
+            "type": "boolean",
+            "title": "Fallback Used",
+            "default": false
+          },
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id",
+            "default": ""
+          },
+          "context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",
@@ -2769,6 +3569,126 @@
           "elapsed_ms"
         ],
         "title": "Meta"
+      },
+      "ProviderSettingsRequest": {
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "maxLength": 4096,
+            "format": "password",
+            "title": "Api Key",
+            "default": "",
+            "writeOnly": true
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Model",
+            "default": ""
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Base Url",
+            "default": ""
+          },
+          "api_style": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Api Style",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "ProviderSettingsRequest",
+        "description": "Write-only provider key plus the selected provider profile."
+      },
+      "ProviderSettingsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ProviderSettingsResponse"
+      },
+      "ProviderTestRequest": {
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Provider Id"
+          },
+          "api_key": {
+            "type": "string",
+            "maxLength": 4096,
+            "format": "password",
+            "title": "Api Key",
+            "default": "",
+            "writeOnly": true
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Model",
+            "default": ""
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Base Url",
+            "default": ""
+          },
+          "api_style": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Api Style",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_id"
+        ],
+        "title": "ProviderTestRequest"
+      },
+      "ProviderTestResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ProviderTestResponse"
       },
       "ReviewData": {
         "properties": {
@@ -2781,6 +3701,11 @@
           "summary": {
             "type": "string",
             "title": "Summary"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
           },
           "issues": {
             "items": {
@@ -2841,6 +3766,11 @@
               "info"
             ],
             "title": "Severity"
+          },
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
           },
           "line": {
             "type": "integer",
@@ -3317,6 +4247,11 @@
             "type": "string",
             "title": "Test Code"
           },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
+          },
           "framework": {
             "type": "string",
             "title": "Framework"
@@ -3752,6 +4687,179 @@
         ],
         "title": "VivadoContextResponse"
       },
+      "VivadoFileData": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warnings",
+              "error",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
+          },
+          "xpr_path": {
+            "type": "string",
+            "title": "Xpr Path",
+            "default": ""
+          },
+          "xpr_error": {
+            "type": "string",
+            "title": "Xpr Error",
+            "default": ""
+          },
+          "project": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Project"
+          },
+          "tool_run": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Tool Run"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/VivadoIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "blocking_count": {
+            "type": "integer",
+            "title": "Blocking Count",
+            "default": 0
+          },
+          "warning_count": {
+            "type": "integer",
+            "title": "Warning Count",
+            "default": 0
+          },
+          "include_dir_count": {
+            "type": "integer",
+            "title": "Include Dir Count",
+            "default": 0
+          },
+          "define_count": {
+            "type": "integer",
+            "title": "Define Count",
+            "default": 0
+          },
+          "next_steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Next Steps"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "VivadoFileData"
+      },
+      "VivadoFileRequest": {
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "File Path"
+          },
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Xpr Path",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_path"
+        ],
+        "title": "VivadoFileRequest"
+      },
+      "VivadoFileResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/VivadoFileData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VivadoFileResponse"
+      },
+      "VivadoImplementationRequest": {
+        "properties": {
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Xpr Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "xpr_path"
+        ],
+        "title": "VivadoImplementationRequest"
+      },
+      "VivadoImplementationResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VivadoImplementationResponse"
+      },
       "VivadoIssue": {
         "properties": {
           "severity": {
@@ -3770,6 +4878,11 @@
             "title": "File",
             "default": ""
           },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
+          },
           "line": {
             "type": "integer",
             "title": "Line",
@@ -3779,6 +4892,71 @@
             "type": "integer",
             "title": "Column",
             "default": 0
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "default": ""
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          },
+          "signature": {
+            "type": "string",
+            "title": "Signature",
+            "default": ""
+          },
+          "unclassified": {
+            "type": "boolean",
+            "title": "Unclassified",
+            "default": false
+          },
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking",
+            "default": false
+          },
+          "root": {
+            "type": "boolean",
+            "title": "Root",
+            "default": false
+          },
+          "cascade_of": {
+            "type": "string",
+            "title": "Cascade Of",
+            "default": ""
+          },
+          "column_source": {
+            "type": "string",
+            "title": "Column Source",
+            "default": ""
+          },
+          "next_steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Next Steps"
+          },
+          "fix": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fix"
+          },
+          "related_roots": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Related Roots"
+          },
+          "raw": {
+            "type": "string",
+            "title": "Raw",
+            "default": ""
           },
           "category": {
             "type": "string",
@@ -3995,6 +5173,16 @@
             "type": "object",
             "title": "Module Graph"
           },
+          "structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Structure"
+          },
+          "vivado_version_info": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Vivado Version Info"
+          },
           "project_index": {
             "additionalProperties": true,
             "type": "object",
@@ -4026,6 +5214,11 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Tool Run"
+          },
+          "simulation_run": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Simulation Run"
           },
           "report_run": {
             "additionalProperties": true,
@@ -4083,6 +5276,16 @@
             "title": "Run Tool",
             "default": false
           },
+          "run_simulation": {
+            "type": "boolean",
+            "title": "Run Simulation",
+            "default": false
+          },
+          "run_simulation_runtime": {
+            "type": "boolean",
+            "title": "Run Simulation Runtime",
+            "default": false
+          },
           "run_reports": {
             "type": "boolean",
             "title": "Run Reports",
@@ -4115,6 +5318,106 @@
           "meta"
         ],
         "title": "VivadoReviewResponse"
+      },
+      "VivadoSourceData": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File",
+            "default": ""
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "default": 0
+          },
+          "total_lines": {
+            "type": "integer",
+            "title": "Total Lines",
+            "default": 0
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "default": ""
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": ""
+          },
+          "display_root": {
+            "type": "string",
+            "title": "Display Root",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "VivadoSourceData"
+      },
+      "VivadoSourceRequest": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "File"
+          },
+          "xpr_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Xpr Path",
+            "default": ""
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Line",
+            "default": 0
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Label",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "VivadoSourceRequest"
+      },
+      "VivadoSourceResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/VivadoSourceData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VivadoSourceResponse"
       },
       "WorkspaceFile": {
         "properties": {
@@ -4287,6 +5590,16 @@
             "minimum": 0.0,
             "title": "Score"
           },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name",
+            "default": ""
+          },
+          "workspace_path": {
+            "type": "string",
+            "title": "Workspace Path",
+            "default": ""
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/WorkspaceIssue"
@@ -4355,6 +5668,18 @@
             "maxItems": 80,
             "minItems": 1,
             "title": "Files"
+          },
+          "workspace_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Workspace Name",
+            "default": ""
+          },
+          "workspace_path": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Workspace Path",
+            "default": ""
           }
         },
         "type": "object",

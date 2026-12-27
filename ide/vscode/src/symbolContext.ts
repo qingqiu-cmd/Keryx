@@ -167,6 +167,7 @@ interface SymbolContextDeps {
   output: vscode.OutputChannel;
   context: vscode.ExtensionContext;
   api: SymbolApi;
+  theme: () => "dark" | "light";
 }
 
 interface WebMessage {
@@ -507,10 +508,17 @@ export class SymbolContextController implements vscode.Disposable {
   }
 
   private currentTheme(): "dark" | "light" {
-    const kind = vscode.window.activeColorTheme.kind;
-    return kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight
-      ? "light"
-      : "dark";
+    return this.deps.theme();
+  }
+
+  applyTheme(theme: string): void {
+    this.postToPanel({ type: "theme", value: theme === "light" ? "light" : "dark" });
+  }
+
+  applyLanguage(language: string): void {
+    const value = language === "en" ? "en" : "zh";
+    this.postToPanel({ type: "language", value });
+    if (this.panel) this.panel.title = this.panelTitle();
   }
 
   private postToPanel(message: Record<string, unknown>): void {

@@ -86,7 +86,7 @@ def _fit(parts: list[str], max_chars: int) -> tuple[str, bool]:
     text = "\n".join(part for part in parts if part).strip()
     if len(text) <= max_chars:
         return text, False
-    cut = text[: max(0, max_chars - 1)]
+    cut = text[: max(0, max_chars - 2)]
     newline = cut.rfind("\n")
     if newline > max_chars * 0.6:
         cut = cut[:newline]
@@ -97,7 +97,11 @@ def build_context_lexical(report: dict, query: str, max_chars: int = 6000) -> di
     """Select a small, relevant set of project evidence for an AI prompt."""
     max_chars = max(500, min(int(max_chars or 6000), 20000))
     terms = _terms(query)
-    modules = list(report.get("modules") or [])
+    modules = list(
+        report.get("modules")
+        or (report.get("project_index") or {}).get("modules")
+        or []
+    )
     top = str(report.get("top_module") or "")
 
     ranked = sorted(
@@ -245,6 +249,7 @@ def build_context(
     max_chars: int = 6000,
     embedding_ranker=None,
     reranker=None,
+    candidates=None,
 ) -> dict:
     return hybrid_context(
         report,
@@ -252,7 +257,27 @@ def build_context(
         max_chars,
         embedding_ranker=embedding_ranker,
         reranker=reranker,
+        candidates=candidates,
     )
+
+
+_VIVADO_PROMPT_RE = re.compile(
+    r"(vivado|verilog|systemverilog|\bxpr\b|\brtl\b|\bfpga\b|\bxdc\b|"
+    r"\bmodule\b|\bport\b|\bsignal\b|\bclock\b|\bproject\b|\btop\b|"
+    r"工程|项目|模块|端口|信号|顶层|约束|时序|时钟|引脚)",
+    re.I,
+)
+
+
+def should_attach_vivado_context(language: str, prompt: str) -> bool:
+    """Only attach Vivado project context when the task plausibly needs it.
+
+    Verilog/SystemVerilog targets always benefit.  Other languages only get the
+    context when the prompt explicitly names hardware project concepts.
+    """
+    if (language or "").lower() in {"verilog", "systemverilog", "sv"}:
+        return True
+    return bool(_VIVADO_PROMPT_RE.search(prompt or ""))
 
 
 def report_signature(xpr_path: str, log_path: str = "", settings=None) -> tuple:

@@ -10,10 +10,13 @@ LANGUAGE_LABELS = {
     "python": "Python",
     "java": "Java",
     "javascript": "JavaScript",
+    "typescript": "TypeScript",
     "cpp": "C++",
     "verilog": "Verilog/SystemVerilog",
 }
-SUPPORTED_LANGUAGES = tuple(LANGUAGE_LABELS)
+# TypeScript is supported for static/indexed analysis but not as a generation
+# or completion language yet; keep the generation contract unchanged.
+SUPPORTED_LANGUAGES = ("python", "java", "javascript", "cpp", "verilog")
 
 _LANGUAGE_ALIASES = {
     "py": "python",
@@ -100,7 +103,7 @@ def normalize_language(language: str | None, allow_auto: bool = True) -> str:
         return "auto"
     value = _LANGUAGE_ALIASES.get(value, value)
     if value not in SUPPORTED_LANGUAGES:
-        supported = "、".join(LANGUAGE_LABELS.values())
+        supported = "、".join(LANGUAGE_LABELS.get(item, item) for item in SUPPORTED_LANGUAGES)
         raise ValueError(f"暂不支持语言 {language!r}。当前支持：{supported}。")
     return value
 
@@ -154,6 +157,13 @@ _SECRET_PATTERNS = [
     (
         re.compile(
             r"(?i)\b(api[_-]?key|password|passwd|secret|token)\b"
+            r"(\s*[:=]\s*[\"']?)([^\s\"',;]{4,})"
+        ),
+        r"\1\2***",
+    ),
+    (
+        re.compile(
+            r"(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*)"
             r"(\s*[:=]\s*[\"']?)([^\s\"',;]{4,})"
         ),
         r"\1\2***",

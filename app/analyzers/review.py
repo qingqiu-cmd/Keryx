@@ -25,7 +25,8 @@ def review_code(code: str, language: str) -> dict:
         note = "Python 使用 AST 做语法与部分语义规则检查；未发现的问题仍可能需要类型检查、测试或人工审查。"
     else:
         note = (
-            "当前对 Java/JavaScript/C++/Verilog 使用轻量模式规则，语法错误请以 IDE、编译器或 Vivado xvlog/xelab 的诊断为准；"
+            "当前对 Java/JavaScript/TypeScript/C++/Verilog 使用轻量模式规则，"
+            "语法或类型错误请以 IDE、编译器（tsc/javac/g++）或 Vivado xvlog/xelab 的诊断为准；"
             "语义问题建议结合单元测试、Vivado 分析和人工审查。"
         )
     metrics["lines"] = len((code or "").splitlines())

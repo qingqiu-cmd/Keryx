@@ -170,9 +170,14 @@ proc keryx_register_gui_commands {} {
     if {[catch {set existing [get_gui_custom_commands -quiet]} error]} {
         set existing {}
     }
+    # Keryx owns its four commands.  The legacy Motocode names are removed
+    # rather than re-registered: old custom commands persist in Vivado's user
+    # commands.xml even after the startup hook is replaced, and would otherwise
+    # leave missing-proc entries in a first-time Keryx menu.
     set owned {keryx_vivado_check keryx_vivado_reports keryx_workbench keryx_generate}
+    set legacy_motocode {motocode_vivado_check motocode_vivado_reports motocode_workbench motocode_generate}
     set to_remove {}
-    foreach name $owned {
+    foreach name [concat $owned $legacy_motocode] {
         if {[lsearch -exact $existing $name] >= 0} {
             lappend to_remove $name
         }

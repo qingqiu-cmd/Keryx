@@ -75,8 +75,10 @@ def test_cpp_template_compiles_and_runs(task: str, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("task", sorted(TEMPLATES))
 def test_java_template_compiles_and_runs(task: str, tmp_path: Path) -> None:
-    javac = shutil.which("javac")
-    java = shutil.which("java")
+    from app.static_tools import java_path, javac_path
+
+    javac = javac_path()
+    java = java_path()
     if not javac or not java:
         pytest.skip("JDK 17+ is not installed")
     class_name = JAVA_CLASS_NAMES[task]

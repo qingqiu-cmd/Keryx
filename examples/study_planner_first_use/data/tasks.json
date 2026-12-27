@@ -1,0 +1,64 @@
+{
+  "tasks": [
+    {
+      "id": "1",
+      "title": "复习 Python 函数",
+      "due_date": "2026-12-28",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "tags": [
+        "python",
+        "review"
+      ],
+      "completed": true
+    },
+    {
+      "id": "2",
+      "title": "完成算法作业",
+      "due_date": "2026-12-20",
+      "priority": "high",
+      "estimated_minutes": 90,
+      "tags": [
+        "algorithms"
+      ]
+    },
+    {
+      "id": "3",
+      "title": "阅读《深入理解计算机系统》",
+      "due_date": "2027-01-05",
+      "priority": "medium",
+      "estimated_minutes": 60,
+      "tags": [
+        "reading"
+      ]
+    },
+    {
+      "id": "4",
+      "title": "整理数据库笔记",
+      "due_date": "2026-12-25",
+      "priority": "low",
+      "estimated_minutes": 30,
+      "tags": [
+        "database"
+      ]
+    },
+    {
+      "id": "5",
+      "title": "准备周末小测",
+      "due_date": "2026-12-31",
+      "priority": "medium",
+      "estimated_minutes": 50,
+      "tags": [
+        "exam"
+      ]
+    },
+    {
+      "id": "6",
+      "title": "复习OS",
+      "due_date": "2027-01-13",
+      "priority": "medium",
+      "estimated_minutes": 30,
+      "tags": []
+    }
+  ]
+}

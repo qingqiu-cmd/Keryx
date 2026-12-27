@@ -359,6 +359,31 @@ def test_workspace_runs_node_syntax_checks(client):
     )
 
 
+def test_workspace_runs_typescript_type_checks(client):
+    import pytest
+
+    from app.static_tools import tool_status
+
+    if not tool_status()["tsc"]:
+        pytest.skip("TypeScript compiler is not installed in this environment")
+    response = review(
+        client,
+        [
+            {
+                "path": "src/app.ts",
+                "content": "const value: string = 1;\n",
+                "language": "auto",
+            }
+        ],
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert any(
+        issue.get("source") == "tsc" and "TS2322" in str(issue.get("title") or "")
+        for issue in data["issues"]
+    )
+
+
 def test_workspace_english_with_header(client):
     import re
 
@@ -382,3 +407,104 @@ def test_workspace_english_with_header(client):
             value = item.get(key)
             if isinstance(value, str):
                 assert not re.search(r"[\u4e00-\u9fff]", value), (key, value)
+
+
+def test_workspace_load_creates_session_without_history(client):
+    client.delete("/api/history")
+    response = client.post(
+        "/api/workspace/load",
+        json={
+            "files": [
+                {"path": "pkg/main.py", "content": "from .utils import real_name\n", "language": "auto"},
+                {"path": "pkg/utils.py", "content": "def real_name():\n    return 1\n", "language": "auto"},
+            ],
+            "workspace_name": "study_planner_first_use",
+            "workspace_path": "/tmp/study_planner_first_use",
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["meta"]["provider"] == "offline"
+    assert payload["meta"]["model"] == "workspace-loader"
+    assert len(payload["data"]["files"]) == 2
+    assert payload["data"]["workspace_name"] == "study_planner_first_use"
+    assert payload["data"]["workspace_path"] == "/tmp/study_planner_first_use"
+    session_id = payload["data"]["session_id"]
+    assert session_id
+    loaded = client.get(f"/api/workspace/sessions/{session_id}")
+    assert loaded.status_code == 200, loaded.text
+    assert loaded.json()["data"]["session_id"] == session_id
+    assert loaded.json()["data"]["workspace_name"] == "study_planner_first_use"
+    history = client.get("/api/history").json()["data"]["items"]
+    assert history == []
+
+
+def test_workspace_issues_switch_language_without_recheck(client):
+    branches = "\n".join(
+        f"    if x == {index}:\n        return {index}" for index in range(1, 13)
+    )
+    code = (
+        "from dataclasses import field\n\n\ndef main(x):\n"
+        + branches
+        + "\n    return 0\n\n\ndef safe():\n    try:\n        return 1\n"
+        "    except Exception:\n        return 0\n\n\ndef broken(value: int) -> int:\n"
+        "    return missing_name(value)\n"
+    )
+    files = [{"path": "demo.py", "content": code, "language": "auto"}]
+
+    def load(language):
+        return client.post(
+            "/api/workspace/load",
+            json={"files": files, "workspace_name": "demo", "workspace_path": "/tmp/demo"},
+            headers={"X-Keryx-UI-Language": language},
+        )
+
+    zh_response = load("zh")
+    en_response = load("en")
+    assert zh_response.status_code == 200, zh_response.text
+    assert en_response.status_code == 200, en_response.text
+    zh = zh_response.json()["data"]
+    en = en_response.json()["data"]
+
+    def find(data, source):
+        return next(item for item in data["issues"] if item.get("source") == source)
+
+    zh_complexity = find(zh, "static")
+    en_complexity = find(en, "static")
+    assert "圈复杂度" in zh_complexity["title"]
+    assert "cyclomatic complexity" in en_complexity["title"]
+    zh_ruff = next(item for item in zh["issues"] if "F401" in item.get("title", ""))
+    en_ruff = next(item for item in en["issues"] if "F401" in item.get("title", ""))
+    assert "未使用" in zh_ruff["title"] or "未使用" in zh_ruff["message"]
+    assert "imported but unused" in en_ruff["message"]
+    zh_ble = next(item for item in zh["issues"] if "BLE001" in item.get("title", ""))
+    en_ble = next(item for item in en["issues"] if "BLE001" in item.get("title", ""))
+    assert "不要捕获宽泛异常" in zh_ble["message"]
+    assert "Do not catch blind exception" in en_ble["message"]
+    zh_f821 = next(item for item in zh["issues"] if "F821" in item.get("title", ""))
+    en_f821 = next(item for item in en["issues"] if "F821" in item.get("title", ""))
+    assert "未定义名称" in zh_f821["message"]
+    assert "Undefined name" in en_f821["message"]
+    zh_mypy_name = next(
+        item
+        for item in zh["issues"]
+        if item.get("source") == "mypy" and "未定义" in item.get("title", "")
+    )
+    en_mypy_name = next(
+        item
+        for item in en["issues"]
+        if item.get("source") == "mypy" and "is not defined" in item.get("title", "")
+    )
+    assert "未定义" in zh_mypy_name["message"]
+    assert "is not defined" in en_mypy_name["message"]
+
+    session_id = zh["session_id"]
+    assert client.get(
+        f"/api/workspace/sessions/{session_id}",
+        headers={"X-Keryx-UI-Language": "en"},
+    ).json()["data"]["issues"] == en["issues"]
+    assert client.get(
+        f"/api/workspace/sessions/{session_id}",
+        headers={"X-Keryx-UI-Language": "zh"},
+    ).json()["data"]["issues"] == zh["issues"]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keryx"
-version = "2.12.4"
+version = "2.12.5"
 description = "Keryx — The herald of executable thought. Intelligent code generation and assistance."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,6 +30,7 @@ dependencies = [
 [project.optional-dependencies]
 test = [
   "pytest>=8,<10",
+  "mypy>=1.10,<2.0",
 ]
 
 [project.scripts]

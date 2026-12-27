@@ -22,7 +22,6 @@ const fixture = JSON.parse(
 );
 const agentTemplate = fs.readFileSync(path.join(mediaDir, "agent.html"), "utf8");
 const symbolTemplate = fs.readFileSync(path.join(mediaDir, "symbol.html"), "utf8");
-const editTemplate = fs.readFileSync(path.join(mediaDir, "edit-area.html"), "utf8");
 
 function findChromium() {
   const candidates = [];
@@ -77,16 +76,6 @@ function symbolHtml(origin) {
     .replace(/\{\{js\}\}/g, "/media/symbol.js");
 }
 
-function editAreaHtml(origin) {
-  return editTemplate
-    .replace(/\{\{csp\}\}/g, origin)
-    .replace(/\{\{nonce\}\}/g, "testnonce")
-    .replace(/\{\{css\}\}/g, "/media/agent.css")
-    .replace(/\{\{editCss\}\}/g, "/media/edit-area.css")
-    .replace(/\{\{assistantIcon\}\}/g, "/media/keryx-assistant.png")
-    .replace(/\{\{js\}\}/g, "/media/edit-area.js");
-}
-
 function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
@@ -100,18 +89,6 @@ function startServer() {
       if (url.pathname === "/symbol") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(symbolHtml(origin));
-        return;
-      }
-      if (url.pathname === "/edit-area") {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end(editAreaHtml(origin));
-        return;
-      }
-      if (url.pathname === "/bridge") {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end(
-          '<!doctype html><script>parent.postMessage({source:"keryx-web",type:"editWorkspace",sessionId:"bridge-session",files:["a.py","b.py"]},"*");</script>'
-        );
         return;
       }
       if (url.pathname.startsWith("/media/")) {
@@ -171,6 +148,31 @@ async function checkAgentComposer(browser, baseUrl) {
   await page.goto(`${baseUrl}/agent`);
   await waitReady(page);
   await page.waitForTimeout(120);
+  if (String(await page.locator("#empty").textContent() || "").includes("选择工作区，审查当前代码")) {
+    throw new Error("assistant empty-state helper copy should be removed");
+  }
+  if (await page.locator("#empty .empty-hero, #empty .empty-eyebrow").count()) {
+    throw new Error("assistant welcome should not show the large hero or KERYX pill");
+  }
+  const emptyActions = await page.evaluate(() =>
+    [...document.querySelectorAll("#empty .quick-action")].map((node) => node.textContent || "")
+  );
+  const allQuickActionsVisible = await page.evaluate(() =>
+    [...document.querySelectorAll("#empty .quick-action")].every((node) => {
+      const rect = node.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    })
+  );
+  if (!allQuickActionsVisible) throw new Error("all assistant quick actions must be visible in the sidebar");
+  if (
+    emptyActions.length !== 4 ||
+    !emptyActions.some((text) => text.includes("审查当前代码")) ||
+    !emptyActions.some((text) => text.includes("解释当前代码")) ||
+    !emptyActions.some((text) => text.includes("生成代码")) ||
+    !emptyActions.some((text) => text.includes("Vivado 工程"))
+  ) {
+    throw new Error("assistant quick actions must keep all original functions");
+  }
 
   const measure = () =>
     page.evaluate(() => {
@@ -193,6 +195,9 @@ async function checkAgentComposer(browser, baseUrl) {
       };
     });
 
+  if ((await page.locator("#send svg.send-icon").count()) !== 1) {
+    throw new Error("send button should use a paper-plane icon");
+  }
   const languageSelects = await page.locator("#language").count();
   if (languageSelects !== 0) throw new Error("assistant language selector should be removed");
   const initial = await measure();
@@ -231,6 +236,27 @@ async function checkAgentComposer(browser, baseUrl) {
   await page.waitForTimeout(60);
   const maxed = await measure();
   if (maxed.promptHeight > maxed.ariaMax + 1) throw new Error("composer max clamp failed");
+  await page.locator(".quick-explain").click();
+  await page.waitForSelector(".msg.user .bubble");
+  const quickMessage = String(await page.locator(".msg.user .bubble").textContent() || "");
+  if (quickMessage !== "（解释当前编辑器代码）") {
+    throw new Error(`quick explain message is wrong: ${quickMessage}`);
+  }
+  await page.locator("#language-toggle").click();
+  await page.waitForTimeout(120);
+  const translatedQuickMessage = String(await page.locator(".msg.user .bubble").textContent() || "");
+  if (translatedQuickMessage !== "(Explain the current editor code)") {
+    throw new Error(`quick explain message did not follow language: ${translatedQuickMessage}`);
+  }
+  await page.reload();
+  await waitReady(page);
+  await page.waitForTimeout(100);
+  await page.locator(".quick-explain").click();
+  await page.waitForSelector(".msg.user .bubble");
+  const englishQuickMessage = String(await page.locator(".msg.user .bubble").textContent() || "");
+  if (englishQuickMessage !== "(Explain the current editor code)") {
+    throw new Error(`English quick explain message is wrong: ${englishQuickMessage}`);
+  }
   if (errors.length) throw new Error(`composer console errors: ${errors.join(" | ")}`);
   await context.close();
   console.log(`PASS assistant composer: default ${initial.promptHeight}px, ${initial.share} of panel`);
@@ -264,15 +290,6 @@ async function checkAssistantDiagnosis(browser, baseUrl) {
       status: { version: "test", provider: "llm" },
     }, "*");
   });
-  const editCurrent = page.locator("#edit-current");
-  if (!(await editCurrent.isVisible())) throw new Error("edit current file action missing");
-  if (await editCurrent.isDisabled()) throw new Error("edit current file action disabled");
-  await editCurrent.click();
-  await page.waitForTimeout(40);
-  const editCurrentMessages = await page.evaluate(() => window.__messages.slice());
-  if (!editCurrentMessages.some((message) => message.type === "editFiles")) {
-    throw new Error("edit current file message missing");
-  }
   const data = {
     summary: "第 10 行的 printf(add(x,y)); 位于函数外，编译器把它当成了函数原型。",
     likely_causes: [
@@ -341,13 +358,6 @@ async function checkAssistantDiagnosis(browser, baseUrl) {
   if (!view.tip.includes("C 语言不是脚本语言")) throw new Error("beginner tip missing");
   if (view.fixes < 2) throw new Error("diagnosis fixes missing");
   if (view.verify < 3) throw new Error("diagnosis verification/checklist missing");
-  if (!view.text.includes("编辑错误文件")) throw new Error("edit error file action missing");
-  await page.locator('button[data-action="edit-files"]').first().click();
-  await page.waitForTimeout(40);
-  const editMessages = await page.evaluate(() => window.__messages.slice());
-  if (!editMessages.some((message) => message.type === "editFiles" && Array.isArray(message.files))) {
-    throw new Error("editFiles message missing");
-  }
   if (errors.length) throw new Error(`diagnosis console errors: ${errors.join(" | ")}`);
   if (process.env.KERYX_UI_SCREENSHOT) {
     await page
@@ -377,14 +387,29 @@ async function checkAssistantCodeCopy(browser, baseUrl) {
     window.postMessage(
       {
         type: "result",
-        mode: "generate",
+        mode: "rewrite",
         data: { code: source, explanation: "复制测试" },
         meta: { provider: "test", model: "fixture" },
         sourceFiles: [],
+        contextScope: "file",
+        selectionLabel: "app.py:1-3",
+        requestPrompt: "只拆分 main 函数",
       },
       "*"
     );
   }, code);
+  const scopeState = await page.evaluate(() => ({
+    warning: document.querySelector(".rewrite-scope-warning")?.textContent || "",
+    scope: document.querySelector(".rewrite-scope")?.textContent || "",
+    request: document.querySelector(".rewrite-request")?.textContent || "",
+  }));
+  if (
+    !scopeState.warning.includes("整份文件") ||
+    !scopeState.scope.includes("app.py:1-3") ||
+    !scopeState.request.includes("只拆分 main 函数")
+  ) {
+    throw new Error(`rewrite scope UI missing: ${JSON.stringify(scopeState)}`);
+  }
   const button = page.locator('button[data-action="copy-code"]').first();
   await button.waitFor();
   const block = await page.locator(".code-block").first().boundingBox();
@@ -405,6 +430,455 @@ async function checkAssistantCodeCopy(browser, baseUrl) {
   if (errors.length) throw new Error(`copy code console errors: ${errors.join(" | ")}`);
   await context.close();
   console.log("PASS assistant code copy: top-right button sends the full code to the extension");
+}
+
+async function checkAssistantOutputEscaping(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 1200 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "generate",
+        data: {
+          title: '<img src=x onerror="window.__xss=1">',
+          code: '</pre><script>window.__xss=2</script>\n<img src=x onerror="window.__xss=3">',
+          explanation: '<script>window.__xss=4</script>',
+          follow_ups: ['<img src=x onerror="window.__xss=5">'],
+        },
+        meta: {
+          provider: '<img src=x onerror="window.__xss=6">',
+          model: "fixture",
+          warnings: ['<img src=x onerror="window.__xss=7">'],
+        },
+        sourceFiles: [
+          { path: "a.py", relative_path: '<img src=x onerror="window.__xss=8">' },
+        ],
+      },
+      "*"
+    );
+  });
+  await page.waitForFunction(() => document.querySelector("#messages .msg.assistant .card"));
+  const result = await page.evaluate(() => {
+    const root = document.querySelector("#messages");
+    return {
+      dangerous: root.querySelectorAll("img,script,iframe,object,embed,form").length,
+      handlers: root.querySelectorAll("[onerror],[onload],[onclick]").length,
+      text: root.textContent || "",
+      xss: typeof window.__xss,
+    };
+  });
+  if (result.dangerous) {
+    throw new Error(`model output created dangerous elements: ${result.dangerous}`);
+  }
+  if (result.handlers) {
+    throw new Error(`model output created event handlers: ${result.handlers}`);
+  }
+  if (result.xss !== "undefined") {
+    throw new Error(`model output executed script: ${result.xss}`);
+  }
+  if (!result.text.includes('<img src=x onerror="window.__xss=1">')) {
+    throw new Error("escaped title text is missing");
+  }
+  if (!result.text.includes("<script>window.__xss=4</script>")) {
+    throw new Error("escaped explanation text is missing");
+  }
+  if (errors.length) throw new Error(`output escaping console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant output escaping: HTML/script/handlers stay literal text");
+}
+
+async function checkAssistantResultScroll(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 560 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.evaluate(() => {
+    for (let index = 0; index < 4; index += 1) {
+      window.postMessage(
+        {
+          type: "result",
+          mode: "generate",
+          data: {
+            title: `历史结果 ${index}`,
+            explanation: "历史说明 ".repeat(300),
+            code: "print('history')\n".repeat(80),
+            follow_ups: [],
+          },
+          meta: { provider: "test", model: "fixture" },
+          sourceFiles: [],
+        },
+        "*"
+      );
+    }
+  });
+  await page.waitForFunction(
+    () => document.querySelectorAll("#messages .msg.assistant").length === 4
+  );
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "generate",
+        data: {
+          title: "最新结果定位测试",
+          explanation: "最新说明 ".repeat(300),
+          code: "print('latest')\n".repeat(80),
+          follow_ups: [],
+        },
+        meta: { provider: "test", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll("#messages .msg.assistant").length === 5 &&
+      document.querySelector("#messages").textContent.includes("最新结果定位测试")
+  );
+  const result = await page.evaluate(() => {
+    const container = document.querySelector("#messages");
+    const messages = [...container.querySelectorAll(".msg")];
+    const latest = messages[messages.length - 1];
+    const offset =
+      latest.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    return {
+      count: messages.length,
+      scrollTop: container.scrollTop,
+      scrollable: container.scrollHeight > container.clientHeight,
+      offset,
+      hasLatestTitle: latest.textContent.includes("最新结果定位测试"),
+    };
+  });
+  if (!result.scrollable) throw new Error("result list did not overflow the panel");
+  if (result.count !== 5) throw new Error(`unexpected message count: ${result.count}`);
+  if (!result.hasLatestTitle) throw new Error("latest result is not the newest message");
+  if (result.scrollTop <= 0) throw new Error("panel did not scroll to the latest result");
+  if (result.offset < 0 || result.offset > 16) {
+    throw new Error(`latest result starts off-screen: offset ${result.offset}`);
+  }
+  if (errors.length) throw new Error(`result scroll console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant result scroll: latest result starts at viewport top");
+}
+
+async function checkAssistantExplainSound(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 760 } });
+  await addStub(context);
+  await context.addInitScript(() => {
+    window.__soundNotes = [];
+    class FakeAudioContext {
+      constructor() {
+        this.state = "running";
+        this.currentTime = 0;
+        this.destination = {};
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      createGain() {
+        return {
+          gain: {
+            setValueAtTime() {},
+            exponentialRampToValueAtTime() {},
+          },
+          connect() {},
+        };
+      }
+      createOscillator() {
+        return {
+          type: "",
+          frequency: {
+            setValueAtTime: (frequency) => window.__soundNotes.push(frequency),
+          },
+          connect() {},
+          start() {},
+          stop() {},
+        };
+      }
+    }
+    window.AudioContext = FakeAudioContext;
+    window.webkitAudioContext = FakeAudioContext;
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "explain",
+        data: { summary: "解释测试", points: [], complexity: "main 每轮循环只做常数次操作，时间复杂度为 O(n)。" },
+        meta: { provider: "test", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll("#messages .msg.assistant").length === 1 &&
+      document.querySelector("#messages").textContent.includes("解释测试")
+  );
+  const complexityBlock = await page.evaluate(() => {
+    const block = document.querySelector(".explain-complexity");
+    const text = block?.querySelector(".explain-complexity-text");
+    return {
+      present: Boolean(block),
+      title: block?.querySelector(".explain-complexity-title")?.textContent || "",
+      fontSize: text ? Number.parseFloat(getComputedStyle(text).fontSize) : 0,
+    };
+  });
+  if (!complexityBlock.present || complexityBlock.title !== "复杂度分析" || complexityBlock.fontSize < 13) {
+    throw new Error(`complexity block missing/too small: ${JSON.stringify(complexityBlock)}`);
+  }
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "tests",
+        data: { title: "测试结果", test_code: "def test_x():\n    assert True\n", cases: [], how_to_run: "" },
+        meta: { provider: "test", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForFunction(
+    () => document.querySelectorAll("#messages .msg.assistant").length === 2
+  );
+  const notes = await page.evaluate(() => window.__soundNotes.slice());
+  if (notes.length !== 2) throw new Error(`expected two explain notes, got ${JSON.stringify(notes)}`);
+  if (notes[0] !== 783.99 || notes[1] !== 1046.5) {
+    throw new Error(`unexpected explain notes: ${JSON.stringify(notes)}`);
+  }
+  if (errors.length) throw new Error(`explain sound console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant explain sound: two-note chime, tests mode stays silent");
+}
+
+async function checkAssistantDiagnoseLocations(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 720, height: 1100 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "diagnose",
+        data: {
+          summary: "测试失败来自边界判断。",
+          file_path: "study_planner/models.py",
+          locations: [
+            { name: "weekly_minutes", file: "study_planner/reporting.py", line: 17, kind: "function" },
+          ],
+          likely_causes: [
+            {
+              cause: "weekly_minutes 的窗口计算错误",
+              confidence: 0.99,
+              explanation: "第七天没有计入。",
+              locations: [
+                { name: "weekly_minutes", file: "study_planner/reporting.py", line: 17, kind: "function" },
+              ],
+            },
+          ],
+          error_path: [
+            {
+              title: "测试调用 validate_minutes",
+              detail: "测试期望 0 分钟抛出 ValueError。",
+              evidence: "tests/test_planner.py:24",
+              locations: [
+                { name: "validate_minutes", file: "study_planner/validation.py", line: 17, kind: "function" },
+              ],
+            },
+          ],
+          fixes: ["把 weekly_minutes 中的结束日期改为 start + timedelta(days=6)。"],
+          fix_locations: [
+            [{ name: "weekly_minutes", file: "study_planner/reporting.py", line: 17, kind: "function" }],
+          ],
+          example: null,
+          example_files: [
+            {
+              file: "study_planner/reporting.py",
+              function: "weekly_minutes",
+              line: 17,
+              before: "end = start + timedelta(days=5)",
+              after: "end = start + timedelta(days=6)",
+            },
+            {
+              file: "study_planner/validation.py",
+              function: "normalize_priority",
+              line: 16,
+              before: "return clean",
+              after: "if clean not in VALID_PRIORITIES: raise ValueError(\"bad\")",
+            },
+          ],
+          focus_line: 21,
+          focus_file: "study_planner/models.py",
+          focus_function: "to_dict",
+          focus_code: "return {",
+          meta: { provider: "test", model: "fixture" },
+          warnings: [],
+        },
+        meta: { provider: "test", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#messages .msg.assistant .card") && document.querySelectorAll("#messages .diag-location").length > 0
+  );
+  const result = await page.evaluate(() => {
+    const root = document.querySelector("#messages");
+    const text = root.textContent || "";
+    return {
+      chips: [...root.querySelectorAll(".diag-location")].map((node) => node.textContent || ""),
+      text,
+    };
+  });
+  if (result.chips.length < 4) throw new Error(`diagnose location chips missing: ${JSON.stringify(result.chips)}`);
+  if (!result.chips.some((chip) => chip.includes("study_planner/reporting.py:17"))) {
+    throw new Error(`reporting.py location missing: ${JSON.stringify(result.chips)}`);
+  }
+  if (!result.chips.some((chip) => chip.includes("weekly_minutes"))) {
+    throw new Error("function name missing from location chip");
+  }
+  if (!result.text.includes("study_planner/models.py") || !result.text.includes("to_dict")) {
+    throw new Error("source file/focus function missing");
+  }
+  const exampleFiles = await page.evaluate(() => ({
+    count: document.querySelectorAll("#messages .example-file").length,
+    heads: [...document.querySelectorAll("#messages .example-file-head")].map((node) => node.textContent || ""),
+  }));
+  if (exampleFiles.count !== 2) throw new Error(`expected two example files, got ${exampleFiles.count}`);
+  if (!exampleFiles.heads.some((head) => head.includes("study_planner/reporting.py:17"))) {
+    throw new Error(`example file header missing: ${JSON.stringify(exampleFiles.heads)}`);
+  }
+  if (errors.length) throw new Error(`diagnose location console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant diagnose locations: file, line and function chips rendered");
+}
+
+async function checkAssistantLightCodeTheme(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 900 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+    window.postMessage(
+      {
+        type: "result",
+        mode: "diagnose",
+        data: {
+          summary: "Light theme check.",
+          file_path: "study_planner/models.py",
+          locations: [
+            { name: "weekly_minutes", file: "study_planner/reporting.py", line: 26, kind: "function" },
+          ],
+          likely_causes: [],
+          error_path: [
+            {
+              title: "Evidence",
+              detail: "The evidence box must be light in light mode.",
+              evidence: "tests/test_planner.py:50",
+              locations: [],
+            },
+          ],
+          fixes: [],
+          fix_locations: [],
+          example: null,
+          example_files: [
+            {
+              file: "study_planner/reporting.py",
+              function: "weekly_minutes",
+              line: 26,
+              before: "end = start + timedelta(days=5)",
+              after: "end = start + timedelta(days=6)",
+            },
+          ],
+          beginner_tip: "",
+          verification: [],
+          checklist: [],
+          focus_line: 28,
+          focus_file: "study_planner/models.py",
+          focus_function: "Task",
+          focus_code: "class Task:",
+          language: "python",
+          language_label: "Python",
+        },
+        meta: { provider: "test", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForSelector(".diag-evidence");
+  const colors = await page.evaluate(() => {
+    const sample = (selector) => {
+      const node = document.querySelector(selector);
+      return node ? getComputedStyle(node).backgroundColor : null;
+    };
+    return {
+      evidence: sample(".diag-evidence"),
+      diff: sample(".example-file .diff"),
+      inlineDiffCode: sample(".example-file .diff-line code"),
+      location: sample(".diag-location"),
+      locationCode: sample(".diag-location code"),
+      focusCode: sample(".diag-focus code"),
+      sourceCode: sample(".source-file code"),
+    };
+  });
+  const values = Object.entries(colors)
+    .filter(([, value]) => value)
+    .map(([name, value]) => {
+      const match = value.match(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/);
+      if (!match) return [name, 0];
+      const alpha = match[4] === undefined ? 1 : Number(match[4]);
+      const luminance = (Number(match[1]) + Number(match[2]) + Number(match[3])) / 3;
+      return [name, alpha === 0 ? 255 : luminance];
+    });
+  const dark = values.filter(([, value]) => value < 200);
+  if (dark.length) {
+    throw new Error(`light theme embedded code is not light: ${JSON.stringify({ dark, colors })}`);
+  }
+  if (errors.length) throw new Error(`light theme console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant light theme: embedded evidence/code backgrounds are light");
 }
 
 async function checkAssistantLanguage(browser, baseUrl) {
@@ -433,13 +907,264 @@ async function checkAssistantLanguage(browser, baseUrl) {
   if (!/Connecting|connected|Offline/i.test(after.status)) {
     throw new Error(`assistant status was not translated: ${after.status}`);
   }
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "diagnose",
+        data: {
+          summary: "Three tests fail.",
+          file_path: "study_planner/models.py",
+          locations: [
+            { name: "weekly_minutes", file: "study_planner/reporting.py", line: 26, kind: "function" },
+          ],
+          likely_causes: [
+            {
+              cause: "weekly_minutes is wrong",
+              confidence: 0.99,
+              explanation: "The seventh day is missing.",
+              locations: [
+                { name: "weekly_minutes", file: "study_planner/reporting.py", line: 26, kind: "function" },
+              ],
+            },
+          ],
+          error_path: [
+            {
+              title: "Test calls weekly_minutes",
+              detail: "The window is too short.",
+              evidence: "L24",
+              locations: [
+                { name: "weekly_minutes", file: "study_planner/reporting.py", line: 26, kind: "function" },
+              ],
+            },
+          ],
+          fixes: ["Change the end date."],
+          fix_locations: [
+            [{ name: "weekly_minutes", file: "study_planner/reporting.py", line: 26, kind: "function" }],
+          ],
+          example: null,
+          beginner_tip: "A week has seven days.",
+          verification: [],
+          checklist: [],
+          focus_line: 28,
+          focus_file: "study_planner/models.py",
+          focus_function: "Task",
+          focus_code: "class Task:",
+          language: "python",
+          language_label: "Python",
+        },
+        meta: { provider: "test", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForFunction(() => document.querySelector("#messages .diag-location"));
+  const english = await page.evaluate(() => {
+    const text = document.querySelector("#messages").textContent || "";
+    return {
+      text,
+      hasLocations: text.includes("Locations"),
+      hasCheckFirst: text.includes("Check first:"),
+      hasFile: text.includes("File:"),
+      chinese: ["涉及位置", "优先检查", "文件："].filter((value) => text.includes(value)),
+    };
+  });
+  if (!english.hasLocations || !english.hasCheckFirst || !english.hasFile || english.chinese.length) {
+    throw new Error(`location labels were not translated: ${JSON.stringify(english)}`);
+  }
   await toggle.click();
   await page.waitForTimeout(80);
   const zh = await page.evaluate(() => document.documentElement.lang);
   if (zh !== "zh-CN") throw new Error(`assistant language did not switch back: ${zh}`);
+  const chineseAgain = await page.evaluate(() => document.querySelector("#messages").textContent || "");
+  if (!chineseAgain.includes("涉及位置") || !chineseAgain.includes("优先检查")) {
+    throw new Error("location labels did not switch back to Chinese");
+  }
+  await page.evaluate(() => window.postMessage({ type: "language", value: "en" }, "*"));
+  await page.waitForFunction(() => document.documentElement.lang === "en");
   if (errors.length) throw new Error(`assistant language console errors: ${errors.join(" | ")}`);
   await context.close();
   console.log("PASS assistant language: zh/en toggle, translated status and extension message");
+}
+
+async function checkAssistantThemeSync(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 900 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  await page.waitForTimeout(80);
+  await page.evaluate(() => window.postMessage({ type: "theme", value: "light" }, "*"));
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+  await page.locator("#theme-toggle").click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+  const setTheme = await page.evaluate(() =>
+    window.__messages.some(
+      (message) => message.type === "setTheme" && message.theme === "dark"
+    )
+  );
+  if (!setTheme) throw new Error("assistant did not send setTheme after toggling");
+  if (errors.length) throw new Error(`assistant theme console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant theme: host theme message and toggle-to-extension sync");
+}
+
+async function checkAssistantStreaming(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 900 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+
+  await page.evaluate(() => window.postMessage({ type: "busy", busy: true }, "*"));
+  await page.waitForTimeout(60);
+  if (!(await page.locator("#cancel").isVisible())) throw new Error("cancel button should be visible while busy");
+  if (!(await page.locator("#send").isDisabled())) throw new Error("send button should be disabled while busy");
+  if ((await page.locator("#send svg.send-icon").count()) !== 1) throw new Error("send icon disappeared while busy");
+  if ((await page.locator("#send").textContent() || "").trim()) throw new Error("send button should keep an icon, not a dot/arrow glyph");
+
+  await page.evaluate(() => {
+    window.postMessage({ type: "stream", mode: "ask", text: "第一段" }, "*");
+    window.postMessage({ type: "stream", mode: "ask", text: "，第二段" }, "*");
+  });
+  await page.waitForTimeout(120);
+  if ((await page.locator(".stream-text").textContent()) !== "第一段，第二段") {
+    throw new Error("streaming text was not accumulated");
+  }
+  if (!(await page.locator(".msg.assistant").last().textContent()).includes("正在生成")) {
+    throw new Error("streaming indicator missing");
+  }
+
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "ask",
+        data: { answer: "完整回答", points: [] },
+        meta: { provider: "offline", model: "fixture" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForTimeout(120);
+  if ((await page.locator(".stream-text").count()) !== 0) throw new Error("stream placeholder was not replaced");
+  if (!(await page.locator(".msg.assistant").last().textContent()).includes("完整回答")) {
+    throw new Error("final ask result missing");
+  }
+  if (await page.locator("#send").isDisabled()) throw new Error("send button stayed disabled after result");
+
+  await page.evaluate(() => window.postMessage({ type: "busy", busy: true }, "*"));
+  await page.evaluate(() => window.postMessage({ type: "stream", mode: "ask", text: "被取消的部分" }, "*"));
+  await page.waitForTimeout(80);
+  await page.locator("#cancel").click();
+  await page.waitForTimeout(80);
+  const messages = await page.evaluate(() => window.__messages.slice());
+  if (!messages.some((message) => message.type === "cancel")) throw new Error("cancel message missing");
+  await page.evaluate(() => window.postMessage({ type: "cancelled", mode: "ask" }, "*"));
+  await page.waitForTimeout(80);
+  const cancelledText = await page.locator(".msg.assistant").last().textContent();
+  if (!cancelledText.includes("被取消的部分") || !cancelledText.includes("已取消")) {
+    throw new Error("cancelled streaming message was not preserved");
+  }
+  if (await page.locator("#send").isDisabled()) throw new Error("send button stayed disabled after cancel");
+  if (await page.locator("#cancel").isVisible()) throw new Error("cancel button stayed visible after cancel");
+  if (errors.length) throw new Error(`assistant streaming console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant streaming: delta rendering, result replacement, cancel button and cancelled state");
+}
+
+async function checkAssistantCompletionStreaming(browser, baseUrl) {
+  const context = await browser.newContext({ viewport: { width: 620, height: 900 } });
+  await addStub(context);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  await page.goto(`${baseUrl}/agent`);
+  await waitReady(page);
+  if ((await page.locator('#mode option[value="complete"]').count()) !== 1) {
+    throw new Error("streaming completion mode is missing");
+  }
+  await page.selectOption("#mode", "complete");
+  await page.waitForTimeout(50);
+  const scopeHint = page.locator("#completion-scope-hint");
+  if (!(await scopeHint.isVisible())) throw new Error("completion scope hint missing");
+  const scopeText = String((await scopeHint.textContent()) || "");
+  if (!scopeText.includes("补写范围") || /token|128/i.test(scopeText)) {
+    throw new Error(`completion scope hint is not user-friendly: ${scopeText}`);
+  }
+  await page.evaluate(() => {
+    window.postMessage({ type: "busy", busy: true }, "*");
+    window.postMessage({ type: "stream", mode: "complete", text: "return " }, "*");
+  });
+  await page.waitForTimeout(100);
+  if ((await page.locator(".stream-text").textContent()) !== "return ") {
+    throw new Error("completion delta was not rendered");
+  }
+  if (!(await page.locator("#assistant-pending").isVisible())) {
+    throw new Error("assistant pending animation missing while busy");
+  }
+  if (!String(await page.locator("#assistant-pending-mode").textContent() || "").includes("流式补全")) {
+    throw new Error("assistant pending mode missing");
+  }
+  await page.evaluate(() => {
+    window.postMessage(
+      { type: "stream", mode: "complete", text: "return a + b", replace: true },
+      "*"
+    );
+  });
+  await page.waitForTimeout(100);
+  if ((await page.locator(".stream-text").textContent()) !== "return a + b") {
+    throw new Error("completion replace event did not replace the preview");
+  }
+  await page.evaluate(() => {
+    window.postMessage(
+      {
+        type: "result",
+        mode: "complete",
+        data: { completion: "return a + b", mode: "fim", model: "fake-fim" },
+        meta: { provider: "llm", model: "fake-fim" },
+        sourceFiles: [],
+      },
+      "*"
+    );
+  });
+  await page.waitForTimeout(120);
+  if ((await page.locator(".stream-text").count()) !== 0) throw new Error("completion placeholder was not replaced");
+  if (!(await page.locator(".code-block").last().textContent()).includes("return a + b")) {
+    throw new Error("completion code block missing");
+  }
+  const completionCopy = await page.locator('button[data-action="copy-code"]').last().textContent();
+  if (!String(completionCopy || "").includes("复制补全代码")) {
+    throw new Error(`completion copy label incorrect: ${completionCopy}`);
+  }
+  const completionNote = String((await page.locator(".completion-note").textContent()) || "");
+  if (!completionNote.includes("补写范围") || /token|128/i.test(completionNote)) {
+    throw new Error(`completion scope note missing: ${completionNote}`);
+  }
+  if ((await page.locator('button[data-action="open-code"]').count()) !== 1) {
+    throw new Error("completion open-in-editor action missing");
+  }
+  if (await page.locator("#assistant-pending").isVisible()) {
+    throw new Error("assistant pending animation did not clear");
+  }
+  if (errors.length) throw new Error(`completion streaming console errors: ${errors.join(" | ")}`);
+  await context.close();
+  console.log("PASS assistant completion streaming: mode, delta/replace preview and final code block");
 }
 
 async function checkSymbolPanel(browser, baseUrl) {
@@ -655,96 +1380,6 @@ async function checkSymbolPanel(browser, baseUrl) {
   console.log("PASS symbol context panel: hover-data render, sections, persistence, AI and locate");
 }
 
-async function checkEditArea(browser, baseUrl) {
-  const context = await browser.newContext({ viewport: { width: 360, height: 620 } });
-  await addStub(context);
-  const page = await context.newPage();
-  const errors = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
-  const send = (message) => page.evaluate((payload) => window.postMessage(payload, "*"), message);
-  await page.goto(`${baseUrl}/edit-area`);
-  await page.waitForFunction(() => window.__messages?.some((message) => message.type === "ready"));
-  await send({
-    type: "state",
-    busy: false,
-    canApply: false,
-    files: [
-      {
-        id: "1",
-        sourcePath: "D:\\project\\app.py",
-        relativePath: "app.py",
-        languageId: "python",
-        dirty: false,
-        applied: false,
-        stagingOpen: true,
-        lines: 49,
-      },
-    ],
-  });
-  await page.waitForTimeout(60);
-  let view = await page.evaluate(() => ({
-    text: document.querySelector("#files")?.innerText || "",
-    applyDisabled: document.querySelector("#apply")?.disabled,
-    status: document.querySelector("#status")?.textContent || "",
-  }));
-  if (!view.text.includes("app.py") || !view.text.includes("未修改")) {
-    throw new Error("edit area file was not rendered");
-  }
-  if (!view.applyDisabled) throw new Error("apply should be disabled with no changes");
-  await send({
-    type: "state",
-    busy: false,
-    canApply: true,
-    files: [
-      {
-        id: "1",
-        sourcePath: "D:\\project\\app.py",
-        relativePath: "app.py",
-        languageId: "python",
-        dirty: true,
-        applied: false,
-        stagingOpen: true,
-        lines: 49,
-      },
-    ],
-  });
-  await page.waitForTimeout(60);
-  view = await page.evaluate(() => ({
-    text: document.querySelector("#files")?.innerText || "",
-    applyDisabled: document.querySelector("#apply")?.disabled,
-    status: document.querySelector("#status")?.textContent || "",
-  }));
-  if (view.applyDisabled) throw new Error("apply should be enabled after edits");
-  if (!view.text.includes("已修改") || !view.status.includes("已修改")) {
-    throw new Error("edit area dirty state missing");
-  }
-  if (process.env.KERYX_UI_SCREENSHOT) {
-    await page
-      .screenshot({
-        path: path.join(__dirname, "..", "..", "..", "docs", "screenshots", "edit-area.png"),
-      })
-      .catch(() => {});
-  }
-  await page.locator("#apply").click();
-  await page.locator("#load").click();
-  await page.locator('button[data-action="open"]').click();
-  await page.locator('button[data-action="diff"]').click();
-  await page.locator('button[data-action="remove"]').click();
-  await page.waitForTimeout(60);
-  const messages = await page.evaluate(() => window.__messages.slice());
-  for (const type of ["apply", "load", "open", "diff", "remove"]) {
-    if (!messages.some((message) => message.type === type)) {
-      throw new Error(`edit area message missing: ${type}`);
-    }
-  }
-  if (errors.length) throw new Error(`edit area console errors: ${errors.join(" | ")}`);
-  await context.close();
-  console.log("PASS edit area: staged files, dirty/apply state and explicit messages");
-}
-
 (async () => {
   const executablePath = findChromium();
   if (!executablePath) {
@@ -758,9 +1393,16 @@ async function checkEditArea(browser, baseUrl) {
     await checkAgentComposer(browser, baseUrl);
     await checkAssistantDiagnosis(browser, baseUrl);
     await checkAssistantCodeCopy(browser, baseUrl);
+    await checkAssistantOutputEscaping(browser, baseUrl);
+    await checkAssistantResultScroll(browser, baseUrl);
+    await checkAssistantExplainSound(browser, baseUrl);
+    await checkAssistantDiagnoseLocations(browser, baseUrl);
+    await checkAssistantLightCodeTheme(browser, baseUrl);
     await checkAssistantLanguage(browser, baseUrl);
+    await checkAssistantThemeSync(browser, baseUrl);
+    await checkAssistantStreaming(browser, baseUrl);
+    await checkAssistantCompletionStreaming(browser, baseUrl);
     await checkSymbolPanel(browser, baseUrl);
-    await checkEditArea(browser, baseUrl);
   } finally {
     await browser.close();
     server.close();

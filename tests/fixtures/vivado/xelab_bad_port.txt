@@ -1,0 +1,5 @@
+INFO: [VRFC 10-311] analyzing module bad_port_top
+Vivado Simulator v2024.2.0
+Starting static elaboration
+ERROR: [VRFC 10-3180] cannot find port 'bogus' on this module [D:/probe/bad_port.v:2]
+ERROR: [XSIM 43-3322] Static elaboration of top level Verilog design unit(s) in library work failed.

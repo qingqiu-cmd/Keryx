@@ -1,0 +1,757 @@
+{
+  "created_at": "2026-12-26T05:09:20.106043+00:00",
+  "case_count": 10,
+  "price_map": null,
+  "arms": {
+    "a": {
+      "route": {
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "fallbacks": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-chat"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "provider_id": "deepseek",
+          "model": "deepseek-v4-pro",
+          "base_url": "https://api.deepseek.com/v1"
+        },
+        {
+          "provider_id": "deepseek",
+          "model": "deepseek-chat",
+          "base_url": "https://api.deepseek.com/v1"
+        }
+      ],
+      "price_input": 4.5,
+      "price_output": 13.5,
+      "results": [
+        {
+          "id": "club-attendance-zero-capacity",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "程序在计算出席率时用活动容量作除数，而某个活动的 capacity 为 0，导致运行时抛出 ZeroDivisionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 31356,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4423,
+              "prompt_tokens": 1704,
+              "completion_tokens": 1467
+            }
+          ],
+          "elapsed_ms": 35783,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1704,
+          "completion_tokens": 1467
+        },
+        {
+          "id": "club-remove-cancelled-keyerror",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "程序在遍历事件列表时，试图读取每个事件字典中并不存在的 'cancelled' 键，因此抛出 KeyError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 29778,
+              "kind": "json_parse",
+              "error": "模型输出不是合法的 JSON 对象。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3744,
+              "prompt_tokens": 1708,
+              "completion_tokens": 1066
+            }
+          ],
+          "elapsed_ms": 33523,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型输出不是合法的 JSON 对象。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1708,
+          "completion_tokens": 1066
+        },
+        {
+          "id": "club-member-since-days-attribute",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "运行时在 format_datetime 中把字符串当作 datetime 对象调用 strftime，因此抛出 AttributeError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 30340,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3956,
+              "prompt_tokens": 1644,
+              "completion_tokens": 1044
+            }
+          ],
+          "elapsed_ms": 34298,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1644,
+          "completion_tokens": 1044
+        },
+        {
+          "id": "club-build-tree-recursion",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "build_tree 函数每次调用都无条件再次调用自身，没有终止条件，因此递归调用不断累积，最终超过 Python 解释器的最大递归深度并抛出 RecursionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 35273,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3447,
+              "prompt_tokens": 1305,
+              "completion_tokens": 863
+            }
+          ],
+          "elapsed_ms": 38721,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1305,
+          "completion_tokens": 863
+        },
+        {
+          "id": "club-register-missing-event",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 3,
+          "summary": "运行时在 events 列表中找不到 id 等于 event_id 的活动，next() 因没有默认值而抛出 StopIteration。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 29521,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4070,
+              "prompt_tokens": 1717,
+              "completion_tokens": 1251
+            }
+          ],
+          "elapsed_ms": 33592,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1717,
+          "completion_tokens": 1251
+        },
+        {
+          "id": "club-report-empty-members",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "当 members 为空列表时，total 为 0，计算 active / total 会触发 ZeroDivisionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 29644,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3385,
+              "prompt_tokens": 1419,
+              "completion_tokens": 897
+            }
+          ],
+          "elapsed_ms": 33029,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1419,
+          "completion_tokens": 897
+        },
+        {
+          "id": "club-average-empty",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "调用 average 时传入的 values 是空序列，len(values) 返回 0，于是 sum(values) / len(values) 触发 ZeroDivisionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 31612,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3451,
+              "prompt_tokens": 1298,
+              "completion_tokens": 839
+            }
+          ],
+          "elapsed_ms": 35064,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1298,
+          "completion_tokens": 839
+        },
+        {
+          "id": "club-malformed-events-none",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "register_attendee 从 storage.load_events() 拿到的是 None，而 next(...) 需要可迭代对象，因此抛出 TypeError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 33371,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4707,
+              "prompt_tokens": 1733,
+              "completion_tokens": 1309
+            }
+          ],
+          "elapsed_ms": 38079,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1733,
+          "completion_tokens": 1309
+        },
+        {
+          "id": "study-demo-date-vs-str",
+          "source": "traceback_locate",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "运行时在比较 `today` 和 `task.due_date` 时发现两者类型不同（`date` 与 `str`），因此抛出 `TypeError`。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 31883,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3813,
+              "prompt_tokens": 1262,
+              "completion_tokens": 1206
+            }
+          ],
+          "elapsed_ms": 35697,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1262,
+          "completion_tokens": 1206
+        },
+        {
+          "id": "study-demo-missing-due-date",
+          "source": "traceback_locate",
+          "language": "python",
+          "hit": true,
+          "cause_count": 3,
+          "summary": "测试期望 overdue([task]) 返回空列表，但实际返回了 [Task()]，说明 overdue 把没有 due_date 属性的 Task 实例判定为已逾期。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": true,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-v4-pro",
+              "ok": false,
+              "elapsed_ms": 33228,
+              "kind": "empty",
+              "error": "模型返回了空内容。"
+            },
+            {
+              "attempt": 2,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4898,
+              "prompt_tokens": 1221,
+              "completion_tokens": 1236
+            }
+          ],
+          "elapsed_ms": 38127,
+          "warnings": [
+            "任务 diagnose 的模型 deepseek/deepseek-v4-pro 调用失败：模型返回了空内容。；尝试回退到 deepseek/deepseek-chat。"
+          ],
+          "prompt_tokens": 1221,
+          "completion_tokens": 1236
+        }
+      ],
+      "aggregate": {
+        "cases": 10,
+        "errors": 0,
+        "hit": 10,
+        "hit_rate": 1.0,
+        "final_json_ok": 10,
+        "final_json_ok_rate": 1.0,
+        "fallback_cases": 10,
+        "fallback_rate": 1.0,
+        "avg_latency_ms": 35591.3,
+        "p95_latency_ms": 38127,
+        "prompt_tokens": 15011,
+        "completion_tokens": 11178,
+        "estimated_cost": 0.218452,
+        "attempt_failure_kinds": {
+          "empty": 9,
+          "json_parse": 1
+        }
+      }
+    },
+    "b": {
+      "route": {
+        "provider": "deepseek",
+        "model": "deepseek-chat"
+      },
+      "targets": [
+        {
+          "provider_id": "deepseek",
+          "model": "deepseek-chat",
+          "base_url": "https://api.deepseek.com/v1"
+        }
+      ],
+      "price_input": 1.0,
+      "price_output": 4.0,
+      "results": [
+        {
+          "id": "club-attendance-zero-capacity",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "attendance_rate 在计算出席率时把 event[\"capacity\"] 当作除数，而数据中 id 为 2 的活动 capacity 为 0，于是 Python 在运行时抛出 ZeroDivisionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 5226,
+              "prompt_tokens": 1704,
+              "completion_tokens": 835
+            }
+          ],
+          "elapsed_ms": 5226,
+          "warnings": [],
+          "prompt_tokens": 1704,
+          "completion_tokens": 835
+        },
+        {
+          "id": "club-remove-cancelled-keyerror",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "程序在遍历事件列表时，用下标访问了字典中不存在的键 'cancelled'，因此抛出 KeyError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 5640,
+              "prompt_tokens": 1708,
+              "completion_tokens": 927
+            }
+          ],
+          "elapsed_ms": 5640,
+          "warnings": [],
+          "prompt_tokens": 1708,
+          "completion_tokens": 927
+        },
+        {
+          "id": "club-member-since-days-attribute",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "运行时把字符串类型的 joined_at 直接当成 datetime 对象调用 strftime，因此抛出 AttributeError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3426,
+              "prompt_tokens": 1644,
+              "completion_tokens": 1045
+            }
+          ],
+          "elapsed_ms": 3427,
+          "warnings": [],
+          "prompt_tokens": 1644,
+          "completion_tokens": 1045
+        },
+        {
+          "id": "club-build-tree-recursion",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "解释器在执行 build_tree 时不断调用自身，因为函数没有终止条件，调用栈达到最大递归深度后抛出 RecursionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3888,
+              "prompt_tokens": 1305,
+              "completion_tokens": 947
+            }
+          ],
+          "elapsed_ms": 3889,
+          "warnings": [],
+          "prompt_tokens": 1305,
+          "completion_tokens": 947
+        },
+        {
+          "id": "club-register-missing-event",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "register_attendee 用 next() 在 events 中查找指定 id 的活动，但没有找到时 next() 会抛出 StopIteration，而不是返回 None。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4255,
+              "prompt_tokens": 1717,
+              "completion_tokens": 1319
+            }
+          ],
+          "elapsed_ms": 4255,
+          "warnings": [],
+          "prompt_tokens": 1717,
+          "completion_tokens": 1319
+        },
+        {
+          "id": "club-report-empty-members",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "当 members 为空列表时，total 为 0，第 13 行执行 active / total 触发 ZeroDivisionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3013,
+              "prompt_tokens": 1419,
+              "completion_tokens": 768
+            }
+          ],
+          "elapsed_ms": 3014,
+          "warnings": [],
+          "prompt_tokens": 1419,
+          "completion_tokens": 768
+        },
+        {
+          "id": "club-average-empty",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 2,
+          "summary": "运行时在计算平均值时，因为传入的 values 是空序列，len(values) 为 0，导致除以零而抛出 ZeroDivisionError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 2879,
+              "prompt_tokens": 1298,
+              "completion_tokens": 747
+            }
+          ],
+          "elapsed_ms": 2879,
+          "warnings": [],
+          "prompt_tokens": 1298,
+          "completion_tokens": 747
+        },
+        {
+          "id": "club-malformed-events-none",
+          "source": "club_manager",
+          "language": "python",
+          "hit": true,
+          "cause_count": 3,
+          "summary": "storage.load_events() 在读取 events.json 失败时返回 None，而 register_attendee 直接把返回值当作可迭代对象交给 next()，于是解释器在遍历 None 时抛出 TypeError。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4026,
+              "prompt_tokens": 1733,
+              "completion_tokens": 1267
+            }
+          ],
+          "elapsed_ms": 4027,
+          "warnings": [],
+          "prompt_tokens": 1733,
+          "completion_tokens": 1267
+        },
+        {
+          "id": "study-demo-date-vs-str",
+          "source": "traceback_locate",
+          "language": "python",
+          "hit": true,
+          "cause_count": 3,
+          "summary": "运行时在比较日期时发现 task.due_date 是字符串而不是 date 对象，因此 date 与 str 之间不支持 > 运算。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 7013,
+              "prompt_tokens": 1262,
+              "completion_tokens": 1102
+            }
+          ],
+          "elapsed_ms": 7013,
+          "warnings": [],
+          "prompt_tokens": 1262,
+          "completion_tokens": 1102
+        },
+        {
+          "id": "study-demo-missing-due-date",
+          "source": "traceback_locate",
+          "language": "python",
+          "hit": true,
+          "cause_count": 3,
+          "summary": "测试期望 overdue([task]) 返回空列表，但实际返回了 [Task()]，说明 overdue 函数把没有 due_date 属性的 Task 对象判断成了“已逾期”。",
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4117,
+              "prompt_tokens": 1221,
+              "completion_tokens": 1080
+            }
+          ],
+          "elapsed_ms": 4118,
+          "warnings": [],
+          "prompt_tokens": 1221,
+          "completion_tokens": 1080
+        }
+      ],
+      "aggregate": {
+        "cases": 10,
+        "errors": 0,
+        "hit": 10,
+        "hit_rate": 1.0,
+        "final_json_ok": 10,
+        "final_json_ok_rate": 1.0,
+        "fallback_cases": 0,
+        "fallback_rate": 0.0,
+        "avg_latency_ms": 4348.8,
+        "p95_latency_ms": 5640,
+        "prompt_tokens": 15011,
+        "completion_tokens": 10037,
+        "estimated_cost": 0.055159,
+        "attempt_failure_kinds": {}
+      }
+    }
+  }
+}

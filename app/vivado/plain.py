@@ -7,6 +7,12 @@ what to do next, and when it is safe to ignore the message.
 
 from __future__ import annotations
 
+import difflib
+import re
+from pathlib import Path
+
+from .error_catalog import ERROR_CATALOG, RULE_CATALOG, catalog_plain, get_catalog_entry
+
 
 def _p(
     title: str,
@@ -15,8 +21,8 @@ def _p(
     ignore: str,
     why: str = "",
     *,
-    before: str = "确认 Keryx 后端正在运行。",
-    after: str = "重新运行检查。",
+    before: str = "先确认标题里的文件和行号，再开始修改；一次只处理一条错误。",
+    after: str = "保存后重新运行检查，确认这条错误消失。",
 ) -> dict:
     return {
         "title": title,
@@ -85,9 +91,12 @@ def plain_root(root: dict) -> dict:
     code = str(root.get("code") or "")
     if code in ROOT_PLAIN:
         return dict(ROOT_PLAIN[code])
+    entry = get_catalog_entry(code)
+    if entry:
+        return catalog_plain(entry)
     return _p(
-        "日志错误",
-        "该错误未匹配到已知原因。保留原始日志和上下文。",
+        "未分类日志错误",
+        "该错误未匹配到已知原因。保留原始日志和上下文，并需要人工确认；Keryx 不强行给出确定根因。",
         [
             "把这条报错和它前面 20 行日志一起保存。",
             "确认这是不是第一条 ERROR；后面的报错可能是它引起的。",
@@ -288,6 +297,146 @@ ISSUE_PLAIN = {
         ["找到报告里的 latch 连接。", "确认是不是锁存器环路。", "改成正常的时序逻辑。"],
         "如果这是特殊电路，需要单独分析。",
     ),
+    "vivado.tool.vrfc-10-1280": _p(
+        "输出信号被当成了变量赋值",
+        "Verilog 里，wire 表示一根连线，通常由 assign 语句或子模块的输出驱动；reg 表示可以保存值的变量，才能在 always 块里用 <= 赋值。这个文件里的 led 被声明成了 wire，但后面的 always 块却给 led 赋值，所以编译器报错。",
+        [
+            "打开报错指向的 .v 文件，找到被报错的输出或信号声明，例如 `output wire [7:0] led`。",
+            "确认这个信号确实是由 always 块用 <= 赋值的；如果是，把声明里的 wire 改成 reg，例如 `output reg [7:0] led`。",
+            "保存文件，回到 Keryx 重新运行 Check current project。",
+            "先确认这条 VRFC 10-1280 消失；如果看到 VRFC 10-8530，先不要单独改它。",
+        ],
+        "如果这个信号本来就应该由 assign 或子模块输出驱动，不要把它放进 always；这时应该删除 always 中的赋值，而不是改声明。",
+        "wire 是连线，不能保存 always 过程赋值的结果；reg 才是变量，可以在 always 中被赋值。",
+        before="先确认文件和行号。只改声明类型，不要顺手改 always 里的逻辑。",
+        after="保存并重新运行后，VRFC 10-1280 应该消失；级联提示通常会跟着消失。",
+    ),
+    "vivado.tool.vrfc-10-8530": _p(
+        "级联提示：这条是前面的错误连带的",
+        "xvlog 在同一个模块里已经发现错误后，会停止继续分析这个模块，于是给出“module ... is ignored due to previous errors”。这条消息不是新的根因，通常不需要修改它指向的 module 声明行。",
+        [
+            "不要从这条级联开始改。先回到本页上面的“根因”卡片。",
+            "按根因卡片的“修改方法”处理；本工程里通常是 VRFC 10-1280：把 output wire 改成 output reg。",
+            "保存文件后重新运行 Keryx 检查。",
+            "确认 VRFC 10-8530 是否随根因一起消失。",
+        ],
+        "不要忽略它背后的根因；这条级联本身不需要单独修复。",
+        "前面的错误让编译器放弃分析这个模块，所以才会出现模块被忽略的连带消息。",
+        before="先看“根因”卡片，不要从这条级联开始改。",
+        after="根因修复后，级联应该自动消失；如果还在，说明前面的错误还没修完。",
+    ),
+    "vivado.tool.vrfc-10-4982": _p(
+        "语法错误：先查关键字拼写和语句结构",
+        "Vivado 报的是通用语法错误，不等于只缺分号。先看报错行和上一行：常见是关键字拼写（always/alway、assign、module、begin/end）、漏分号、括号/begin/end 未成对，或语句不完整。",
+        [
+            "打开报错行和上一行，先检查关键字拼写：always 是不是写成了 alway，assign/module/begin/end 是否拼对。",
+            "再检查上一行末尾有没有分号，本行及附近的括号、begin/end 是否成对。",
+            "一次只改一处，保存后重新运行 Keryx 检查。",
+            "如果第一条错误消失但出现新的第一条错误，再从新的错误开始看。",
+        ],
+        "这是编译错误，不能忽略。",
+        "VRFC 10-4982 是通用语法错误，编译器可能在读到后面的关键字时才发现前面语句不完整；错误码本身不能确定唯一原因。",
+        before="先看报错行和上一行，从关键字拼写和最明显的一处开始，不要一次改整个文件。",
+        after="重新检查后，这条语法错误应该消失；如果出现新的第一条错误，再从新的错误开始看。",
+    ),
+    "vivado.tool.vrfc-10-2989": _p(
+        "名字还没有声明",
+        "代码使用了一个信号、变量或模块名，但前面没有声明它，或者拼写、大小写和声明处不一致。",
+        [
+            "在报错行找到错误信息里带引号的名字。",
+            "在本模块中查找 input、output、wire、reg、parameter 等声明。",
+            "对照声明检查拼写和大小写；确实需要时补上声明。",
+            "保存后重新运行 Keryx 检查。",
+        ],
+        "如果是故意使用的外部宏或子模块，先确认 include、define 和文件集是否完整。",
+        "Verilog 不会自动为所有名字创建变量；先声明，后使用。",
+        before="先在当前文件里搜索这个名字，确认是不是拼写不一致。",
+        after="重新检查后，这条未声明错误应该消失。",
+    ),
+    "vivado.tool.vrfc-10-3195": _p(
+        "找不到 include 文件",
+        "源文件里有 `include “文件名”`，但编译器在源文件同目录和工程配置的 include 目录中都没有找到它。",
+        [
+            "打开报错指向的 .v 文件，查看 include 语句里的文件名。",
+            "确认文件确实存在，并检查大小写、扩展名和相对路径。",
+            "如果它在别的目录，在 .xpr 或工程设置的 VerilogDir/include 目录中加入该目录。",
+            "保存后重新运行 Keryx 检查。",
+        ],
+        "如果这个 include 已经不使用，可以删除对应语句；不要在找不到文件时继续忽略错误。",
+        "include 相当于把另一个文件原地插入；找不到文件，编译器就无法展开宏或定义。",
+        before="先确认 include 文件名和实际文件名完全一致。",
+        after="重新检查后，include 错误应消失，后续编译才能继续。",
+    ),
+    "vivado.tool.vrfc-10-2063": _p(
+        "找不到模块",
+        "实例化了一个模块，但在当前设计源文件集、include 或可用库中找不到它的定义。",
+        [
+            "确认模块名的大小写和拼写。",
+            "确认模块所在的 .v/.sv 文件已经加入 sources_1。",
+            "如果是 IP 或厂商原语，确认相关文件/库已经生成并加入工程。",
+            "保存后重新运行 Keryx 检查。",
+        ],
+        "如果是工程本来就不打算使用的旧实例，可以删除实例；不要用空模块掩盖缺少实现。",
+        "elaboration 需要把每个实例和它的模块定义连接起来，找不到定义就无法继续。",
+        before="先在 Sources 里搜索模块名，确认文件是否真的在工程中。",
+        after="重新检查后，模块未找到错误应消失；然后确认 elaboration 是否通过。",
+    ),
+    "vivado.tool.vrfc-10-3180": _p(
+        "模块上没有这个端口",
+        "实例化子模块时，命名连接里写了一个目标模块并不存在的端口；也可能是端口名大小写不一致，或子模块用了旧版本。",
+        [
+            "打开父模块中的实例语句和子模块的端口声明。",
+            "逐项对照端口名，检查大小写和拼写。",
+            "删除不存在的连接，或把子模块端口名改成一致。",
+            "保存后重新运行 Keryx 检查。",
+        ],
+        "如果只是连接多余，可以删除；如果是子模块少了端口，需要在子模块中补上声明和连线。",
+        "elaboration 按端口名把父子模块连接起来，端口名对不上就无法建立连接。",
+        before="先对照实例语句和子模块声明，不要只看报错行。",
+        after="重新检查后，端口错误应消失。",
+    ),
+    "vivado.tool.vrfc-10-8549": _p(
+        "关键字出现在错误的位置",
+        "编译器遇到了一个 Verilog 关键字，但它出现在不允许的位置。常见原因是前面的语句没有结束，或者 begin/end 没有配对。",
+        [
+            "查看报错行和上一行。",
+            "检查上一行是否漏了分号、左括号或 begin。",
+            "确认 end 和 endmodule 的数量、位置是否正确。",
+            "保存后重新运行 Keryx 检查。",
+        ],
+        "这是语法错误，不能忽略。",
+        "前面的语句没有闭合时，后面的关键字就会被当成错误位置的一部分。",
+        before="先看报错行前后两行，不要只盯关键字本身。",
+        after="保存重跑后，该错误应消失。",
+    ),
+    "vivado.tool.vrfc-10-3609": _p(
+        "同一个模块被定义了两次",
+        "工程的两个源文件里出现了同名模块。Vivado 会保留其中一个并覆盖另一个，导致仿真和综合可能使用不同版本。",
+        [
+            "根据提示找到两个同名模块所在的文件。",
+            "确认哪一个是当前要用的实现。",
+            "删除或移出旧文件，或者给旧模块改名。",
+            "保存后重新运行 Keryx 检查。",
+        ],
+        "如果两个文件是不同实验的备份，不要同时放进 sources_1。",
+        "同名模块只能有一个权威定义，否则后续分析会使用哪一个是不确定的。",
+        before="先比较两个文件的内容和修改时间，确认哪个是有效版本。",
+        after="重新检查后，重复模块警告应消失；保留的模块应能被正常 elaboration。",
+    ),
+    "vivado.tool.xsim-43-3322": _p(
+        "elaboration 没通过，先修前面的错误",
+        "xelab 在连接顶层设计时失败了。这条通常是最后的总失败信息，真正的原因在前面那些模块、端口或参数错误里。",
+        [
+            "回到本页最上面的真实工具错误卡片。",
+            "先修复第一条根因，不要从这条总结性错误开始改。",
+            "保存后重新运行 Keryx 检查。",
+            "确认 xvlog 和 xelab 都通过。",
+        ],
+        "不要忽略它；它表示 elaboration 尚未通过，当前不能把结构结果当成已验证。",
+        "elaboration 必须把整个顶层设计连接起来，任何一个模块或端口问题都会让最后由这条消息收尾。",
+        before="先找到前面的根因卡片，再把这条当作结果。",
+        after="前面的根因消失后，这条错误也应该消失；如果还在，查看新的第一条错误。",
+    ),
     "vivado.tool.xvlog-xelab": _p(
         "编译检查失败",
         "这是 Vivado 自己编译或连接设计时给出的错误，应该优先按这条处理。",
@@ -321,6 +470,75 @@ ISSUE_PLAIN = {
 }
 
 
+# Add catalog-backed guides for internal design checks that have no hand-written
+# entry yet.  Hand-written entries stay authoritative.
+for _rule_id, _entry in RULE_CATALOG.items():
+    if _rule_id not in ISSUE_PLAIN:
+        ISSUE_PLAIN[_rule_id] = catalog_plain(_entry)
+
+
+_DECL_KEYWORDS = {
+    "input", "output", "inout", "wire", "reg", "logic", "bit", "signed", "unsigned",
+    "parameter", "localparam", "integer", "genvar", "real", "time", "supply0", "supply1",
+}
+
+
+def _declared_identifiers(file_path: str) -> set[str]:
+    if not file_path:
+        return set()
+    try:
+        text = Path(file_path).read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return set()
+    names: set[str] = set()
+    for line in text.splitlines():
+        code = line.split("//", 1)[0]
+        if not re.search(r"\b(input|output|inout|wire|reg|logic|parameter|localparam|integer|genvar)\b", code):
+            continue
+        for name in re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", code):
+            if name not in _DECL_KEYWORDS:
+                names.add(name)
+    return names
+
+
+def _undeclared_plain(issue: dict) -> dict:
+    base = dict(ISSUE_PLAIN["vivado.tool.vrfc-10-2989"])
+    message = str(issue.get("message") or "").strip()
+    match = re.search(r"['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]\s+is not declared", message, re.I)
+    if not match:
+        return base
+    symbol = match.group(1)
+    candidates = _declared_identifiers(str(issue.get("file_path") or ""))
+    near_matches = difflib.get_close_matches(symbol, sorted(candidates), n=1, cutoff=0.75)
+    near = near_matches[0] if near_matches else ""
+    title = f"名字 '{symbol}' 还没有声明"
+    what = f"Vivado 原始说明：{message}。当前作用域没有看到 {symbol} 的声明。"
+    if near:
+        what += f" 当前文件里有相近的已声明名字 {near}；如果这是拼写错误，可先改成它。"
+    if near:
+        steps = [
+            f"在报错行确认名字是 {symbol}。",
+            f"在当前文件搜索 {near} 或 {symbol} 的声明，对照拼写和大小写。",
+            "如果它应是新信号，补上 input/output/wire/reg/logic 声明；如果来自其他文件，检查作用域、宏/include 或连线名称。",
+            "保存后重新运行 Keryx 检查。",
+        ]
+    else:
+        steps = [
+            f"在报错行找到 {symbol}，并在当前文件搜索它的声明。",
+            "检查拼写、大小写、作用域、宏/include 和连线名称；确实需要时补上声明。",
+            "保存后重新运行 Keryx 检查。",
+        ]
+    return {
+        "title": title,
+        "what": what,
+        "steps": steps,
+        "ignore": base["ignore"],
+        "why": "Vivado 在当前作用域里没有找到这个标识符；这可能是拼写、大小写、漏声明、作用域、宏/include 或连线名称问题。报错本身不能确定是哪一种，所以需要对照源码确认。",
+        "before": "先在当前文件搜索这个标识符；如果是拼写问题，对照已有声明修改，不要同时新增信号。",
+        "after": base["after"],
+    }
+
+
 def plain_issue(issue: dict) -> dict:
     rule_id = str(issue.get("rule_id") or "")
     if rule_id.startswith("vivado.log."):
@@ -328,8 +546,13 @@ def plain_issue(issue: dict) -> dict:
         for code, plain in ROOT_PLAIN.items():
             if code.replace(" ", "-") == slug:
                 return dict(plain)
+        for code, entry in ERROR_CATALOG.items():
+            if code.replace(" ", "-") == slug:
+                return catalog_plain(entry)
     if rule_id.startswith("vivado.methodology.") and "vivado.methodology" in ISSUE_PLAIN:
         return dict(ISSUE_PLAIN["vivado.methodology"])
+    if rule_id == "vivado.tool.vrfc-10-2989":
+        return _undeclared_plain(issue)
     if rule_id in ISSUE_PLAIN:
         data = dict(ISSUE_PLAIN[rule_id])
         # The specific instance/file names are useful; keep them in "what"
@@ -337,6 +560,9 @@ def plain_issue(issue: dict) -> dict:
         if issue.get("message") and not data.get("what"):
             data["what"] = issue["message"]
         return data
+    entry = get_catalog_entry(issue.get("code"))
+    if entry:
+        return catalog_plain(entry)
     return _p(
         issue.get("title") or "这里有一条需要确认的提示",
         issue.get("message") or "该提示暂无中文说明。查看原始信息。",
@@ -372,6 +598,12 @@ def _verdict(data: dict) -> list[str]:
     logs = data.get("logs") or {}
     roots = logs.get("root_causes") or []
     tool = data.get("tool_run") or {}
+    simulation_run = data.get("simulation_run") or {}
+    simulation_issues = [
+        item
+        for item in data.get("issues", [])
+        if item.get("scope") in {"simulation", "simulation-runtime"}
+    ]
     report = data.get("report_run") or {}
     rtl_issues = [item for item in data.get("issues", []) if item.get("scope") == "rtl"]
     xdc_issues = [item for item in data.get("issues", []) if item.get("scope") == "xdc"]
@@ -393,6 +625,31 @@ def _verdict(data: dict) -> list[str]:
         sentences.append("日志无 ERROR 或 CRITICAL WARNING。")
     else:
         sentences.append("未找到 vivado.log。")
+
+    if simulation_run and simulation_run.get("status") not in {"", "not_run"}:
+        runtime = simulation_run.get("runtime") or {}
+        runtime_status = runtime.get("status")
+        runtime_count = sum(
+            1
+            for item in data.get("issues", [])
+            if item.get("scope") == "simulation-runtime"
+        )
+        if runtime_status == "failed":
+            sentences.append(f"仿真运行（xsim）失败，发现 {runtime_count} 个运行期问题。")
+        elif runtime_status == "passed":
+            sentences.append("仿真运行（xsim）通过。")
+        sim_status = simulation_run.get("status")
+        sim_top = simulation_run.get("simulation_top_module") or simulation_run.get("top_module") or "未配置"
+        if sim_status == "passed":
+            sentences.append(f"仿真/TB 检查（{sim_top}）通过。")
+        elif sim_status == "failed":
+            sentences.append(
+                f"仿真/TB 检查（{sim_top}）失败，发现 {len(simulation_issues)} 个诊断项。"
+            )
+        elif sim_status == "skipped":
+            sentences.append(
+                f"仿真/TB 检查（{sim_top}）已跳过：{simulation_run.get('reason') or '没有可用的仿真顶层'}。"
+            )
 
     if rtl_issues or xdc_issues:
         parts = []
@@ -432,9 +689,11 @@ def attach_plain(data: dict) -> dict:
         for root in logs.get("root_causes", []):
             root["plain"] = plain_root(root)
         for cascade in logs.get("cascades", []):
-            cascade["plain_title"] = CASCADE_PLAIN.get(
-                str(cascade.get("code") or ""), cascade.get("title") or ""
-            )
+            cascade_title = CASCADE_PLAIN.get(str(cascade.get("code") or ""))
+            if not cascade_title:
+                entry = get_catalog_entry(cascade.get("code"))
+                cascade_title = entry.get("title") if entry else ""
+            cascade["plain_title"] = cascade_title or cascade.get("title") or ""
     report = data.get("report_run")
     if report:
         for check in (report.get("check_timing") or {}).get("checks", []):
@@ -446,6 +705,5 @@ def attach_plain(data: dict) -> dict:
     data["plain"] = {
         "verdict": _verdict(data),
         "how_to_read": "报告包含摘要、日志、检查结果和修复步骤。",
-        "friendly_note": "检查由本地工程和 Vivado 工具生成。原始日志与命令输出见“高级”。",
     }
     return data

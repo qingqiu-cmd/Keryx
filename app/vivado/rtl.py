@@ -12,8 +12,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .common import display_path, vivado_issue
+from .common import display_path, vivado_issue, windows_to_local
 from .ts_rtl import available as tree_sitter_available
+from .ts_rtl import parse_drivers as parse_drivers_ts
 from .ts_rtl import parse_modules as parse_modules_ts
 
 
@@ -40,6 +41,37 @@ _CONTROL_NAMES = {
     "assign",
     "module",
     "endmodule",
+}
+
+# Vendor primitives are resolved through Vivado simulation libraries, not the
+# project's source set.  They must not be reported as unresolved project
+# modules when xelab has not run yet.
+_VENDOR_PRIMITIVE_PREFIXES = (
+    "BUF",
+    "IBUF",
+    "OBUF",
+    "IOBUF",
+    "LUT",
+    "FD",
+    "RAMB",
+    "DSP",
+    "MMCM",
+    "PLL",
+    "CARRY",
+    "SRL",
+    "MUXF",
+    "XORCY",
+    "MUXCY",
+    "IDELAY",
+    "ODELAY",
+    "DCM",
+)
+
+_STATIC_BLOCKING_RULES = {
+    "vivado.rtl.duplicate-module",
+    "vivado.rtl.missing-top",
+    "vivado.rtl.missing-include",
+    "vivado.rtl.multiple-driver",
 }
 
 
@@ -303,6 +335,231 @@ def _find_instances(
     return instances
 
 
+def _primitive_like(name: str) -> bool:
+    return str(name or "").upper().startswith(_VENDOR_PRIMITIVE_PREFIXES)
+
+
+def _lvalue_base(value: str) -> str:
+    match = re.match(rf"\s*({_IDENT})", value or "")
+    return match.group(1) if match else ""
+
+
+def _lvalue_range(value: str) -> tuple[str, int, int] | None:
+    match = re.fullmatch(
+        rf"\s*({_IDENT})\s*(?:\[\s*(\d+)\s*(?::\s*(\d+))?\s*\])?\s*",
+        value or "",
+    )
+    if not match:
+        return None
+    base = match.group(1)
+    if match.group(2) is None:
+        return base, 0, -1
+    left = int(match.group(2))
+    right = int(match.group(3)) if match.group(3) is not None else left
+    return base, min(left, right), max(left, right)
+
+
+def _lvalues_overlap(first: str, second: str) -> bool:
+    a = _lvalue_range(first)
+    b = _lvalue_range(second)
+    if a is None or b is None:
+        return _lvalue_base(first) == _lvalue_base(second)
+    if a[0] != b[0]:
+        return False
+    # A whole-vector assignment (no bracket) overlaps every bit slice.
+    if a[2] < a[1] or b[2] < b[1]:
+        return True
+    return not (a[2] < b[1] or b[2] < a[1])
+
+
+def _packed_width(value: str) -> int:
+    width = str(value or "").strip()
+    match = re.fullmatch(r"\[\s*(\d+)\s*:\s*(\d+)\s*\]", width)
+    if not match:
+        return 0
+    return abs(int(match.group(1)) - int(match.group(2))) + 1
+
+
+def _literal_width(expression: str) -> int:
+    expression = str(expression or "").strip()
+    sized = re.fullmatch(r"(\d+)\s*'[bBoOdDhH][0-9a-fA-FxXzZ_]+", expression)
+    if sized:
+        return int(sized.group(1))
+    if re.fullmatch(r"'\s*[01xXzZ]", expression):
+        return 1
+    if re.fullmatch(r"\d+", expression):
+        return 32
+    return 0
+
+
+def _find_include_issues(project: dict, root: Path, contents: dict[Path, str]) -> list[dict]:
+    include_dirs = [Path(item) for item in project.get("include_dirs", [])]
+    for item in project.get("source_files", []):
+        include_dirs.append(Path(item["path"]).parent)
+    for item in project.get("include_files", []):
+        include_dirs.append(Path(item["path"]).parent)
+    include_dirs = list(dict.fromkeys(include_dirs))
+    issues: list[dict] = []
+    seen: set[tuple[str, int, str]] = set()
+    pattern = re.compile(r'`include\s+"([^"\r\n]+)"')
+    for path, content in contents.items():
+        if path.suffix.lower() not in {".v", ".sv"}:
+            continue
+        for match in pattern.finditer(content):
+            name = match.group(1).strip()
+            if not name or "`" in name or "$" in name:
+                continue
+            candidates = [Path(name)] if Path(name).is_absolute() else []
+            candidates.append(path.parent / name)
+            candidates.extend(directory / name for directory in include_dirs)
+            exists = False
+            for candidate in candidates:
+                try:
+                    local = candidate
+                    if re.match(r"^[A-Za-z]:[\\/]", str(candidate)):
+                        local = windows_to_local(str(candidate))
+                    if local.is_file():
+                        exists = True
+                        break
+                except Exception:
+                    continue
+            if exists:
+                continue
+            line = content.count("\n", 0, match.start()) + 1
+            key = (str(path), line, name)
+            if key in seen:
+                continue
+            seen.add(key)
+            issues.append(
+                vivado_issue(
+                    file=display_path(path, root),
+                    line=line,
+                    severity="high",
+                    category="rtl",
+                    rule_id="vivado.rtl.missing-include",
+                    title=f"找不到 include 文件：{name}",
+                    message=(
+                        f"在源文件同目录和 .xpr 可用的 include 目录中都没有找到 {name}。"
+                        "xvlog 会报 VRFC 10-3195。"
+                    ),
+                    suggestion="检查 include 文件名和相对路径，并在 .xpr 的 VerilogDir 或源文件目录中补充 include 搜索路径。",
+                    related_files=[display_path(path, root)],
+                    scope="rtl",
+                    confidence="high",
+                )
+            )
+    return issues
+
+
+def _add_source_location(issues: list[dict], root: Path) -> None:
+    for issue in issues:
+        if issue.get("file_path"):
+            continue
+        value = str(issue.get("file") or "")
+        if not value:
+            continue
+        path = Path(value)
+        if not path.is_absolute():
+            path = root / path
+        try:
+            if path.exists():
+                issue["file_path"] = str(path.resolve())
+        except Exception:
+            continue
+
+
+def _driver_issues(modules: list[_ModuleDef], contents: dict[Path, str], root: Path) -> list[dict]:
+    issues: list[dict] = []
+    by_name = {module.name: module for module in modules}
+    drivers_by_module: dict[str, list[dict]] = {}
+    if tree_sitter_available():
+        for file_path in dict.fromkeys(module.file for module in modules):
+            content = contents.get(file_path, "")
+            for driver in parse_drivers_ts(file_path, content):
+                drivers_by_module.setdefault(str(driver.get("module") or ""), []).append(driver)
+    else:
+        # Lightweight fallback for environments without the native grammar.
+        for module in modules:
+            content = contents.get(module.file, "")
+            drivers = []
+            for match in re.finditer(r"\bassign\s+([^=;]+)=", content):
+                lvalue = match.group(1).strip()
+                drivers.append(
+                    {
+                        "module": module.name,
+                        "kind": "assign",
+                        "block": f"assign:{content.count(chr(10), 0, match.start()) + 1}",
+                        "lvalue": lvalue,
+                        "line": content.count("\n", 0, match.start()) + 1,
+                        "text": match.group(0).strip(),
+                    }
+                )
+            drivers_by_module[module.name] = drivers
+    for module_name, drivers in drivers_by_module.items():
+        module = by_name.get(module_name)
+        if module is None:
+            continue
+        grouped: dict[str, list[dict]] = {}
+        for driver in drivers:
+            base = _lvalue_base(driver.get("lvalue", ""))
+            if base:
+                grouped.setdefault(base, []).append(driver)
+        for base, items in grouped.items():
+            blocks: dict[str, list[dict]] = {}
+            for item in items:
+                blocks.setdefault(str(item.get("block", "")), []).append(item)
+            if len(blocks) < 2:
+                continue
+            conflict = None
+            block_values = list(blocks.values())
+            for left_index, left in enumerate(block_values):
+                for right in block_values[left_index + 1 :]:
+                    if any(
+                        _lvalues_overlap(a.get("lvalue", ""), b.get("lvalue", ""))
+                        for a in left
+                        for b in right
+                    ):
+                        conflict = (left, right)
+                        break
+                if conflict:
+                    break
+            if not conflict:
+                continue
+            all_items = conflict[0] + conflict[1]
+            first = min(all_items, key=lambda item: int(item.get("line", 0) or 0))
+            evidence = [
+                {
+                    "file": display_path(module.file, root),
+                    "line": int(item.get("line", 0) or 0),
+                    "text": str(item.get("text", "")),
+                }
+                for item in all_items[:8]
+            ]
+            issues.append(
+                vivado_issue(
+                    file=display_path(module.file, root),
+                    line=int(first.get("line", 0) or 0),
+                    severity="high",
+                    category="rtl",
+                    rule_id="vivado.rtl.multiple-driver",
+                    title=f"信号 {base} 存在多驱动",
+                    message=(
+                        f"在模块 {module_name} 中，多处赋值语句可能同时驱动 {base}。"
+                        "这可能是有意的三态/分摊位驱动，也可能是重复赋值；xvlog/xelab 通常不会把它当作错误。"
+                    ),
+                    suggestion=(
+                        "确认每处驱动是否命中同一位；若是有意的分位/三态结构，请显式说明；"
+                        "否则删除重复驱动。此条来自静态补充检查，真实综合/实现可能会给出进一步证据。"
+                    ),
+                    evidence=evidence,
+                    related_files=[display_path(module.file, root)],
+                    scope="rtl",
+                    confidence="medium",
+                )
+            )
+    return issues
+
+
 def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
     root = Path(project["scan_root"])
     modules: list[_ModuleDef] = []
@@ -362,6 +619,8 @@ def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
                 )
             except Exception:
                 contents[module.file] = ""
+    issues.extend(_find_include_issues(project, root, contents))
+    issues.extend(_driver_issues(modules, contents, root))
 
     graph_edges: set[tuple[str, str]] = set()
     for containing in modules:
@@ -375,13 +634,76 @@ def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
                 instance_lists[target_name] = _find_instances(content, containing, target_name)
         for target in instance_lists:
             if target not in by_name:
+                if target and not _primitive_like(target):
+                    for instance in instance_lists[target]:
+                        issues.append(
+                            vivado_issue(
+                                file=display_path(containing.file, root),
+                                line=instance["line"],
+                                severity="high",
+                                category="rtl",
+                                rule_id="vivado.rtl.unresolved-module-candidate",
+                                title=f"未在当前源文件集中找到模块 {target}",
+                                message=(
+                                    f"实例 {instance['name']} 引用了 {target}，但设计源文件集中没有这个模块。"
+                                    "若它不是 Vivado 库原语或 IP，xelab 会报 VRFC 10-2063。"
+                                ),
+                                suggestion=(
+                                    "确认模块文件已加入 sources_1、模块名拼写正确；"
+                                    "如果是 IP，确认 .xci 已生成且已加入工程。"
+                                ),
+                                related_files=[display_path(containing.file, root)],
+                                scope="rtl",
+                                confidence="medium",
+                            )
+                        )
                 continue
             for instance in instance_lists[target]:
                 target_module = by_name[target][0]
                 graph_edges.add((containing.name, target))
+                target_parameter_names = {
+                    str(parameter.get("name") or "")
+                    for parameter in (target_module.parameter_details or [])
+                }
+                for parameter in instance.get("parameter_values", []):
+                    parameter_name = str(parameter.get("name") or "")
+                    if parameter_name and parameter_name not in target_parameter_names:
+                        issues.append(
+                            vivado_issue(
+                                file=display_path(containing.file, root),
+                                line=instance["line"],
+                                severity="medium",
+                                category="rtl",
+                                rule_id="vivado.rtl.unknown-parameter",
+                                title=f"实例 {instance['name']} 覆盖了不存在的参数 {parameter_name}",
+                                message=(
+                                    f"模块 {target} 没有参数 {parameter_name}；"
+                                    "elaboration 可能报参数未找到。"
+                                ),
+                                suggestion="对照模块参数列表检查大小写和参数名。",
+                                related_files=[
+                                    display_path(containing.file, root),
+                                    display_path(target_module.file, root),
+                                ],
+                                scope="rtl",
+                                confidence="medium",
+                            )
+                        )
                 valid_ports = {port["name"] for port in target_module.ports}
                 if not valid_ports:
                     continue
+                port_definitions = {
+                    str(port.get("name") or ""): port for port in target_module.ports
+                }
+                source_widths: dict[str, int] = {}
+                for source_port in containing.ports:
+                    source_widths[str(source_port.get("name") or "")] = _packed_width(
+                        source_port.get("width", "")
+                    )
+                for signal in containing.signals:
+                    source_widths[str(signal.get("name") or "")] = _packed_width(
+                        signal.get("width", "")
+                    )
                 seen: set[str] = set()
                 for port in instance["named_ports"]:
                     name = port["name"]
@@ -416,6 +738,50 @@ def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
                                 scope="rtl",
                             )
                         )
+                    else:
+                        target_width = _packed_width(
+                            port_definitions.get(name, {}).get("width", "")
+                        )
+                        expression = str(port.get("expression") or "").strip()
+                        source_width = 0
+                        if expression == "":
+                            source_width = 0
+                        elif re.fullmatch(rf"{_IDENT}", expression):
+                            source_width = source_widths.get(expression, 0)
+                        else:
+                            source_width = _literal_width(expression)
+                        if target_width and source_width and target_width != source_width:
+                            issues.append(
+                                vivado_issue(
+                                    file=display_path(containing.file, root),
+                                    line=int(port.get("line") or instance["line"]),
+                                    severity="medium",
+                                    category="rtl",
+                                    rule_id="vivado.rtl.port-width-mismatch",
+                                    title=(
+                                        f"实例 {instance['name']} 端口 {name} 位宽可能不一致"
+                                    ),
+                                    message=(
+                                        f"{target} 的端口 {name} 宽度为 {target_width} 位，"
+                                        f"连接表达式 {expression} 的推断宽度为 {source_width} 位。"
+                                        "xvlog/xelab 可能只给警告或忽略，需人工确认。"
+                                    ),
+                                    suggestion="核对两端位宽；必要时显式扩展/截断，或修改端口声明。",
+                                    evidence=[
+                                        {
+                                            "file": display_path(containing.file, root),
+                                            "line": int(port.get("line") or instance["line"]),
+                                            "text": f".{name}({expression})",
+                                        }
+                                    ],
+                                    related_files=[
+                                        display_path(containing.file, root),
+                                        display_path(target_module.file, root),
+                                    ],
+                                    scope="rtl",
+                                    confidence="medium",
+                                )
+                            )
                 if instance["named_ports"]:
                     input_ports = [
                         port["name"]
@@ -438,6 +804,30 @@ def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
                                 scope="rtl",
                             )
                         )
+                    output_ports = [
+                        port["name"]
+                        for port in target_module.ports
+                        if (port.get("direction") or "input") in {"output", "inout"}
+                    ]
+                    unused_outputs = [name for name in output_ports if name not in seen]
+                    if unused_outputs:
+                        issues.append(
+                            vivado_issue(
+                                file=display_path(containing.file, root),
+                                line=instance["line"],
+                                severity="low",
+                                category="rtl",
+                                rule_id="vivado.rtl.unconnected-port",
+                                title=f"实例 {instance['name']} 的输出端口可能未连接",
+                                message=(
+                                    f"模块 {target} 的输出/双向端口未连接：{', '.join(unused_outputs[:8])}。"
+                                    "如果这是有意的调试观察或未用输出，可以保留。"
+                                ),
+                                suggestion="确认这些输出是否确实不需要；需要时补上连线。",
+                                related_files=[display_path(containing.file, root), display_path(target_module.file, root)],
+                                scope="rtl",
+                            )
+                        )
                 elif instance["positional_count"] > len(target_module.ports):
                     issues.append(
                         vivado_issue(
@@ -454,6 +844,39 @@ def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
                         )
                     )
 
+    _add_source_location(issues, root)
+    for issue in issues:
+        rule_id = str(issue.get("rule_id") or "")
+        blocking = rule_id in _STATIC_BLOCKING_RULES
+        issue["blocking"] = blocking
+        issue.setdefault("root", True)
+        issue.setdefault("phase", "rtl-static")
+        if rule_id == "vivado.rtl.multiple-driver":
+            steps = [
+                "确认这些赋值是否命中同一位，或是否为有意的三态/分位驱动。",
+                "重新运行全项目检查；结构门禁会先暂停。",
+                "xelab 通常不会报告多驱动，需结合综合/实现日志或人工确认后再放行。",
+            ]
+        elif rule_id == "vivado.rtl.port-width-mismatch":
+            steps = [
+                "核对连接两端的位宽，确认是否需要显式扩展或截断。",
+                "重新运行 xvlog/xelab；位宽警告可能仍不会阻止 elaboration。",
+                "用仿真或综合确认数据没有意外截断。",
+            ]
+        elif rule_id == "vivado.rtl.unresolved-module-candidate":
+            steps = [
+                "确认模块文件已加入 sources_1，或它是 Vivado 库原语/IP。",
+                "运行全项目 xvlog/xelab；若出现 VRFC 10-2063，再按真实原文定位。",
+                "修复后重新检查工程。",
+            ]
+        else:
+            steps = [
+                "按证据修改对应文件与行。",
+                "重新运行全项目 xvlog/xelab，确认退出码为 0 且该错误消失。",
+                "通过后可继续 report_methodology / check_timing，或后续时序/CDC 检查。",
+            ]
+        issue["next_steps"] = steps
+
     module_rows = []
     for name, group in sorted(by_name.items()):
         first = group[0]
@@ -469,6 +892,7 @@ def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
             {
                 "name": name,
                 "file": display_path(first.file, root),
+                "file_path": str(first.file.resolve()) if first.file.exists() else str(first.file),
                 "line": first.line,
                 "ports": [
                     {
@@ -488,6 +912,11 @@ def analyze_rtl(project: dict) -> tuple[dict, list[dict], dict]:
                         "name": instance["name"],
                         "target": instance["target"],
                         "line": instance["line"],
+                        "named_ports": instance.get("named_ports", []),
+                        "positional_connections": instance.get("positional_connections", []),
+                        "positional_count": instance.get("positional_count", 0),
+                        "parameter_overrides": instance.get("parameter_overrides", []),
+                        "parameter_values": instance.get("parameter_values", []),
                     }
                     for instance in module_instances
                 ],

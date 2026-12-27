@@ -29,9 +29,12 @@
 ## 3. 处理链
 
 ```text
+单个 .v/.sv ──→ 真实 xvlog ──→ 文件/行/列/错误码/原始行
+                               └─→ 点击错误查看源码
+
 .xpr
   ├─ 文件集（DesignSrcs / Constrs / SimulationSrcs）
-  ├─ 器件、顶层、缺失必需文件
+  ├─ include 目录、define、器件、顶层、缺失必需文件
   └─ EGO1 产物盘点
         ↓
 vivado.log
@@ -41,20 +44,25 @@ vivado.log
   └─ 噪声 → 单独计数，不混进诊断
         ↓
 RTL
-  ├─ 模块定义、端口、实例
-  ├─ 模块图
-  └─ 端口不匹配 / 重复模块 / 未连接输入
+  ├─ 模块定义、端口、参数、信号、实例
+  ├─ 模块图、未解析模块、include 缺失
+  └─ 端口/位宽/参数/多驱动补充检查
         ↓
 XDC
   ├─ PACKAGE_PIN / IOSTANDARD
   ├─ create_clock
   └─ 重复引脚 / 冲突 / 未约束目标
         ↓
-真实工具（可选）
+真实工具
   ├─ xvlog：编译设计源
-  ├─ xelab：elaborate 顶层
+  ├─ xelab：elaborate 顶层（必须有执行证据）
   ├─ report_methodology：方法学规则
   └─ check_timing：约束覆盖/时序检查
+        ↓
+结构门禁
+  ├─ verified：模块层级 / 实例关系 / 数据通路 / 离线 .drawio
+  ├─ blocked：隐藏结构，进入错误诊断
+  └─ unverified：明确“结构未验证”，不输出结构
         ↓
 EGO1
   ├─ 产物盘点
@@ -136,6 +144,178 @@ RTL 解析优先使用 tree-sitter 解析模块、端口、参数、信号和实
 
 默认流程是只读诊断；生成代码需要明确触发；EGO1 导出必须经过确认。Vivado 检查只运行临时目录里的编译和只读报告，不写回工程。
 
+## 3.5 单文件诊断：项目坏了，也能先定位一个文件
+
+单文件诊断只调用真实 `xvlog`，不加载工程的其它文件，也不运行 `xelab`：
+
+```bash
+keryx vivado-file "D:/CPU_Design/.../rtl/alu.v"   --xpr "D:/CPU_Design/.../vivado_project/pipeline_cpu.xpr"
+```
+
+- 入口：Web 的“Vivado 工程”页、`POST /api/vivado/file`、`keryx vivado-file`；
+- 文件即使不属于当前 `.xpr`，也可以单独诊断；
+- 可选 `.xpr` 只用来读取 include 目录、define 和显示相对路径，不要求工程能通过；
+- `.xpr` 读取失败时会退回文件所在目录，并在结果中说明，不伪造工程验证；
+- 只接受 `.v/.sv`，不读取或执行其它类型文件；
+- 工具没有给出列号时，Keryx 会尝试用错误原文中带引号的符号在源码行中定位，并标记为
+  `derived-from-tool-token`；找不到就保持 0，不猜列号。
+
+真实的 xvlog 原文会保留错误码、文件、行号和完整原始行。例如：
+
+```text
+ERROR: [VRFC 10-4982] syntax error near 'endmodule' [D:/.../top.v:7]
+ERROR: [VRFC 10-2989] 'missing_signal' is not declared [D:/.../top.v:2]
+ERROR: [VRFC 10-3195] cannot open include file 'not_there.vh' [D:/.../top.v:1]
+```
+
+单文件通过只说明这个文件能被 xvlog 解析；它不代表整工程能 elaboration。
+
+## 3.6 真实工具证据与错误归因
+
+全项目检查运行：
+
+```text
+xvlog --sv --work worklib -i ... -d ... 设计源...
+xelab worklib.<top> -s keryx_check -L unisims_ver -L secureip -L xpm
+```
+
+实现细节：
+
+- 通过 `KERYX_VIVADO_HOME/settings64.bat` 加载环境，WSL 经 `cmd.exe` 调用 Windows 工具；
+- Vivado 的 `.bat` 包装器会结束当前批处理，所以 xvlog / xelab 都以 `cmd /c` 嵌套调用；
+  批处理会检查退出码，并要求看到 `Starting static elaboration` / `Built simulation snapshot`
+  一类证据才认为 xelab 真正执行；
+- 如果 xvlog 已成功但 xelab 没有执行证据，工具结果直接判为失败，并给出
+  `vivado.tool.xelab-not-run`，不允许“看起来通过”；
+- 解析 `ERROR` / `CRITICAL WARNING` / `WARNING`，保留错误码和原始行；
+- `VRFC 10-8530`（模块因前面错误被忽略）、`XSIM 43-3322`（顶层 elaboration 失败）
+  会按级联处理；同一行上后续的编译器消息也会关联到该行第一个根因，避免把同一语法问题
+  说成多个独立根因；
+- `blocking=true` 只用于真实工具 ERROR 或明确的阻塞性静态结构问题；
+- 真实工具通过后，静态规则中只有工具可能漏掉的“结构完整性”问题仍可阻断：重复模块、
+  缺失顶层、缺失 include、多驱动；
+- 位宽、未连接端口、参数名等静态补充项不会伪造成 xvlog 结论。真实 xvlog/xelab 对
+  位宽不一致和多驱动常常不报错，这类静态提示会明确标注“需人工确认”。
+
+错误码、文件、行号、列号和原始输出以工具输出为准；模型不参与事实判定，也不负责编造行号。
+
+## 3.7 结构门禁、数据通路与离线 draw.io
+
+结构识别只在完成真实全项目验证后进行。门禁有三种状态：
+
+| 状态 | 条件 | 结果 |
+| --- | --- | --- |
+| `verified` | xvlog + xelab 通过、Vivado 版本已验证、没有阻塞项 | 输出模块层级、数据通路和 `.drawio` |
+| `blocked` | 工具失败，或存在阻塞性结构问题 | 不输出模块/实例结构，不生成图，跳到错误诊断 |
+| `unverified` | 没有运行真实工具、xelab 未确认，或版本未验证 | 明确显示“结构未验证”，不输出结构 |
+
+只要门禁不是 `verified`，顶层的 `modules` 和 `module_graph` 都是空的，结构对象会列出
+原因；不会先展示一部分结构再让用户误以为完整。没有阻塞性错误但门禁为 `verified` 时，
+warning 仍可附在结构结果里，但不掩盖阻塞错误。
+
+结构内容：
+
+- 顶层、模块、文件/行号、端口、参数、信号、实例和实例连接表达式；
+- 父模块到子模块的实例关系；
+- 数据通路的节点、边、所属模块分组，以及无法确定方向的连接列表；
+- 数据通路只把**同一模块内同名简单信号**的 source→sink 端口画成边。复杂表达式、
+  位选和方向不完整的连接不会编造方向，而是进入 `uncertain`；
+- 当前真实 CPU 工程得到 17 个模块、16 条实例关系、25 个数据通路节点、74 条连接，
+  另有 56 条未推断关系。这些数字是本次真实工程输出，不是固定承诺。
+
+`draw.io` 使用本地生成的 `.mxfile`，不依赖 CDN 或付费渲染服务：
+
+- 一个 `.drawio` 文件内含两个 diagram：`项目模块结构` 和 `数据通路`；
+- 模块节点和边来自已通过门禁的结构，节点带真实文件/行号；
+- 模块层次图采用自顶向下树形布局：父模块居中于子树、同级等距；节点字体 16.5/12.5/12px，
+  实例边标签 12px；
+- 数据通路图采用从左到右的分层信号流：输入端口在左、输出端口在右；长连接走顶部/底部总线
+  通道，避免穿过节点；同一对节点的多条信号合并，端口名已经在节点上时不再重复标边；
+- 图内不放验证段或方法段，也不放图例；只保留模块、实例、端口、信号等必要标注；
+- 生成文件保存在 `data/vivado_diagrams/<工程>_<hash>.drawio`；
+- Web 提供“下载 .drawio”，API 为 `GET /api/vivado/diagrams/<id>`；
+- 文档图片使用 diagrams.net 静态查看器核对生成文件；Keryx 不在页面内嵌 draw.io 编辑器，
+  下载后用本机客户端打开或编辑；
+- EGO1 示例：[`docs/examples/vivado/keryx_ego1_structure.drawio`](examples/vivado/keryx_ego1_structure.drawio)；
+- 真实 CPU 工程示例：[`docs/examples/vivado/pipeline_cpu-structure.drawio`](examples/vivado/pipeline_cpu-structure.drawio)；
+- 真实工具版本、退出码和原始输出记录：[`docs/examples/vivado/real-tool-evidence-2026-12-26.txt`](examples/vivado/real-tool-evidence-2026-12-26.txt)。
+
+![模块层次图](screenshots/vivado-module-hierarchy.png)
+
+![数据通路图](screenshots/vivado-data-path.png)
+
+## 3.8 初学者错误卡片与源码修改指引
+
+错误卡片不再只是“贴出工具原文”，而是按初次使用者的操作顺序重新组织：
+
+- **先根因，后级联**：同一严重级别下，根因卡片排在级联卡片前面；“跳到第一个阻塞错误”会先到根因。
+- **修改方法高亮**：根因卡片显示“修改方法”，给出开始之前、改前代码、改后代码、按步骤修改、为什么这样改、完成后和注意项。
+- **源码按修改位置定位**：点击错误后，源码预览同时标出错误行、修改行和根因行；如果修改行与报错行不同，会优先滚动到修改行，并在顶部写出“错误行/修改行/根因行”。
+- **级联不再单独改**：级联卡片明确说明“不是新的根因，不要先改这里指向的 module 行”，并列出前面的根因位置。
+- **静态中文解释**：常见 `VRFC`/`XSIM` 错误码的解释、步骤和代码例子由人维护的规则库提供（`app/vivado/plain.py`、`app/vivado/tool_errors.py`），不是每次临时调用模型生成；模型只在用户显式请求 AI 解释/生成时参与。
+- **字号和层级**：错误标题、正文、修改方法和修改步骤使用更大的字号与更明确的颜色层级，方便第一次阅读时抓住重点。
+- **操作按钮可点击性**：灰底次要按钮、迷你按钮、预设 chip 和根因位置按钮统一改为绿色，避免被误认为不可点击的标签；主操作保留主按钮样式，危险操作保留红色。
+
+当前重点覆盖 `VRFC 10-1280`（`wire` 在 `always` 中赋值）、`VRFC 10-8530`（模块被忽略的级联）、`VRFC 10-4982`、`VRFC 10-2989`、`VRFC 10-3195`、`VRFC 10-2063`、`VRFC 10-3180`、`VRFC 10-8549`、`VRFC 10-3609` 和 `XSIM 43-3322`。没有命中的错误仍保留原始工具输出，但不会用模型猜根因。
+
+![初学者根因卡片](screenshots/vivado-beginner-issue.png)
+
+![源码预览中的修改方法](screenshots/vivado-beginner-source.png)
+
+![绿色阻塞门禁按钮](screenshots/vivado-green-gate-button.png)
+
+### 3.9 设计检查、仿真 / TB 检查和错误知识库
+
+真实工具链现在分两段：
+
+1. **设计检查**：使用 `sources_1`，编译设计源并 elaboration 设计顶层；
+2. **仿真 / TB 检查**：如果 `run_simulation` 打开且有 `sim_1` 顶层，编译“设计 + 仿真”文件，
+   再 elaboration 仿真顶层。
+
+两步是独立的。设计检查通过、TB elaboration 失败时，错误会标为 `scope=simulation`，并阻断
+结构门禁；它不会被误报成设计模块错误，也不会因为设计通过就隐藏 TB 问题。修复 TB 后重新检查，
+结构门禁才会恢复。配置入口：
+
+- Web：在“检查配置”抽屉的“日志与工具选项”里保留“仿真 / TB 检查（sim_1）”，
+  需要运行期检查时再勾选“运行仿真（xsim）”；
+- API：`POST /api/vivado/review` 的 `run_simulation=true`，可选
+  `run_simulation_runtime=true`；
+- CLI：`keryx vivado ... --run-tool --run-simulation --run-simulation-runtime`。
+
+`app/vivado/error_catalog.py` 是确定性的 Vivado 错误知识库，当前记录 39 个工具/日志错误码，
+覆盖 xvlog/xelab、XSim 编译/运行、综合、实现、约束、时序、IP/Block Design、GCC/Spawn 和许可证；
+另有 35 个静态/报告规则。每条包含阶段、分类、根因/级联、逐步修复、忽略条件和参考文档。
+工具解析器、日志根因解析和初学者错误卡片都读取同一份库。详细列表见
+[Vivado 错误知识库](Vivado错误知识库.md)。
+
+Testbench 流程示例见 [Vivado 学生学习流程](Vivado学生学习流程.md)：负例 `VRFC 10-3180`
+（Testbench 端口名拼错）、`XSIM 43-4099`（设计文件缺 timescale）会给出文件/行号和修复步骤，
+修好后最终无错误卡片、结构验证通过。
+
+### 3.10 真实综合 / 实现 / DRC / 时序（默认不运行）
+
+这一层和快速 xvlog/xelab 检查分开，默认不启动。点击“综合 / 实现”后：
+
+1. 复制工程到 `data/vivado_runs/implementation-*`；
+2. 在副本上真实执行 `synth_1`、`impl_1 -to_step write_bitstream`；
+3. 打开实现结果，生成 `report_drc`、`report_timing_summary`、`report_methodology`、
+   `check_timing`；
+4. 解析 Synth/Place/Route/DRC/Timing 错误、bitstream 结果、WNS/TNS/WHS/THS、
+   DRC 规则、方法学和 check_timing；
+5. 把临时副本中的文件路径映射回原工程；源码预览仍指向原工程；
+6. 删除临时副本。
+
+API 为 `POST /api/vivado/implementation`，CLI 为
+`keryx vivado-implementation <xpr>`。默认超时
+`KERYX_VIVADO_IMPLEMENTATION_TIMEOUT=900` 秒。Web 的按钮是独立的，不改变
+“运行检查”的快速路径。真实小工程验证结果：write_bitstream 完成、DRC 0、
+时序满足（WNS 7.907ns）、源工程 mtime/size 不变。
+
+当前仍不自动启动完整综合/实现。已补充真实失败 holdout：短时钟 + 缺失引脚约束
+会在临时副本上触发 `DRC NSTD-1`、`DRC UCIO-1`、`Timing 38-282` 和 write_bitstream
+失败；当报告未生成时，结果显示 `DRC N/A` / `Timing Not generated`，恢复约束后
+重新运行通过，源工程不变。
+
 ## 4. 真实案例
 
 真实工程：`D:\CPU_Design\FiveStagedPipilineCPU_20261217_seg`
@@ -194,6 +374,7 @@ check_timing: no_input_delay=9，no_output_delay=38
 - DesignSrcs / Constrs / SimulationSrcs；
 - TopModule、Part、文件是否存在；
 - 设计源/仿真/约束计数；
+- `VerilogDir`/include 目录、配置中的 `Verilog_Define`、源目录中的 `.vh/.svh`；
 - `.bit` / `.hex` / `.xsa` / `.hwh` 文件清单。
 
 ### 5.2 日志分流
@@ -212,14 +393,19 @@ check_timing: no_input_delay=9，no_output_delay=38
 
 这是轻量、保守的静态解析，不是替代完整 Verilog 解析器：
 
-- 模块重复定义；
-- 顶层模块缺失；
-- 实例连接了目标模块不存在的端口；
+- 模块重复定义、顶层模块缺失；
+- 当前源文件集中未解析的模块候选（库原语会跳过，真实工具仍是权威）；
+- include 文件缺失；
+- 实例连接了目标模块不存在的端口、参数名不存在；
 - 同一个端口被重复命名连接；
-- 目标模块输入端口可能遗漏；
-- 位置端口数量超过目标端口数量。
+- 输入端口可能遗漏、输出端口可能未连接；
+- 位置端口数量超过目标端口数量；
+- 两个数值位宽可确定的端口连接位宽不一致；
+- 同一模块中多条 `assign` / 多个 `always` 块对重叠位产生多个驱动。
 
-17 个模块、16 条实例关系的真实 CPU 工程检查结果是没有明显端口连接问题。这个结果用于降低误报，不用于宣称“逻辑完全正确”。
+17 个模块、16 条实例关系的真实 CPU 工程静态检查没有明显问题；当前实现也没有把真实的
+CPU 设计误报成多驱动。这个结果用于补充真实工具，不用于宣称“逻辑完全正确”。
+`xvlog/xelab` 通常不会报位宽不一致和多驱动，因此这两类会明确标记为静态补充。
 
 ### 5.4 XDC 约束
 
@@ -245,10 +431,14 @@ xelab worklib.fpga_top -s keryx_check -L unisims_ver -L secureip -L xpm --debug 
 特点：
 
 - 使用 Windows 的 `settings64.bat` 设置 Vivado 环境；
-- WSL 中通过 `cmd.exe` 调用；
+- WSL 中通过 `cmd.exe` 调用；xelab 通过嵌套 `cmd /c` 执行，避免被 xvlog 的批处理包装器提前结束；
 - 只做编译/elaborate，不运行综合和实现；
+- 编译/elaboration 命令会带 `-i` include 目录和 `-d` define；
+- 工具输出解析到错误码、文件、行号、列号（无列号时按工具原文符号推导）和原始行；
+- 必须看到 xelab 实际启动/生成 snapshot 的证据，否则即使进程退出码为 0 也判为失败；
 - 工作目录在 `data/vivado_runs/` 下，结束后清理；
-- 结果保存 exit code、耗时、stdout/stderr 摘要和 ERROR 原文行。
+- 结果保存 exit code、耗时、stdout/stderr 摘要和 ERROR 原文行；
+- 版本适配层当前只把 Vivado 2024.2 标为已验证；其它版本会明确提示未验证，并阻止结构输出。
 
 ### 5.6 方法学与时序检查
 
@@ -326,12 +516,33 @@ Tools > Custom Commands
 
 - `ide/vivado/keryx_vivado.tcl` 定义 `keryx_current_xpr`、URL 编码、后端检查和菜单命令；
 - `create_gui_custom_command` 在工具栏/菜单注册；
+- 启动时清理遗留的四个 `Motocode` 自定义命令名；Vivado 的 `commands.xml` 会持久化旧菜单，
+  只删这四个失效项，不触碰其它项目（例如 CPU 工程的 TB/PERF 仿真命令）；旧 CPU 菜单会继续保留；
 - 当前工程路径来自 `get_property DIRECTORY` / `NAME`；
 - 菜单打开 `http://127.0.0.1:8000/workspace`，不伪造分析，也不上传工程；
 - 安装器写入用户级和安装级两份 `Vivado_init.tcl`，升级 Vivado 后重新执行即可。
 
 这部分属于“Vivado 自定义命令 + 浏览器工作台”的集成，不是把整个聊天窗口嵌进 Vivado。
 它目前不把整个工程源码注入生成提示词，生成/审查仍由工作台完成。
+
+### 5.9 单文件诊断、严格门禁和 draw.io
+
+- 单文件：Web 表单、`POST /api/vivado/file`、`keryx vivado-file`；独立真实 xvlog；
+- 全项目：`POST /api/vivado/review` / `/review/stream`，真实 xvlog + xelab 后再检查结构门禁；
+- 错误卡片：文件、行号、列号、错误码、原始证据、根因/级联、修改建议、下一步检验，
+  点击后在 Web 内查看对应源码行并标出列；
+- 运行中的全项目检查显示不可取消的模态遮罩“Keryx 正在努力检查项目中”；完成、错误、取消或
+  异常后自动关闭，检查期间背景不可操作；
+- 门禁：非 `verified` 时不返回模块/实例结构，不生成结构图；Web 显示门禁原因并可跳到
+  第一个阻塞错误；
+- 图：离线 `.mxfile`，两个视图；`data/vivado_diagrams/` 生成文件，Web 下载链接和
+  `GET /api/vivado/diagrams/<id>` 同时可用；
+- 测试：真实 CPU 工程、临时错误夹具、录制真实输出的解析测试和浏览器交互冒烟分开记录，
+  不把夹具测试说成真实工具测试。
+
+![运行检查模态遮罩](screenshots/vivado-checking-modal.png)
+
+![Vivado 结构与 draw.io](screenshots/vivado-structure.png)
 
 ## 6. 当前边界
 
@@ -345,15 +556,19 @@ Tools > Custom Commands
 
 当前已完成：
 
-1. 真实工程的读取与证据模型；
+1. 真实工程的读取与证据模型（含 include/define 元数据）；
 2. 日志根因/级联/噪声；
 3. RTL/XDC 跨文件检查；
-4. 真实 `xvlog/xelab` 调用；
+4. 真实 `xvlog/xelab` 调用，且 xelab 实际执行有证据；
 5. 真实 `report_methodology`、`check_timing`；
 6. EGO1 确认式 manifest/ZIP 打包；
 7. Web/CLI/API/VS Code/Vivado Tcl 菜单入口；
 8. 真实 CPU 工程回归测试；
-9. 终端式日志展示和结构化报告排版。
+9. 终端式日志展示和结构化报告排版；
+10. 单文件真实 xvlog 诊断与可点击源码定位；
+11. 工具错误归因到文件/行号/列号/错误码，并区分根因/级联；
+12. 严格结构门禁、模块层级、实例关系和数据通路结构；
+13. 离线 `.drawio`（模块结构 + 数据通路）生成、下载和 Web 入口。
 
 ## 7. 你可以怎么验证
 
@@ -364,8 +579,15 @@ source .venv/bin/activate
 # 静态 + 日志
 keryx vivado "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr"
 
-# 加真实工具
+# 加真实工具；通过结构门禁后会生成 .drawio
 keryx vivado "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr" --run-tool
+
+# 同时检查 Testbench
+keryx vivado "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr" --run-tool --run-simulation
+
+# 只诊断一个文件，不要求整个工程通过
+keryx vivado-file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/alu.v" \
+  --xpr "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr"
 
 # 方法学/时序（需要已有 synth run）
 keryx vivado "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr" --run-reports
@@ -381,8 +603,12 @@ keryx vivado-bundle "D:/CPU_Design/.../pipeline_cpu.xpr" \
 1. 打开 `http://127.0.0.1:8000/workspace`；
 2. 左侧默认进入 `Vivado 工程`；
 3. 选择 `pipeline_cpu`；
-4. 勾选“调用 Vivado xvlog/xelab”；
-5. 点击“检查工程”。
+4. 在“检查配置”抽屉中勾选“编译检查（xvlog / xelab）”；需要检查 Testbench 时保留
+   “仿真 / TB 检查（sim_1）”勾选；
+5. 点击“运行检查”；
+6. 结构通过门禁后会显示模块列表、数据通路统计和“下载 .drawio”；
+7. 如果门禁阻断，点击“跳到第一个阻塞错误”，再点错误卡片的文件/行号查看源码；
+8. 单文件诊断在左侧“单文件诊断”折叠区，不需要整工程先通过。
 
 ## 8. 低基础学习时只需要抓住的五件事
 
@@ -394,14 +620,14 @@ keryx vivado-bundle "D:/CPU_Design/.../pipeline_cpu.xpr" \
 4. XDC 把顶层端口绑定到物理引脚和时钟；
 5. “真实工具通过”比“模型说没问题”更可信。
 
-后续如果继续做 Vivado，可再补：
+本轮明确没有做、后续可再补：
 
 - `report_cdc`（跨时钟域）；
 - 真实的综合/实现运行时序报告和功耗报告；
-- EGO1 虚拟板工程的直接导入/自动化适配；
+- EGO1 / `loongarch_sim` 的文件交付、直接导入或自动化适配；
 - 把方法学/时序问题与 RTL 修改建议关联起来。
 
-这些能力比“多接几个大模型”更难，但也更接近真实工程价值。
+这些能力仍属于后续阶段。本轮的范围是“错误定位 + 项目结构识别 + 严格门禁 + draw.io 可视化”。
 
 ## 9. 参考
 

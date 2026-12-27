@@ -30,7 +30,6 @@
         <label for="workspace-select">工作区</label>
         <select id="workspace-select"></select>
         <span class="editor-label" id="editor-label"></span>
-        <button class="editor-edit-btn" id="edit-current" type="button" title="把当前编辑器文件载入 Keryx 编辑区" hidden>编辑当前文件</button>
       </div>
     </div>
 
@@ -52,16 +51,43 @@
       <main class="panel assistant-panel" id="assistant-panel">
         <div class="messages" id="messages">
           <div class="empty" id="empty">
-            <div class="empty-eyebrow">KERYX</div>
             <h2>开始和 Keryx 聊天</h2>
-            <p>选择工作区，审查当前代码、生成测试和 API 文档；结果可以回到 VS Code 查看。</p>
             <div class="empty-actions">
-              <button class="chip" data-mode="review">审查当前代码</button>
-              <button class="chip" data-mode="explain">解释当前代码</button>
-              <button class="chip" data-mode="generate">生成代码</button>
-              <button class="chip" data-action="vivado">Vivado 工程</button>
+              <button class="quick-action quick-review" type="button" data-mode="review">
+                <span class="quick-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path><path d="m8.4 11 2 2 3.4-4"></path></svg>
+                </span>
+                <span class="quick-copy"><strong>审查当前代码</strong><small>找出风险与可改进点</small></span>
+                <span class="quick-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="quick-action quick-explain" type="button" data-mode="explain">
+                <span class="quick-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H11l-4.5 4v-4H7.5A2.5 2.5 0 0 1 5 12.5z"></path><path d="M8.5 8.5h7"></path><path d="M8.5 11.5h4.5"></path></svg>
+                </span>
+                <span class="quick-copy"><strong>解释当前代码</strong><small>梳理代码逻辑与结构</small></span>
+                <span class="quick-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="quick-action quick-generate" type="button" data-mode="generate">
+                <span class="quick-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 13.8 8.2 18.5 10l-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"></path><path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"></path></svg>
+                </span>
+                <span class="quick-copy"><strong>生成代码</strong><small>生成可运行代码</small></span>
+                <span class="quick-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="quick-action quick-vivado" type="button" data-action="vivado">
+                <span class="quick-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"></rect><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"></path></svg>
+                </span>
+                <span class="quick-copy"><strong>Vivado 工程</strong><small>检查工程与源码</small></span>
+                <span class="quick-arrow" aria-hidden="true">↗</span>
+              </button>
             </div>
           </div>
+        </div>
+        <div class="assistant-pending" id="assistant-pending" role="status" aria-live="polite" hidden>
+          <span class="pending-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="pending-label">Keryx 正在处理…</span>
+          <span class="pending-mode" id="assistant-pending-mode"></span>
         </div>
 
         <div class="composer-resizer" id="composer-resizer" role="separator" aria-orientation="horizontal" aria-label="调整输入框高度" aria-controls="prompt" tabindex="0" title="拖动调整输入框高度，双击恢复默认">
@@ -79,6 +105,7 @@
               <div class="toolbar-left">
                 <select id="mode" aria-label="操作">
                   <option value="ask">快捷问答</option>
+                  <option value="complete">流式补全</option>
                   <option value="generate">生成代码</option>
                   <option value="review">审查代码</option>
                   <option value="explain">解释代码</option>
@@ -89,9 +116,18 @@
               </div>
               <div class="toolbar-right">
                 <span class="toolbar-hint" id="toolbar-hint">Ctrl+Enter</span>
-                <button class="send-btn" id="send" aria-label="发送" title="发送">↑</button>
+                <button class="send-btn" id="send" aria-label="发送" title="发送">
+                  <svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M21.5 2.5 2.8 9.8c-.8.3-.8 1.4 0 1.7l6.6 2.2 2.2 6.6c.3.8 1.4.8 1.7 0l8.2-18.8Z"></path>
+                    <path d="m9.4 13.7 6.2-6.2"></path>
+                  </svg>
+                </button>
+                <button class="send-btn cancel-btn" id="cancel" aria-label="停止" title="停止" hidden>■</button>
               </div>
             </div>
+          </div>
+          <div class="completion-scope-hint" id="completion-scope-hint" hidden>
+            补写范围：光标附近的局部代码，建议几行以内；较大代码请使用“按指令改写”。
           </div>
           <div class="composer-foot" id="meta-hint">当前文件会自动作为上下文</div>
         </div>

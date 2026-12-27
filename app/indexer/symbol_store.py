@@ -100,7 +100,7 @@ class WorkspaceIndex:
             {path: item.imports for path, item in self.files.items()},
             set(self.files),
         )
-        self.call_graph.rebuild(self.chunks())
+        self.call_graph.rebuild(self.chunks(), self.graph.resolved)
         self.revision += 1
         return self.stats()
 
@@ -111,6 +111,8 @@ class WorkspaceIndex:
             "symbols": sum(len(entries) for entries in self.symbols.by_name.values()),
             "import_edges": sum(len(items) for items in self.graph.resolved.values()),
             "call_edges": self.call_graph.edge_count,
+            "call_edges_name_only": self.call_graph.name_only_edges,
+            "call_edges_ambiguous": self.call_graph.ambiguous_edges,
             "embedding": self.vector.info(),
         }
 
@@ -127,6 +129,70 @@ class WorkspaceIndex:
                 continue
             counts[name] = counts.get(name, 0) + 1
         return [name for name, _ in sorted(counts.items(), key=lambda item: (-item[1], -len(item[0])))[:20]]
+
+    def _vector_candidates(
+        self,
+        chunks: list[CodeChunk],
+        names: list[str],
+        *,
+        symbol_chunks: list[CodeChunk],
+        graph_chunks: list[CodeChunk],
+        call_chunks: list[CodeChunk],
+        file_path: str,
+        query: str,
+        cursor_line: int,
+    ) -> list[CodeChunk]:
+        """Cap embedding work on large workspaces.
+
+        Symbol, call, current-file and imported-file matches are prioritized
+        before the generic lexical top-up.  Embeddings remain an optional
+        semantic source; structural rankings still see every chunk.
+        """
+        limit = max(16, int(getattr(self.settings, "embedding_candidate_limit", 128) or 128))
+        selected: list[CodeChunk] = []
+        seen: set[str] = set()
+
+        def add(items) -> None:
+            for chunk in items:
+                if len(selected) >= limit:
+                    return
+                if chunk.id in seen:
+                    continue
+                seen.add(chunk.id)
+                selected.append(chunk)
+
+        add(symbol_chunks)
+        add(call_chunks)
+        if file_path:
+            current = sorted(
+                (chunk for chunk in chunks if chunk.path == file_path),
+                key=lambda chunk: abs(chunk.start_line - cursor_line),
+            )
+            add(current)
+        add(graph_chunks)
+        if len(selected) < limit:
+            tokens = {name.lower() for name in names if name}
+            tokens.update(
+                token
+                for token in re.findall(r"[A-Za-z_]\w{2,}", query.lower())
+                if token not in STOP_WORDS
+            )
+            remaining = [chunk for chunk in chunks if chunk.id not in seen]
+            if tokens:
+                remaining.sort(
+                    key=lambda chunk: (
+                        sum(
+                            1
+                            for token in tokens
+                            if token in chunk.symbol.lower()
+                            or token in chunk.code.lower()
+                        ),
+                        -abs(chunk.start_line - cursor_line) if chunk.path == file_path else 0,
+                    ),
+                    reverse=True,
+                )
+            add(remaining)
+        return selected
 
     def retrieve(
         self,
@@ -154,7 +220,17 @@ class WorkspaceIndex:
             if chunk.id not in seen_calls:
                 seen_calls.add(chunk.id)
                 call_chunks.append(chunk)
-        semantic = self.vector.rank(chunks, query, top_k=12)
+        semantic_candidates = self._vector_candidates(
+            chunks,
+            names,
+            symbol_chunks=symbol_chunks,
+            graph_chunks=graph_chunks,
+            call_chunks=call_chunks,
+            file_path=file_path,
+            query=query,
+            cursor_line=prefix.count("\n") + 1,
+        )
+        semantic = self.vector.rank(semantic_candidates, query, top_k=12)
 
         rankings = [
             [chunk.id for chunk in symbol_chunks],

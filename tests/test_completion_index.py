@@ -227,15 +227,31 @@ def test_review_receives_workspace_context(client, monkeypatch) -> None:
     )
     captured = {}
 
-    def fake_llm_json(system, user, max_tokens=None, model=None, task=None):
+    def fake_llm_json(
+        system,
+        user,
+        max_tokens=None,
+        model=None,
+        task=None,
+        validate=None,
+        warnings=None,
+    ):
         captured["system"] = system
         captured["user"] = user
-        return {
+        payload = {
             "extra_issues": [],
             "summary": "审查完成",
             "optimizations": [],
             "complexity": "O(n)",
-        }, SimpleNamespace(model="fake")
+        }
+        if validate is not None:
+            payload = validate(payload)
+        return payload, SimpleNamespace(
+            model="fake",
+            provider="fake",
+            attempts=[],
+            fallback_used=False,
+        )
 
     monkeypatch.setattr(service, "_llm_json", fake_llm_json)
     response = client.post(
@@ -575,3 +591,24 @@ def test_completion_cache_patch_rejects_unrelated_typed_text(client, monkeypatch
     assert calls["count"] == 2
     assert second.get("patch_cache") is not True
     assert second["cache_hit"] is False
+
+
+def test_persistent_completion_cache_is_shared_across_instances(tmp_path) -> None:
+    from app.completion_cache import CompletionCache
+
+    path = tmp_path / "cache.db"
+    first = CompletionCache(path)
+    second = CompletionCache(path)
+    first.set(
+        "cache-key",
+        {"completion": "return 1", "mode": "fim"},
+        prefix="def f():\n    return ",
+        suffix="\n",
+        context="ctx",
+    )
+    assert second.get("cache-key")["completion"] == "return 1"
+    patch = second.get_patch("def f():\n    return r", "\n", "ctx", max_typed=8)
+    assert patch["completion"] == "eturn 1"
+    assert patch["patch_cache"] is True
+    second.clear()
+    assert first.get("cache-key") is None

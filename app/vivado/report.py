@@ -11,12 +11,15 @@ from .common import (
     sort_issues,
     vivado_issue,
 )
+from .drawio import render_drawio, write_drawio
 from .logs import parse_log
 from .plain import attach_plain
 from .project import find_project_log, list_projects, parse_xpr
 from .reports import run_vivado_reports
 from .rtl import analyze_rtl
-from .tools import run_compile_evidence
+from .structure import build_structure
+from .tools import run_compile_evidence, run_simulation_evidence
+from .version import version_info
 from .xdc import analyze_xdc
 
 
@@ -25,7 +28,17 @@ def list_vivado_projects(settings=None) -> list[dict]:
     return list_projects(tuple(getattr(settings, "vivado_project_roots", ())))
 
 
-def _summary(project: dict, log: dict | None, rtl_graph: dict, xdc: dict, tool: dict, report_run: dict, issues: list[dict]) -> str:
+def _summary(
+    project: dict,
+    log: dict | None,
+    rtl_graph: dict,
+    xdc: dict,
+    tool: dict,
+    report_run: dict,
+    issues: list[dict],
+    structure: dict | None = None,
+    simulation_run: dict | None = None,
+) -> str:
     parts: list[str] = [
         f"{project.get('name')} · {project.get('part') or '未知器件'} · 顶层 {project.get('top_module') or '未配置'}"
     ]
@@ -39,7 +52,24 @@ def _summary(project: dict, log: dict | None, rtl_graph: dict, xdc: dict, tool: 
         parts.append("未找到 vivado.log，日志根因检查跳过。")
     module_count = len(rtl_graph.get("modules", []))
     edge_count = len(rtl_graph.get("module_graph", {}).get("edges", []))
-    parts.append(f"RTL 解析到 {module_count} 个模块、{edge_count} 条实例关系")
+    if structure and structure.get("available"):
+        data_path = structure.get("data_path") or {}
+        parts.append(
+            f"结构验证通过：{len(structure.get('modules', []))} 个模块、"
+            f"{len((structure.get('module_graph') or {}).get('edges', []))} 条实例关系、"
+            f"{int(data_path.get('node_count') or 0)} 个数据通路节点"
+        )
+        if (structure.get("diagram") or {}).get("file_path"):
+            parts.append("已生成 .drawio 结构图")
+    elif structure:
+        parts.append(
+            f"结构未输出（{structure.get('status', 'unknown')}）："
+            f"{structure.get('reason', '')}"
+        )
+    else:
+        parts.append(
+            f"静态索引解析到 {module_count} 个模块、{edge_count} 条实例关系（不代表已验证结构）"
+        )
     if xdc:
         parts.append(
             f"XDC 解析到 {len(xdc.get('pins', []))} 条引脚约束、"
@@ -48,7 +78,22 @@ def _summary(project: dict, log: dict | None, rtl_graph: dict, xdc: dict, tool: 
     parts.append(
         f"真实工具 xvlog/xelab：{tool.get('status', 'not_run')}"
         + (f"（exit={tool.get('exit_code')}）" if tool.get("exit_code") is not None else "")
+        + (
+            "，xelab 已实际执行"
+            if tool.get("xelab_ran")
+            else "，未见 xelab 执行证据"
+        )
     )
+    if simulation_run and simulation_run.get("status") not in {None, "", "not_run"}:
+        sim_top = simulation_run.get("simulation_top_module") or simulation_run.get("top_module") or "未配置"
+        parts.append(
+            f"仿真/TB 检查（{sim_top}）：{simulation_run.get('status', 'unknown')}"
+            + (f"（exit={simulation_run.get('exit_code')}）" if simulation_run.get("exit_code") is not None else "")
+            + ("，xelab 已实际执行" if simulation_run.get("xelab_ran") else "，未见 xelab 执行证据")
+        )
+        runtime = simulation_run.get("runtime") or {}
+        if runtime.get("status") not in {None, "", "not_run"}:
+            parts.append(f"仿真运行（xsim）：{runtime.get('status', 'unknown')}")
     if report_run and report_run.get("status") not in {"not_run", None}:
         parts.append(
             f"方法学/时序报告：{report_run.get('status')}"
@@ -83,8 +128,60 @@ def _compose_result(
     tool: dict,
     report_run: dict,
     issues: list[dict],
+    simulation_run: dict | None = None,
+    settings=None,
 ) -> dict:
+    settings = settings or default_settings
     issues = sort_issues(issues)
+    for issue in issues:
+        scope = str(issue.get("scope") or "")
+        rule_id = str(issue.get("rule_id") or "")
+        if "blocking" not in issue:
+            issue["blocking"] = bool(
+                (scope == "project" and rule_id == "vivado.project.missing-file")
+                or (scope in {"rtl", "tool", "simulation"} and issue.get("severity") in {"critical", "high"})
+            )
+        if not issue.get("next_steps"):
+            if scope == "log":
+                issue["next_steps"] = [
+                    "按日志证据修复上游环境或流程问题。",
+                    "重新运行对应的 Vivado 流程；如果真实 xvlog/xelab 已通过，不要把日志中的环境错误误判为 RTL 语法错误。",
+                    "必要时再运行 report_methodology / check_timing。",
+                ]
+            elif scope == "xdc":
+                issue["next_steps"] = [
+                    "按 XDC 证据修正引脚、时钟或约束目标。",
+                    "重新运行 report_methodology / check_timing。",
+                    "上板前人工确认引脚和时钟约束。",
+                ]
+            elif scope == "project":
+                issue["next_steps"] = [
+                    "恢复缺失文件或重新加入正确的工程文件集。",
+                    "重新运行全项目 xvlog/xelab 和静态检查。",
+                ]
+            else:
+                issue["next_steps"] = [
+                    "按证据修复后重新运行全项目检查。",
+                    "确认真实 xvlog/xelab 通过后再继续生成或使用结构结果。",
+                ]
+    version = version_info(
+        str(project.get("vivado_version") or ""),
+        str(getattr(settings, "vivado_home", "")),
+    )
+    tool = dict(tool)
+    tool["vivado_version"] = {**version, **dict(tool.get("vivado_version") or {})}
+    structure = build_structure(
+        project=project,
+        rtl_graph=rtl_graph,
+        issues=issues,
+        tool=tool,
+        version=version,
+    )
+    if structure.get("available"):
+        xml, diagram_stats = render_drawio(structure, project)
+        diagram = write_drawio(xml, project)
+        diagram.update(diagram_stats)
+        structure["diagram"] = diagram
     status = "ok"
     if any(item.get("severity") in {"critical", "high"} for item in issues):
         status = "error"
@@ -99,31 +196,48 @@ def _compose_result(
         **xdc_metrics,
         **({"log_error_count": log.get("error_count", 0), "log_root_cause_count": len(log.get("root_causes", []))} if log else {}),
         "tool_exit_code": tool.get("exit_code"),
+        "tool_xelab_ran": bool(tool.get("xelab_ran")),
+        "simulation_status": (simulation_run or {}).get("status"),
+        "simulation_xelab_ran": bool((simulation_run or {}).get("xelab_ran")),
+        "simulation_issue_count": sum(1 for item in issues if item.get("scope") == "simulation"),
+        "simulation_top_module": (simulation_run or {}).get("simulation_top_module", ""),
         "report_status": report_run.get("status"),
         "report_issue_count": len(report_run.get("issues", [])),
         "issue_count": len(issues),
+        "structure_status": structure.get("status"),
+        "blocking_issue_count": int(structure.get("blocking_issue_count") or 0),
+        "data_path_node_count": int((structure.get("data_path") or {}).get("node_count") or 0),
+        "data_path_edge_count": int((structure.get("data_path") or {}).get("edge_count") or 0),
+        "diagram_count": int((structure.get("diagram") or {}).get("diagram_count") or 0),
     }
     notes = (
         "日志根因分类基于已知模式，结论必须结合日志原行、RTL/约束和真实工具输出确认。"
         "RTL 解析优先使用 tree-sitter，解析失败时回退到轻量正则；"
-        "xvlog/xelab 只验证编译/elaborate，不运行综合、实现和时序分析。"
+        "xvlog/xelab 只验证编译/elaborate，不运行综合、实现和时序分析；仿真/TB 检查另外编译设计+仿真文件并 elaboration sim_1 顶层。"
+        "结构结果只在真实 xvlog/xelab 通过、版本已验证且没有阻塞错误时输出；"
+        "否则隐藏结构并进入错误诊断。.drawio 是本地生成的离线 mxfile，不依赖远程服务。"
         "本次默认不把 .bit 伪装成程序镜像；虚拟板导出是后续适配器。"
     )
     result = {
         "status": status,
-        "summary": _summary(project, log, rtl_graph, xdc_data, tool, report_run, issues),
+        "summary": _summary(
+            project, log, rtl_graph, xdc_data, tool, report_run, issues, structure, simulation_run
+        ),
         "xpr_path": str(xpr),
         "log_path": str(log_file) if log_file else "",
         "project": project,
         "issues": issues,
         "metrics": metrics,
-        "modules": rtl_graph.get("modules", []),
-        "module_graph": rtl_graph.get("module_graph", {}),
+        "modules": structure.get("modules", []),
+        "module_graph": structure.get("module_graph", {}),
+        "structure": structure,
+        "vivado_version_info": version,
         "project_index": rtl_graph.get("index", {}),
         "top_module": project.get("top_module", ""),
         "logs": log,
         "xdc": xdc_data,
         "tool_run": tool,
+        "simulation_run": simulation_run or {"status": "not_run", "issues": []},
         "report_run": report_run,
         "artifacts": project.get("artifacts", []),
         "virtual_board": project.get("virtual_board", {}),
@@ -137,6 +251,8 @@ def analyze_vivado_project(
     log_path: str = "",
     *,
     run_tool: bool = False,
+    run_simulation: bool = False,
+    run_simulation_runtime: bool = False,
     run_reports: bool = False,
     settings=None,
     progress=None,
@@ -253,6 +369,7 @@ def analyze_vivado_project(
         tool=partial_tool,
         report_run=partial_report,
         issues=issues,
+        settings=settings,
     ))
     guard()
 
@@ -267,6 +384,49 @@ def analyze_vivado_project(
             "tool": "xvlog/xelab",
             "reason": "请求未启用真实工具运行。",
             "issues": [],
+        }
+    if run_simulation and run_tool and settings.vivado_run_enabled:
+        if tool.get("status") != "passed":
+            simulation_run = {
+                "status": "skipped",
+                "tool": "xvlog/xelab (simulation)",
+                "reason": "设计编译/elaboration 未通过，先修复设计错误后再检查仿真/TB。",
+                "issues": [],
+                "xelab_ran": False,
+                "xvlog_ran": False,
+                "simulation_top_module": project.get("simulation_top_module", ""),
+            }
+        else:
+            simulation_run, simulation_issues = run_simulation_evidence(
+                project,
+                settings,
+                cancel_event=cancel_event,
+                run_xsim=run_simulation_runtime,
+            )
+            issues.extend(simulation_issues)
+            emit(
+                "progress",
+                {
+                    "phase": "simulation",
+                    "status": simulation_run.get("status", "unknown"),
+                    "top_module": simulation_run.get("top_module", ""),
+                    "issue_count": len(simulation_issues),
+                },
+            )
+            guard()
+    else:
+        simulation_run = {
+            "status": "not_run",
+            "tool": "xvlog/xelab (simulation)",
+            "reason": (
+                "请求未启用仿真/TB 检查。"
+                if not run_simulation
+                else "请求未启用真实工具运行。"
+            ),
+            "issues": [],
+            "xelab_ran": False,
+            "xvlog_ran": False,
+            "simulation_top_module": project.get("simulation_top_module", ""),
         }
     if run_reports and settings.vivado_run_enabled:
         report_run, report_issues = run_vivado_reports(project, settings, cancel_event=cancel_event)
@@ -293,6 +453,8 @@ def analyze_vivado_project(
         tool=tool,
         report_run=report_run,
         issues=issues,
+        simulation_run=simulation_run,
+        settings=settings,
     )
     emit("progress", {"phase": "done", "status": result.get("status")})
     return result

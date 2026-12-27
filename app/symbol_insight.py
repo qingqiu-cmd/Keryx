@@ -679,33 +679,28 @@ def _chunk_brief(chunk: CodeChunk | dict) -> dict:
     }
 
 
-def _relations(target: dict | None, chunks: list[CodeChunk], line: int) -> dict:
+_CONFIDENCE_RANK = {"same_file": 0, "imported": 1, "same_language": 2, "name_only": 3}
+
+
+def _relation_brief(chunk: CodeChunk, confidence: str, ambiguous: bool) -> dict:
+    item = _chunk_brief(chunk)
+    item["confidence"] = confidence
+    item["ambiguous"] = bool(ambiguous)
+    return item
+
+
+def _relations(
+    target: dict | None,
+    chunks: list[CodeChunk],
+    line: int,
+    index=None,
+) -> dict:
+    empty = {"callers": [], "callees": [], "callers_total": 0, "callees_total": 0}
     if not target or target.get("kind") in {"variable", "parameter", "field"}:
-        return {"callers": [], "callees": [], "callers_total": 0, "callees_total": 0}
+        return empty
     name = target.get("name") or ""
     target_path = target.get("path") or ""
     target_start = int(target.get("start_line") or 0)
-    callers = [
-        chunk
-        for chunk in chunks
-        if chunk.kind in {"function", "method"}
-        and chunk.symbol != name
-        and name in (chunk.calls or [])
-    ]
-    callers.sort(
-        key=lambda chunk: (
-            0 if chunk.path == target_path else 1,
-            abs(chunk.start_line - line),
-            chunk.path,
-            chunk.start_line,
-        )
-    )
-    callers = [
-        chunk
-        for chunk in callers
-        if not (chunk.path == target_path and chunk.start_line == target_start and chunk.symbol == name)
-    ]
-    callees: list[CodeChunk] = []
     seed = next(
         (
             chunk
@@ -716,7 +711,77 @@ def _relations(target: dict | None, chunks: list[CodeChunk], line: int) -> dict:
         ),
         None,
     )
-    call_names = (
+    target_language = (
+        seed.language if seed is not None else str(target.get("language") or "")
+    )
+    resolved: dict[str, list[str]] = {}
+    if index is not None:
+        try:
+            resolved = index.graph.resolved or {}
+        except Exception:
+            resolved = {}
+
+    def caller_confidence(chunk: CodeChunk) -> str:
+        if chunk.path == target_path:
+            return "same_file"
+        if target_path in (resolved.get(chunk.path) or []):
+            return "imported"
+        if target_language and chunk.language == target_language:
+            return "same_language"
+        return "name_only"
+
+    caller_items = [
+        (chunk, caller_confidence(chunk))
+        for chunk in chunks
+        if chunk.kind in {"function", "method"}
+        and chunk.symbol != name
+        and name in (chunk.calls or [])
+    ]
+    caller_items = [
+        (chunk, confidence)
+        for chunk, confidence in caller_items
+        if not (
+            chunk.path == target_path
+            and chunk.start_line == target_start
+            and chunk.symbol == name
+        )
+    ]
+    # If any caller is resolved through a same-file/imported edge, do not mix
+    # in bare name matches from unrelated languages.
+    if any(
+        confidence in {"same_file", "imported", "same_language"}
+        for _chunk, confidence in caller_items
+    ):
+        caller_items = [
+            (chunk, confidence)
+            for chunk, confidence in caller_items
+            if confidence != "name_only"
+        ]
+    caller_items.sort(
+        key=lambda item: (
+            _CONFIDENCE_RANK.get(item[1], 9),
+            0 if item[0].path == target_path else 1,
+            abs(item[0].start_line - line),
+            item[0].path,
+            item[0].start_line,
+        )
+    )
+    definitions = sum(
+        1
+        for chunk in chunks
+        if chunk.symbol == name and chunk.kind in {"function", "method"}
+    )
+    callers = [
+        _relation_brief(
+            chunk,
+            confidence,
+            confidence in {"same_language", "name_only"}
+            or (confidence == "imported" and definitions > 1),
+        )
+        for chunk, confidence in caller_items
+    ]
+
+    seed_calls = (
         list(seed.calls)
         if seed is not None and target.get("kind") in {"function", "method"}
         else []
@@ -724,28 +789,62 @@ def _relations(target: dict | None, chunks: list[CodeChunk], line: int) -> dict:
     by_name: dict[str, list[CodeChunk]] = {}
     for chunk in chunks:
         by_name.setdefault(chunk.symbol, []).append(chunk)
+    seed_path = seed.path if seed is not None else target_path
+    seed_language = seed.language if seed is not None else target_language
+    imported_paths = set(resolved.get(seed_path) or [])
     seen: set[str] = set()
-    for call_name in call_names:
-        candidates = by_name.get(call_name, [])
-        candidates = sorted(
-            candidates,
+    callees: list[tuple[CodeChunk, str, bool]] = []
+    for call_name in seed_calls:
+        candidates = [
+            candidate
+            for candidate in by_name.get(call_name, [])
+            if seed is None or candidate.id != seed.id
+        ]
+        if not candidates:
+            continue
+        ranked: dict[str, list[CodeChunk]] = {}
+        for candidate in candidates:
+            if candidate.path == seed_path:
+                tier = "same_file"
+            elif candidate.path in imported_paths:
+                tier = "imported"
+            elif seed_language and candidate.language == seed_language:
+                tier = "same_language"
+            else:
+                tier = "name_only"
+            ranked.setdefault(tier, []).append(candidate)
+        chosen_tier = next(
+            (
+                tier
+                for tier in ("same_file", "imported", "same_language", "name_only")
+                if ranked.get(tier)
+            ),
+            "name_only",
+        )
+        chosen = sorted(
+            ranked[chosen_tier],
             key=lambda chunk: (
                 0 if chunk.path == target_path else 1,
                 abs(chunk.start_line - line),
+                chunk.path,
                 chunk.start_line,
             ),
         )
-        for candidate in candidates:
-            if candidate.id == (seed.id if seed is not None else ""):
+        ambiguous = chosen_tier in {"same_language", "name_only"} or (
+            chosen_tier == "imported" and len(chosen) > 1
+        )
+        for candidate in chosen[:3]:
+            if candidate.id in seen:
                 continue
-            if candidate.id not in seen:
-                seen.add(candidate.id)
-                callees.append(candidate)
-                break
+            seen.add(candidate.id)
+            callees.append((candidate, chosen_tier, ambiguous))
     return {
-        "callers": [_chunk_brief(chunk) for chunk in callers[:12]],
-        "callees": [_chunk_brief(chunk) for chunk in callees[:12]],
-        "callers_total": len(callers),
+        "callers": callers[:12],
+        "callees": [
+            _relation_brief(chunk, confidence, ambiguous)
+            for chunk, confidence, ambiguous in callees[:12]
+        ],
+        "callers_total": len(caller_items),
         "callees_total": len(callees),
     }
 
@@ -1063,6 +1162,7 @@ def build_symbol_insight(
             },
             chunks,
             cursor["line"],
+            index=index,
         )
         base.update(rel)
         related: list[str] = []
@@ -1124,7 +1224,7 @@ def build_symbol_insight(
             }
         else:
             base["context"] = {"blocks": [], "text": "", "chars": 0, "indexed": index is not None}
-        base["notes"].append("调用关系基于名称级静态解析，动态派发、重载与反射可能遗漏。")
+        base["notes"].append("调用关系基于名称级静态解析，动态派发、重载与反射可能遗漏；关系带 confidence（same_file/imported/same_language/name_only），name_only 与 ambiguous 的结果需人工确认。")
         if index is None:
             base["notes"].append("当前工作区尚未建立索引，调用关系和相关上下文为空。")
     elif include_diagnostics:

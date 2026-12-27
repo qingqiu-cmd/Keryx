@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Product Version: Vivado v2024.2 (64-bit) -->
+<Project Product="Vivado" Version="7" Minor="68" Path="/mnt/d/TheSubmission/software_design/examples/vivado_student_tb/vivado_project/counter_tb.xpr">
+  <Configuration>
+    <Option Name="Part" Val="xc7a35tcsg324-1"/>
+  </Configuration>
+  <FileSets>
+    <FileSet Name="sources_1" Type="DesignSrcs">
+      <Filter Type="Srcs"/>
+      <File Path="$PPRDIR/../rtl/counter.v">
+        <FileInfo>
+          <Attr Name="UsedIn" Val="synthesis"/>
+          <Attr Name="UsedIn" Val="implementation"/>
+          <Attr Name="UsedIn" Val="simulation"/>
+        </FileInfo>
+      </File>
+      <Config>
+        <Option Name="TopModule" Val="counter"/>
+      </Config>
+    </FileSet>
+    <FileSet Name="sim_1" Type="SimulationSrcs">
+      <Filter Type="Srcs"/>
+      <File Path="$PPRDIR/../sim/counter_tb.v">
+        <FileInfo>
+          <Attr Name="UsedIn" Val="simulation"/>
+        </FileInfo>
+      </File>
+      <Config>
+        <Option Name="TopModule" Val="counter_tb"/>
+      </Config>
+    </FileSet>
+    <FileSet Name="constrs_1" Type="Constrs">
+      <Filter Type="Srcs"/>
+      <File Path="$PPRDIR/../board/counter.xdc">
+        <FileInfo>
+          <Attr Name="UsedIn" Val="synthesis"/>
+          <Attr Name="UsedIn" Val="implementation"/>
+        </FileInfo>
+      </File>
+    </FileSet>
+  </FileSets>
+</Project>

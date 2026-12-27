@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from .common import display_path, vivado_issue
+from .error_catalog import catalog_log_rules, issue_signature
 
 
 _MESSAGE_RE = re.compile(r"^(ERROR|CRITICAL WARNING|WARNING):\s*\[([^\]]+)\]\s*(.*)$")
@@ -92,6 +93,11 @@ RULES = {
     ),
 }
 
+
+# The parser has a small set of hand-written rules; the structured catalog adds
+# the wider simulation/synthesis/implementation coverage while keeping one
+# source of truth for future entries.
+RULES = {**RULES, **catalog_log_rules()}
 
 def parse_log(path: Path, scan_root: Path | None = None) -> dict:
     try:
@@ -259,9 +265,11 @@ def parse_log(path: Path, scan_root: Path | None = None) -> dict:
                 suggestion=root["suggestion"],
                 evidence=root["evidence"],
                 scope="log",
-                confidence="high" if root["code"] in RULES else "medium",
+                confidence="high" if root["code"] in RULES else "low",
             )
         )
+        issues[-1]["signature"] = issue_signature(root["code"], "log", root.get("message", ""), "log")
+        issues[-1]["unclassified"] = root["code"] not in RULES
 
     if not error_count and not critical_count:
         summary = (

@@ -434,17 +434,17 @@ textarea::placeholder {
   height: 32px;
   padding: 0 12px;
   border-radius: 6px;
-  border-color: var(--border);
-  background: var(--panel-2);
-  color: var(--text-soft);
+  border-color: var(--button-secondary-border);
+  background: var(--button-secondary-bg);
+  color: var(--button-secondary-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .btn:hover {
-  background: var(--hover);
-  border-color: var(--border-strong);
-  color: var(--text);
+  background: var(--button-secondary-bg-hover);
+  border-color: var(--button-secondary-border-hover);
+  color: var(--button-secondary-text);
 }
 
 .btn-primary {
@@ -460,15 +460,15 @@ textarea::placeholder {
 }
 
 .btn-ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
+  background: var(--button-secondary-bg);
+  border-color: var(--button-secondary-border);
+  color: var(--button-secondary-text);
 }
 
 .btn-ghost:hover {
-  background: var(--hover);
-  border-color: var(--border);
-  color: var(--text);
+  background: var(--button-secondary-bg-hover);
+  border-color: var(--button-secondary-border-hover);
+  color: var(--button-secondary-text);
 }
 
 .btn-mini {

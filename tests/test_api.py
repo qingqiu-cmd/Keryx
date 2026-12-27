@@ -347,3 +347,190 @@ def test_offline_docs_english_with_header(client):
     payload = response.json()["data"]
     assert "API Documentation" in payload["doc_markdown"]
     assert not re.search(r"[\u4e00-\u9fff]", payload["doc_markdown"])
+
+
+def test_root_cover_and_workbench_deep_links(client):
+    cover = client.get("/")
+    assert cover.status_code == 200
+    assert "application-name" in cover.text
+    assert "/static/app.css" not in cover.text
+
+    workbench = client.get("/workspace")
+    assert workbench.status_code == 200
+    assert "/static/app.css" in workbench.text
+
+    for query in ("?workspace=session-1", "?sidebar=open", "?vivado=project.xpr"):
+        response = client.get(f"/{query}")
+        assert response.status_code == 200, query
+        assert "/static/app.css" in response.text, query
+        assert "application-name" not in response.text, query
+
+
+def test_vivado_implementation_route_returns_implementation_contract(client, monkeypatch):
+    from app.main import service
+
+    expected = {
+        "status": "ok",
+        "summary": "Synthesis: complete · Implementation: complete",
+        "implementation_run": {"status": "passed", "write_bitstream_complete": True},
+        "issues": [],
+    }
+    meta = {
+        "provider": "offline",
+        "model": "vivado-implementation",
+        "elapsed_ms": 10,
+        "warnings": [],
+        "fallback": False,
+    }
+    monkeypatch.setattr(
+        service,
+        "vivado_implementation",
+        lambda xpr: (expected, meta),
+    )
+    response = client.post(
+        "/api/vivado/implementation",
+        json={"xpr_path": "D:/CPU_Design/project/vivado_project/project.xpr"},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["data"]["implementation_run"]["write_bitstream_complete"] is True
+    assert payload["meta"]["model"] == "vivado-implementation"
+
+
+def test_generate_meta_reports_vivado_context_and_skips_python(client, monkeypatch):
+    from app.main import service
+
+    calls = []
+    monkeypatch.setattr(
+        service,
+        "vivado_context",
+        lambda xpr, query, max_chars=6000: (
+            {
+                "text": "FAKE_PROJECT_CONTEXT",
+                "used_chars": 20,
+                "truncated": False,
+                "retrieval": {
+                    "cache_hit": True,
+                    "analysis_ms": 12,
+                    "ranking_ms": 4,
+                },
+            },
+            {"provider": "offline"},
+        ) if calls.append((xpr, query, max_chars)) is None else None,
+    )
+    contexts = []
+
+    def generate(prompt, language, context):
+        contexts.append(context)
+        return (
+            {
+                "title": "fake",
+                "code": "pass",
+                "explanation": "",
+                "language": language,
+                "language_label": language,
+                "task": "generic",
+            },
+            {
+                "provider": "offline",
+                "model": "fake",
+                "elapsed_ms": 1,
+                "warnings": [],
+                "fallback": False,
+                "requested_provider": "auto",
+            },
+        )
+
+    monkeypatch.setattr(service, "generate", generate)
+    xpr = "D:/project/vivado_project/demo.xpr"
+    python_response = client.post(
+        "/api/generate",
+        json={
+            "prompt": "用 Python 实现二分查找",
+            "language": "python",
+            "xpr_path": xpr,
+        },
+    )
+    assert python_response.status_code == 200, python_response.text
+    python_meta = python_response.json()["meta"]["context"]["vivado"]
+    assert python_meta["included"] is False
+    assert python_meta["reason"] == "language_or_prompt"
+    assert not calls
+
+    verilog_prompt = client.post(
+        "/api/generate",
+        json={
+            "prompt": "这个 Vivado 工程的模块端口",
+            "language": "python",
+            "xpr_path": xpr,
+        },
+    )
+    assert verilog_prompt.status_code == 200, verilog_prompt.text
+    meta = verilog_prompt.json()["meta"]["context"]["vivado"]
+    assert meta["included"] is True
+    assert meta["max_chars"] == 2500
+    assert meta["report_cache_hit"] is True
+    assert meta["analysis_ms"] == 12
+    assert meta["ranking_ms"] == 4
+    assert meta["used_chars"] == 20
+    assert calls and calls[0][2] == 2500
+    assert "FAKE_PROJECT_CONTEXT" in contexts[-1]
+
+
+def test_review_meta_skips_vivado_context_for_python(client, monkeypatch):
+    from app.main import service
+
+    calls = []
+    monkeypatch.setattr(
+        service,
+        "vivado_context",
+        lambda xpr, query, max_chars=6000: (
+            {
+                "text": "VERILOG_CONTEXT",
+                "used_chars": 16,
+                "truncated": False,
+                "retrieval": {"cache_hit": False, "analysis_ms": 20, "ranking_ms": 3},
+            },
+            {"provider": "offline"},
+        ) if calls.append((xpr, query, max_chars)) is None else None,
+    )
+
+    def review(code, language, context, file_path=""):
+        return (
+            {
+                "score": 90,
+                "summary": "ok",
+                "language": language,
+                "language_label": language,
+            },
+            {
+                "provider": "offline",
+                "model": "fake",
+                "elapsed_ms": 1,
+                "warnings": [],
+                "fallback": False,
+                "requested_provider": "auto",
+            },
+        )
+
+    monkeypatch.setattr(service, "review", review)
+    xpr = "D:/project/vivado_project/demo.xpr"
+    python_response = client.post(
+        "/api/review",
+        json={"code": "print('x')", "language": "python", "xpr_path": xpr},
+    )
+    assert python_response.status_code == 200, python_response.text
+    assert python_response.json()["meta"]["context"]["vivado"]["included"] is False
+    assert not calls
+
+    verilog_response = client.post(
+        "/api/review",
+        json={"code": "module top; endmodule", "language": "verilog", "xpr_path": xpr},
+    )
+    assert verilog_response.status_code == 200, verilog_response.text
+    meta = verilog_response.json()["meta"]["context"]["vivado"]
+    assert meta["included"] is True
+    assert meta["max_chars"] == 4000
+    assert meta["ranking_ms"] == 3
+    assert calls and calls[0][2] == 4000

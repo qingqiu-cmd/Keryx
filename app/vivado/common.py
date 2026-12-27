@@ -102,6 +102,7 @@ def vivado_issue(
     *,
     file: str,
     line: int = 0,
+    column: int = 0,
     severity: str = "medium",
     category: str = "project",
     rule_id: str = "vivado.rule",
@@ -125,7 +126,7 @@ def vivado_issue(
     data.update(
         {
             "file": file,
-            "column": 0,
+            "column": column,
             "rule_id": rule_id,
             "scope": scope,
             "evidence": evidence or [],
@@ -159,6 +160,10 @@ def sort_issues(issues: list[dict]) -> list[dict]:
         dedupe_issues(issues),
         key=lambda item: (
             -order.get(str(item.get("severity", "info")), 0),
+            # Root-cause cards must come before their cascades.  Otherwise a
+            # beginner sees "module ignored due to previous errors" first and
+            # clicks a line that is not the line to edit.
+            bool(item.get("cascade_of")),
             item.get("file", ""),
             int(item.get("line", 0) or 0),
         ),

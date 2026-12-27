@@ -13,7 +13,7 @@ Verilog/SystemVerilog 和 XDC，能调用的地方调用真实 Vivado XSim（`xv
 “通用 AI 代码工具”转向“项目现场证据驱动的工程助手”。大模型是可选的解释层，
 不是唯一能力来源。
 
-界面采用 GitHub 风格：细边框卡片、绿色主按钮、issue 标签和问题式报告；保留左侧工具面板、中央工作区、右侧属性面板、底部状态栏；默认深色，可切换浅色。
+界面采用 GitHub 风格：细边框卡片、绿色主按钮、issue 标签和问题式报告；保留左侧工具面板、中央工作区、右侧属性面板、底部状态栏；助手欢迎页提供 2×2 快捷操作卡片和胶囊输入区，默认深色，可切换浅色。
 
 Keryx 是一个面向课程设计和作品展示的完整工程：它不只是调用一次模型 API，
 而是把**需求解析、规范检索、代码生成、静态检查、自动修复、单文件审查、
@@ -45,9 +45,47 @@ Keryx 是一个面向课程设计和作品展示的完整工程：它不只是�
 
 本地 `127.0.0.1` 不会被搜索引擎索引；发布到公开域名后，以上目录结构与 meta 才会发生搜索收录作用。封面根路径提供 `/robots.txt`（允许封面和 API 文档，禁止工作台/API）与动态 `/sitemap.xml`；发布后把 sitemap 提交到 Google/Bing Search Console，并确认公开域名可访问 `https://<domain>/static/cover-og.png` 与 `https://<domain>/`。GitHub 仓库的社交预览需在仓库 Settings → Social preview 手动上传 `docs/social-preview.png`（文件更新不会自动改 GitHub 设置）。
 
+## 2.12.5 后端更新
+
+- 任务级模型路由支持**显式失败回退链**：`fallback` / `fallbacks`，最多两层；主路由超时、网络错误、401/403、429、5xx、空响应、非 JSON、JSON 解析失败或结构校验失败时，按顺序回退；
+- 取消请求与内容策略拒绝**不会**自动切换模型；本地模型路由在没有 `allow_remote_fallback: true` 时，不会把代码静默发给云端；
+- 回退可见：`meta.attempts`、`meta.fallback_used`、`meta.provider_id` 记录实际 provider、model 与每次尝试，warnings 说明失败原因与回退目标；`/api/health` 的 `routes` 显示主路由和回退配置；
+- 所有专业模型与回退模型继续使用同一个 `system_base()` 文风提示词；新增遍历全部 prompt builder 与“模型调用必须经过统一网关”的测试；
+- 新增 review 10 个已知缺陷样例的 A/B 脚本 `scripts/review_ab.py`，指标包括缺陷命中、JSON 稳定性、延迟、token/费用与回退率；已用 `deepseek-v4-pro` 对比默认 `deepseek-chat` 实测：A 臂 9/10 命中、平均 40.0 s、估算 0.471 元，B 臂 10/10、3.46 s、0.037 元，因此本轮不扩展专业路由；
+- 已拉取并核验本地 `qwen2.5-coder:7b`（Apache-2.0）：300 秒超时下 10 个样例全部命中 10/10、LLM 新增命中 9/10、JSON 10/10，但平均 123.9 秒、p95 184.1 秒；默认 60 秒时 2/2 超时回退，因此**保留 DeepSeek 默认**；纯本地模式需 300 秒以上超时；
+- 新增 diagnose A/B 脚本 `scripts/diagnose_ab.py` 与 10 个真实错误样例（8 个 club_manager + 2 个 traceback 定位）；diagnose 已接入结构校验回退与 `meta.attempts`；真实 A/B 中 `deepseek-v4-pro` 因 2400 `max_tokens` 下空响应/非法 JSON 全部回退，默认 `deepseek-chat` 根因 10/10，保留默认；
+- OpenRouter `qwen/qwen3-coder-next` 已完成 review A/B：与默认 DeepSeek 均 10/10 命中、JSON 10/10、无回退，但 Qwen 平均 13.0 秒 vs 4.7 秒、估算 0.0496 元 vs 0.0357 元；10 个样例饱和，没有质量优势，保留 DeepSeek 默认，不扩展到 tests；
+- B6/B7：接入 `tsc`/`g++`/`javac`/`mypy` 可选类型与编译诊断（不执行用户代码）；调用图增加 `same_file`/`imported`/`same_language`/`name_only` 置信度与歧义标记；
+- B8：`keryx run-tests` 可在本地临时目录、`unshare` 网络隔离和显式确认后运行生成的 Python/Java/JavaScript/C++ 测试；服务端不执行用户代码；
+- B9 已完成：补丁缓存跨进程持久化、`/api/metrics/llm` 长期指标、预算/限流、FIM keep-alive/预热、`/api/ask/stream`、`/api/completion/stream`，以及 VS Code 侧栏 ask 与流式补全的渲染/取消；原生内联补全 API 不支持流式 ghost text，流式补全在侧栏提供；
+- B10 已完成：索引总字符 4M 上限、LLM/FIM 流式响应上限、embedding 候选上限、SQLite 线程/进程并发压测、10 万条长期指标查询压测，以及 300 文件大工作区压测；结果在 `benchmarks/b10_stress/`；
+- B11 已完成：可选 API Token（VS Code SecretStorage、Web sessionStorage）、HTTP 层限流、审计日志表/接口、CORS 收紧；默认认证关闭，LLM Key 可写入 Web 工作台的本机 DPAPI 凭据库，或继续放在后端 `.env`；
+- B12 已完成：全部提示词数据标签转义、系统规则加固、环境密钥脱敏、模型输出不执行/不覆盖元信息、工作区路径约束，以及 Webview/Web 工作台输出 XSS 与远程 Markdown 内容防护；
+- 结构化位置输出：诊断的错误路径、原因、修改方法，以及 Review/Explain/Tests/Docs 结果附带文件路径和函数起始行；助手与 Web 工作台都显示位置标签，中文/英文切换时标签同步翻译；助手浅色主题的代码/证据内嵌区改为浅底；
+- 多文件修复示例：`example.files` 按文件拆分 before/after，助手和 Web 工作台按文件显示边界；
+- 工作台入口：VS Code 的“在编辑器标签打开工作台”等入口打开 `/workspace`，根路径保留网页封面；IDE 旧深链（`workspace`/`sidebar`/`vivado`）由后端兼容到工作台；
+- 工作区载入：打开完整工作台时自动载入当前 VS Code 工作区（`keryx.workspaceAutoLoad` 默认开启，最多 80 文件、只跑本地静态检查）；工作台顶部可“选择工作区”，项目检查页可“选择 VS Code 工作区”或“载入当前工作区”；浏览器独立页面仍用本地文件夹选择；
+- 统一主题：助手侧栏/大助手、完整工作台、光标上下文共享 `keryx.uiTheme`（auto/dark/light）；任一处切换主题会同步到全部 Keryx 面板；
+- 统一语言：`keryx.uiLanguage` 统一控制所有 Keryx 面板；任一处切换中英文会同步助手、完整工作台和光标上下文；项目检查会话缓存规范文本，切换语言后重新读取并本地化静态问题说明；
+- 当前工作区标识：工作台顶部和项目检查页显示当前实际载入的工作区名/文件夹名/文件名和文件数，清空后回到“未载入工作区”；项目检查路径按所选工作区根计算，支持重叠 workspace folder；
+- C 组 Vivado 基础功能：单文件真实 xvlog 诊断、工具错误到文件/行/列/错误码的可点击归因、严格结构门禁、模块层级与数据通路结构、离线 .drawio（两个视图）生成/下载；真实 CPU 工程通过 xvlog + xelab；详见 [更新说明-2.12.5](docs/更新说明-2.12.5.md)；
+- 侧栏结果定位：CodeLens/生成结果到达后跳到最新结果开头，流式输出仍跟随底部；
+- Explain 提示音：侧栏解释结果到达时播放本地合成的 G5→C6 双音，不使用外部音频资源；
+- 修复 CodeLens 点击后助手侧栏未就绪的静默等待：3.5 秒回退编辑器助手、5 秒输出/警告提示；源码已编译，扩展已刷新安装；
+- 详见 [更新说明-2.12.5](docs/更新说明-2.12.5.md)。
+
+## 1.8.15 更新
+
+- Vivado 上下文只在 Verilog/SystemVerilog 或 prompt 提到工程/模块/端口/信号等硬件概念时注入，普通 Python 生成不再自动携带 `.xpr`；
+- 工作区打开后后台预热 Vivado 上下文；新设置 `keryx.vivadoContextWarmOnStartup`；
+- 后端按文件签名缓存工程分析/候选索引，每个 query 独立重排；生成上下文限制 2500 字符，审查 4000 字符；
+- 生成/审查的 `meta.context` 单独给出工程上下文耗时、缓存命中、分析/重排耗时和字符数；Web 增加上下文徽章；
+- 工作区索引进度通知，不随每次生成重新加载；
+- 详见 [更新说明-1.8.15](docs/更新说明-1.8.15.md)。
+
 ## 1.8.14 更新
 
-- 项目检查新增**显式确认后一键运行测试**（VS Code 命令 + 网页项目检查桥接），失败可直接交给 Keryx 诊断；
+- 项目检查不内置运行测试按钮：Keryx 只做检查与诊断，项目测试请直接使用项目原有命令（`npm test` / `pytest` / Maven/Gradle 等）；
 - 助手头部与网页侧栏新增 **文A** 语言切换，覆盖界面、助手、诊断和扩展；后端回答通过 `X-Keryx-UI-Language` 切换中英文；
 - 错误诊断中的涉及文件、修复顺序、关键修改和修改后验证做了高亮/放大强化；
 - 详见 [更新说明-1.8.14](docs/更新说明-1.8.14.md)。
@@ -107,7 +145,7 @@ API 边界（已核对本机 VS Code 1.151.1 / @types/vscode 1.150.0，并在真
 - **冷启动与超时**：后端 FIM 默认超时 12 秒（可在 `.env` 调大），VS Code 内联补全默认从 5 秒提高到 15 秒、最大 30 秒；用真实 3B CPU 模型卸载后测得冷启动 **5.54 秒**。健康检查会刷新 FIM 可用性并在 `/api/health` 暴露 `fim.timeout`。
 - **多语言 FIM 冒烟稳定化**：Java 样例提供明确的 `Helper.add` 上下文线索，三个语言都增加代码形态/长度校验；连续三轮 JS/Java/C++ `ALL PASS`。
 - **测试生成**：prompt 明确要求“类型注解不等于运行时校验”，异常断言必须能指向实现中的 `raise/throw` 或必然触发的运行时操作；任何测试都不得声称已执行/通过，除非真的运行过。验收脚本新增带类型注解的 `multiply` 样例，多轮生成的 5–9 个 pytest 测试全部**实际运行通过**；原有的 `add` 样例 8 个测试也多次实际运行通过。
-- **大索引内存**：排查到 embedding ranker 会把大工作区的所有候选一次性送入模型，而且候选/查询缓存没有上限；在 7.6GB 的 WSL 上出现过 6.18GB RSS 的 OOM。现在每批最多 16 个候选，缓存改为 4096 条 LRU；重启后验收进程 RSS 约 1.1GB，并新增大批量/缓存上限单测。
+- **大索引内存**：排查到 embedding ranker 会把大工作区的所有候选一次性送入模型，而且候选/查询缓存没有上限；在 7.6GB 的 WSL 上出现过 6.18GB RSS 的 OOM。现在每批最多 16 个候选，缓存改为 4096 条 LRU；B10 又新增语义候选上限 128、索引总字符 4M、LLM 2M/FIM 200k 流式上限；1440-chunk embedding 压测 RSS 约 1.1GB、首轮检索从约 101 秒降到约 8 秒；详见 `benchmarks/b10_stress/`。
 - 测试生成 API 仍只返回测试代码，**不在服务端执行用户代码**；执行证据来自 `scripts/acceptance_smoke.py` 和 pytest 本地运行，不把“生成”写成“通过”。
 
 可复现命令：
@@ -173,14 +211,18 @@ D:/CPU_Design/.../bitstreams/*.bit  → EGO1 虚拟板产物盘点
 
 当前实现能做：
 
-- **工程模型**：解析 `.xpr` 的 `$PPRDIR/$PSRCDIR`、DesignSrcs/Constrs/SimulationSrcs、TopModule；
+- **工程模型**：解析 `.xpr` 的 `$PPRDIR/$PSRCDIR`、DesignSrcs/Constrs/SimulationSrcs、TopModule、include 目录、define 和头文件；
+- **单文件诊断**：只用一个 `.v/.sv` 跑真实 xvlog，工程坏了也能先定位语法、声明、用法和 include 错误；
+- **可点击错误**：根因卡先于级联卡，卡片带“修改方法”（改前/改后、步骤、原因、完成后确认）；点击后在网页内打开源码，同时标出错误行、修改行和根因行；
 - **日志分流**：把 `Spawn failed` 这类重复错误和上游的 `Vivado 12-13340`
   区分开，再把 `USF-XSim-62`、`Vivado 12-4473` 标成级联；
-- **RTL 轻量跨文件检查**：重复模块、未知端口、重复端口连接、未连接输入、缺少顶层；
+- **RTL 轻量跨文件检查**：重复模块、未知端口、重复端口连接、未连接输入、缺少顶层、未解析模块候选、缺少 include、端口/参数/位宽补充检查和多驱动；
+- **严格结构门禁**：没有真实 xvlog/xelab 验证或存在阻塞错误时，不输出模块/数据通路结构；结构验证通过后显示模块层级、实例关系和数据通路；
+- **离线 draw.io**：生成包含“项目模块结构”和“数据通路”两个视图的 `.drawio`，提供下载；不依赖 CDN，不声称本机客户端嵌入效果；
 - **XDC 检查**：同一端口多个 PACKAGE_PIN、同一引脚多个端口、IOSTANDARD 冲突、
   未约束顶层端口、`create_clock` 目标不存在；
 - **真实工具链证据**：调用 Windows Vivado 的 `xvlog` + `xelab`，在临时目录中编译
-  设计源并 elaborate 顶层；结果带 exit code、耗时、原始终端输出和原文错误行；
+  设计源并 elaborate 顶层；结果带 exit code、耗时、原始终端输出和原文错误行；xelab 必须有实际执行证据，否则不会把结果当成通过；
 - **方法学与时序**：只读打开工程、使用已有 `synth run`，真实运行
   `report_methodology` 与 `check_timing`，把规则/检查类型计数和 I/O 缺失原因展示出来；
 - **EGO1 确认式打包**：用户明确选择 `.bit`、`.hex`，可选 `.hwh/.xsa`，勾选确认后生成带
@@ -199,7 +241,9 @@ Vivado 2024.2
 日志 21 个 ERROR：根因 [Vivado 12-13340] XSim 找不到 GCC ×13
 级联：[Common 17-180] ×13、[USF-XSim-62] ×4、[Vivado 12-4473] ×4
 噪声：filemgmt 56-199 ×228
-真实 xvlog/xelab：passed（exit=0）
+真实 xvlog/xelab：passed（exit=0），xelab 实际执行
+结构门禁：verified；17 个模块、16 条实例关系、25 个数据通路节点、74 条连接
+.drawio：项目模块结构 + 数据通路；离线文件生成在 data/vivado_diagrams/
 report_methodology：Checks found 0，违规规则 0 类
 check_timing：no_input_delay=9，no_output_delay=38（共 47 项 MEDIUM，已由 false_path 标记）
 RTL：17 个模块、16 条实例关系，未发现端口连接问题
@@ -213,12 +257,16 @@ EGO1 标准模式：.bit + .hex 已齐备；确认式打包：standard，约 117
 ### 使用
 
 网页：打开 `Vivado 工程` 视图，选择扫描到的工程或填 `.xpr` 路径。勾选
-“调用 Vivado xvlog/xelab”可以得到真实编译/elaborate 证据。
+“编译检查（xvlog / xelab）”可以得到真实编译/elaborate 证据，并解锁结构门禁。
+结构通过后会出现“下载 .drawio”；阻断时会显示门禁原因和阻塞错误，点击错误卡片可查看源码。
+左侧“单文件诊断”折叠区可以独立诊断一个 `.v/.sv` 文件，不要求整个工程先通过。
 
 ```bash
 keryx vivado D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr --run-tool
 keryx vivado ... --run-reports
 keryx vivado ... --run-tool --run-reports --json
+keryx vivado-file D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/alu.v \
+  --xpr D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr
 
 # 显式确认后才打包；bit/hex 不自动选择
 keryx vivado-bundle D:/CPU_Design/.../pipeline_cpu.xpr \
@@ -232,6 +280,10 @@ VS Code：在资源管理器中右键 `.xpr` → `Keryx: 检查当前 Vivado 工
 Vivado 内：已通过 `Vivado_init.tcl` 注册 `Tools > Custom Commands` 菜单，
 可以 `Check current project`、`Run methodology and timing checks`、`Generate code` 和 `Open Keryx`。
 具体安装、卸载和路径见 [`ide/vivado/README.md`](ide/vivado/README.md)。
+
+![Vivado 项目结构与 draw.io](docs/screenshots/vivado-structure.png)
+
+真实 CPU 工程生成的两视图示例：[docs/examples/vivado/pipeline_cpu-structure.drawio](docs/examples/vivado/pipeline_cpu-structure.drawio)。真实工具版本、退出码和原始输出记录：[docs/examples/vivado/real-tool-evidence-2026-12-26.txt](docs/examples/vivado/real-tool-evidence-2026-12-26.txt)。
 
 环境变量见 `.env.example` 的 `KERYX_VIVADO_*`。Vivado 安装路径、允许扫描的工程目录、
 Windows 命令解释器和超时都可以配置。
@@ -314,6 +366,19 @@ KERYX_LLM_ROUTES='{
 
 > `.env` 已加入 `.gitignore`。不要把真实 Key 粘贴到提示词、截图或提交记录里。
 
+### 在页面里配置模型 Key
+
+Web 工作台、VS Code 内嵌工作台都提供 **模型与凭据** 目录项（侧栏“本机”或右侧“模型连接 → 管理模型”）：
+
+- 显式选择提供商（DeepSeek、OpenAI、Anthropic、OpenRouter、Gemini 等 16 个预设）；可修改模型和 Base URL；
+- API Key 是写一次的密码输入框；保存后只显示 `sk-••••••••1234` 这样的掩码；
+- 密钥使用 Windows DPAPI 按当前用户加密保存在 `data/provider_credentials.dpapi`，不写入浏览器存储、SQLite 或 `.env`；
+- 点击“测试连接”会发起一次最小模型请求；旧密钥或环境变量 Key 仍可在页面中测试；
+- “删除本机配置”只删除页面保存的配置，不会修改 `.env`；删除当前提供商后回退环境变量；
+- 当前提供商在服务启动时自动恢复；原 `.env` 配置继续作为没有页面配置时的来源。
+
+Windows/WSL 可以直接使用；没有 Windows DPAPI 的环境请继续在 `.env` 配置，页面会禁用 Key 输入。这里保存的是模型提供商 Key，不是访问 Keryx 的 API Token。
+
 ## keryx CLI
 
 `start.sh`（Linux/WSL/macOS）或 `start.bat`（Windows）会安装项目并提供 `keryx` 命令。手动安装后：
@@ -362,10 +427,34 @@ Java 同包类重复与包路径错误、C++ 本地头文件缺失和重复全�
 
 ## 从 VS Code 检查 Vivado 工程
 
-VSIX 1.1.2 增加了光标上下文、内置工作台和自动检查入口；1.1.3 加入了诊断感知的调用关系；1.1.4 加入 Keryx 编辑区：载入错误文件/多个文件到暂存修改稿，修改后显式写回原文件；1.1.5 把项目检查结果接到编辑区，结果页直接“在 Keryx 编辑区打开”；1.1.6 让多文件检查打开独立的 Keryx 编辑区面板并列出修改稿，不再一次弹出 7 个 Untitled，同时给样式资源加版本号避免 Webview 使用旧缓存；1.1.7 修复工作台工具目录可拖拽折叠、语言默认自动识别、结果自动滚动，并增加助手顶部“编辑当前文件”入口；1.1.8 修复助手 editFiles 消息未转发导致入口无反应的问题；1.1.9 修复编辑区视图首次加载时状态消息竞态导致已载入修改稿却显示“无修改稿”；1.2.0 让编辑区同时只保留一个修改稿编辑页/一个差异页，移除未写回修改稿时二次确认；1.3.0 拦截对暂存稿的 VS Code 任务/调试运行，提示先写回；1.3.1 将大助手会话栏的“打开完整工作台”改成绿色实心按钮；1.3.2 给左侧工作区会话栏加一键折叠箭头并记忆折叠状态；1.3.3 从助手打开工作台时强制默认展开左侧工具目录，不沿用旧的折叠状态；1.3.4 统一放大工作台、大助手和符号面板的折叠按钮；1.4.0 大助手打开时代码文件不再被自身面板抢占，自动使用最后编辑的受支持代码文件；1.5.0 接入 VS Code Chat Participant、内联快捷命令、右键子菜单和 Alt+K/Alt+Shift+K；1.6.0 增加 Quick CodeLens、诊断内联修复和内联建议载入编辑区；1.7.0 移除助手内嵌工作区和语言配置，保留网页端工作台；1.8.0 修复快捷入口误开 Copilot Chat，CodeLens/右键/热键改为打开 Keryx 助手视图；1.8.1 移除 Chat Participant 的提案字段 `locations`，消除 `chatParticipantAdditions` 报错；1.8.2 在助手生成的代码块右上角增加“复制完整代码”按钮（文档块为“复制完整文档”），并新增[使用指南](docs/使用指南.md)。在资源管理器中右键 `.xpr` 可以：
+VSIX 1.1.2 增加了光标上下文、内置工作台和自动检查入口；1.1.3 加入了诊断感知的调用关系；1.1.4 加入 Keryx 编辑区：载入错误文件/多个文件到暂存修改稿，修改后显式写回原文件；1.1.5 把项目检查结果接到编辑区，结果页直接“在 Keryx 编辑区打开”；1.1.6 让多文件检查打开独立的 Keryx 编辑区面板并列出修改稿，不再一次弹出 7 个 Untitled，同时给样式资源加版本号避免 Webview 使用旧缓存；1.1.7 修复工作台工具目录可拖拽折叠、语言默认自动识别、结果自动滚动，并增加助手顶部“编辑当前文件”入口；1.1.8 修复助手 editFiles 消息未转发导致入口无反应的问题；1.1.9 修复编辑区视图首次加载时状态消息竞态导致已载入修改稿却显示“无修改稿”；1.2.0 让编辑区同时只保留一个修改稿编辑页/一个差异页，移除未写回修改稿时二次确认；1.3.0 拦截对暂存稿的 VS Code 任务/调试运行，提示先写回；1.3.1 将大助手会话栏的“打开完整工作台”改成绿色实心按钮；1.3.2 给左侧工作区会话栏加一键折叠箭头并记忆折叠状态；1.3.3 从助手打开工作台时强制默认展开左侧工具目录，不沿用旧的折叠状态；1.3.4 统一放大工作台、大助手和符号面板的折叠按钮；1.4.0 大助手打开时代码文件不再被自身面板抢占，自动使用最后编辑的受支持代码文件；1.5.0 接入 VS Code Chat Participant、内联快捷命令、右键子菜单和 Alt+K/Alt+Shift+K；1.6.0 增加 Quick CodeLens、诊断内联修复和内联建议载入编辑区；1.7.0 移除助手内嵌工作区和语言配置，保留网页端工作台；1.8.0 修复快捷入口误开 Copilot Chat，CodeLens/右键/热键改为打开 Keryx 助手视图；1.8.1 移除 Chat Participant 的提案字段 `locations`，消除 `chatParticipantAdditions` 报错；1.8.2 在助手生成的代码块右上角增加“复制完整代码”按钮（文档块为“复制完整文档”），并新增[使用指南](docs/使用指南.md)。1.8.14 起移除 Keryx 编辑区、暂存修改稿和覆盖写回，源代码修改全部回到 VS Code 原生编辑器。在资源管理器中右键 `.xpr` 可以：
 - `Keryx: 检查当前 Vivado 工程`：自动运行静态/日志检查和 `xvlog/xelab`；
 - `Keryx: 运行 Vivado 规则与时序检查`：再加 `report_methodology` 和 `check_timing`。
-扩展把路径交给 VS Code 内置 Keryx 编辑区并自动加载；不再打开系统浏览器。规则/时序检查使用已有综合结果。
+扩展打开 Keryx 工作台并自动加载工程；不再打开系统浏览器。规则/时序检查使用已有综合结果。
+
+## 项目结构门禁与 draw.io
+
+结构识别不是独立于真实工具的“猜图”，而是在全项目验证之后进行：
+
+```text
+xvlog + xelab 通过
+  + Vivado 版本已验证（当前 2024.2）
+  + 没有阻塞错误
+        ↓
+模块/实例/端口结构 → 数据通路 → 两个视图的 .drawio
+```
+
+门禁不是 `verified` 时：
+
+- 顶层 `modules` / `module_graph` 不返回结构；
+- 不生成 `.drawio`；
+- Web 显示“结构门禁已阻断”或“结构未验证”，并提供跳转到第一个阻塞错误的入口。
+
+数据通路只画出同一模块内**同名简单信号**的确定 source→sink 连接；复杂表达式、位选和
+方向不完整的连接进入 `uncertain`，不会编造边。当前真实 CPU 工程有 25 个节点、74 条
+数据通路连接和 56 条未推断关系。`.drawio` 由本地 Python 生成，不访问远程 CDN；下载后
+可用 draw.io Desktop 或 VS Code Draw.io Integration 打开。本机没有发现这两个客户端，
+因此未声称已嵌入验证。
 
 ## 项目索引、AI 上下文与流式检查
 
@@ -426,24 +515,6 @@ RTL 解析优先使用 tree-sitter 解析 Verilog/SystemVerilog，提取模块�
 
 > 离线引擎的价值不是“替代模型”，而是让项目**随时可运行、可测试、可演示**，
 > 并在模型失败时提供透明的安全回退。
-
-## Keryx 编辑区：先改暂存稿，再显式写回
-
-错误分析结果卡新增“编辑错误文件”按钮（有源文件时出现）；项目检查报告右上角
-新增“在 Keryx 编辑区打开”，一次把本次检查的全部文件载入编辑区。多文件会打开一个
-“Keryx 编辑区”编辑器面板列出修改稿，不会自动弹出所有暂存标签。它会：
-
-1. 把原文件复制成 VS Code 中的 **Keryx 修改稿**（untitled 暂存文档），不改原文件；
-2. 在“Keryx 编辑区”面板/侧边栏“编辑区”视图列出修改稿，并提供“载入文件”（可多选）和
-   **“将 Keryx 修改载入文件”**；点“打开修改稿”才打开对应暂存标签；
-3. 你先按错误路径和修改指引编辑暂存稿；可打开差异对照；
-4. 只有点击“将 Keryx 修改载入文件”后，扩展才通过 WorkspaceEdit 写回原文件并保存。
-   如果原文件在载入修改稿后被改动，会先要求确认冲突；不会静默覆盖。
-
-技术路线不是再造一个 Monaco 编辑器或编译器，而是使用 VS Code 原生编辑器承载
-修改稿，Keryx 只负责暂存、差异、冲突和显式写回。这样保留了完整的语言服务、撤销
-和可访问性，也避免再维护一个编辑器。截图：
-[编辑区](docs/screenshots/edit-area.png) · [结果卡“编辑错误文件”](docs/screenshots/diagnosis.png) · [项目检查入口](docs/screenshots/workspace-edit-entry.png)。
 
 ## 截图
 
@@ -569,7 +640,7 @@ software_design/
 ├── app/static/                 # 无构建步骤的前端 + vendor 资源
 ├── ide/vscode/media/symbol.*   # 光标上下文 Webview（HTML/CSS/JS）
 ├── app/cli.py                  # keryx CLI（直接调用服务层）
-├── tests/                      # 199 个自动化测试
+├── tests/                      # 345 个自动化测试
 ├── docs/                       # 设计报告、学习路线、答辩手册、截图
 ├── ide/vscode/                 # 已编译并打包的 VS Code 扩展
 ├── ide/vivado/                 # Vivado Tcl 菜单与安装器（Vivado_init.tcl）
@@ -600,19 +671,26 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前无 JDK 环境的结果是 **193 passed + 6 skipped**（6 个 skip 均为 Java 模板，共 199 个测试）；此前 JDK 17 环境下原有 128 个用例全部通过，此后新增的 64 个非 Java 用例在当前环境通过，补齐 JDK 后预期为 195 passed。测试覆盖：
+当前结果是 **345 passed，0 skipped**；测试使用用户目录的便携 JDK 17，6 个 Java 模板已实际编译运行。测试覆盖：
 
 - API 契约与错误输入；
 - 6 个任务 × 4 种语言的模板编译/运行（缺工具链时自动跳过）；
 - Python 生成的测试真实运行；
 - Python AST 与通用规则；
 - 模拟模型路径：自动修复、JSON 解析失败回退、测试语法错误回退；
+- 任务级专业模型回退链：超时/结构校验/非法 JSON 触发回退、内容策略与 400 不回退、本地到云端隐私保护、同一系统提示词；
+- 文风覆盖：12 个 prompt builder 中英文遍历与模型调用统一网关；
+- review A/B harness：10 个缺陷样例的命中、JSON 稳定性、延迟、token/费用与回退率聚合；
+- B8 本地测试执行：Python/Java/JavaScript/C++ 四语言、失败/超时/确认/源码不变；
+- B9：补丁缓存跨实例、LLM 用量/成本/延迟、预算/限流、FIM keep_alive、metrics API、ask/FIM 流式 SSE、VS Code 侧栏流式/取消；
+- B10：索引/流式响应上限、embedding 候选上限、SQLite 线程/进程并发、大工作区索引、10 万级长期指标查询；
+- B11：可选 Token 认证、HTTP 限流、审计日志、CORS 收敛、VS Code/Web Token 支持；
+- B12：提示词数据标签转义、环境密钥脱敏、输出 Schema/路径约束、模型输出不执行、Webview 转义、Markdown 防远程内容；
 - CLI 的生成、文件输出、审查退出码和状态命令；
 - 光标符号上下文：Hover 数据、参数/变量/字段定位、TypeScript/Java/C++、符号大纲、AI 显式生成；
 - 错误路径分析：VS Code 诊断读取、C/C++ 文件作用域离线规则、错误路径/初学者提示/验证字段、诊断 Quick Fix、CodeLens 默认关闭；
 - 多模型路由：平台预设、provider 级 Key 隔离、Anthropic Messages 协议、代理绕过本地地址、健康接口 provider 目录；
-- Keryx 编辑区：原生 VS Code 暂存稿、多文件载入、差异、冲突确认、显式 WorkspaceEdit 写回；项目检查结果可一键载入全部检查文件；
-- 真实 Webview 冒烟：`ide/vscode/test/webview.smoke.js`（Chromium）与 `ide/vscode/test/extension-host.test.js`（真实 VS Code 扩展宿主）；
+- 真实 Webview 冒烟：`ide/vscode/test/webview.smoke.js`（Chromium，13 项）；Web 工作台安全/位置冒烟：`ide/vscode/test/web-markdown.smoke.js`；以及 `ide/vscode/test/extension-host.test.js`（真实 VS Code 扩展宿主）；
 - 多文件项目检查：Python 缺失导出/循环、JS 导出、Java 类重复/包路径、C++ 头文件/重复定义、依赖冲突；
 - 工作区会话、404/422 校验、历史只存元数据；
 - Vivado：XPR 工程解析、日志根因/级联/噪声、RTL 端口、XDC 冲突、方法学/时序解析、真实工具、真实 CPU 工程回归、确认式打包；
@@ -642,7 +720,7 @@ pytest -q
 - 在沙箱中真实运行测试，把“静态修复”升级为“测试驱动自修复”；
 - 用 LoRA/DPO 做小型领域模型微调，或根据任务复杂度路由不同模型；
 - 给代码补全做流式响应、取消和缓存，降低延迟；
-- 把 Vivado 的 `report_methodology`/`report_cdc`/`check_timing` 纳入可选报告阶段；
+- 把 Vivado 的 `report_cdc`、综合/实现运行时序和功耗报告纳入后续报告阶段（`report_methodology`/`check_timing` 已完成）；
 - 为 EGO1 虚拟板补齐直接导入虚拟板工程的适配（当前已能确认式打包）；
 - 增加认证、限流、审计，支持团队部署。
 
@@ -660,7 +738,7 @@ pytest -q
 - Python 之外的语法错误主要依赖 IDE/编译器，规则检查是启发式的；
 - 评分是规则加权结果，不是安全认证；
 - 历史只保存元数据，但提示词仍会发送给你配置的模型服务；
-- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.8.14 已编译并打包，内置侧边栏、编辑器工作台、光标上下文、诊断感知的调用关系、Keryx 编辑区、项目检查直达编辑区、顶部“编辑当前文件”、内联 Chat 参与者和 Quick CodeLens/CodeAction；
+- IntelliJ 插件 0.3.0 增加了 JCEF 工具窗口源码，但本环境没有 JDK 17/Gradle/IntelliJ SDK，未做真实构建；VS Code 扩展 1.8.15 已编译并打包，内置侧边栏、编辑器工作台、光标上下文、诊断感知的调用关系、内联 Chat 参与者和 Quick CodeLens/CodeAction；
 - Vivado 诊断默认不跑综合/实现，不替代 Vivado 的完整时序和硬件验证；
 - EGO1 虚拟板目前做产物盘点和确认式 ZIP 打包，不自动选择“哪一对 bit/hex 应该烧录”，也不自动导入/烧录；
 - 日志根因规则是保守的已知模式库，未知错误会明确标成“候选”，不会伪造确定根因。

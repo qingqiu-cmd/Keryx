@@ -1,0 +1,107 @@
+Keryx C 组 Vivado 真实工具证据
+记录日期：2026-12-26（East Asia Standard Time）
+工具：Vivado 2024.2 / XSim v2024.2.0（Windows）；WSL 通过 cmd.exe + settings64.bat 调用
+项目根目录：/mnt/d/CPU_Design/FiveStagedPipilineCPU_20261217_seg
+
+=== 真实 CPU 工程：全项目 xvlog + xelab ===
+xpr: /mnt/d/CPU_Design/FiveStagedPipilineCPU_20261217_seg/vivado_project/pipeline_cpu.xpr
+top: fpga_top
+part: xc7a35tcsg324-1
+source_count: 13
+status: passed
+exit_code: 0
+xvlog_ran: True
+xelab_ran: True
+simulator_version: 2024.2.0
+elapsed_ms: 8328
+--- stdout (tail) ---
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/alu.v" into library worklib
+INFO: [VRFC 10-311] analyzing module alu
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/branch_unit.v" into library worklib
+INFO: [VRFC 10-311] analyzing module branch_unit
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/cpu_top_pipeline.v" into library worklib
+INFO: [VRFC 10-311] analyzing module cpu_top_pipeline
+INFO: [VRFC 10-311] analyzing module pipe_if_id
+INFO: [VRFC 10-311] analyzing module pipe_id_ex
+INFO: [VRFC 10-311] analyzing module pipe_ex_mem
+INFO: [VRFC 10-311] analyzing module pipe_mem_wb
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/decoder.v" into library worklib
+INFO: [VRFC 10-311] analyzing module decoder
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/dmem.v" into library worklib
+INFO: [VRFC 10-311] analyzing module dmem
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/forwarding_unit.v" into library worklib
+INFO: [VRFC 10-311] analyzing module forwarding_unit
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/imem.v" into library worklib
+INFO: [VRFC 10-311] analyzing module imem
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/imm_ext.v" into library worklib
+INFO: [VRFC 10-311] analyzing module imm_ext
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/mul_div_unit.v" into library worklib
+INFO: [VRFC 10-311] analyzing module mul_div_unit
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/pc_reg.v" into library worklib
+INFO: [VRFC 10-311] analyzing module pc_reg
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/regfile.v" into library worklib
+INFO: [VRFC 10-311] analyzing module regfile
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/rtl/seg7_scan.v" into library worklib
+INFO: [VRFC 10-311] analyzing module seg7_scan
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/CPU_Design/FiveStagedPipilineCPU_20261217_seg/board/fpga_top.v" into library worklib
+INFO: [VRFC 10-311] analyzing module fpga_top
+Vivado Simulator v2024.2.0
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+Running: E:/Xilinx/Vivado/Vivado/2024.2/bin/unwrapped/win64.o/xelab.exe worklib.fpga_top -s keryx_check -L unisims_ver -L secureip -L xpm --debug typical 
+Multi-threading is on. Using 6 slave threads.
+Starting static elaboration
+Pass Through NonSizing Optimizer
+Completed static elaboration
+Starting simulation data flow analysis
+Completed simulation data flow analysis
+Time Resolution for simulation is 1ps
+Compiling module unisims_ver.BUFG
+Compiling module worklib.pc_reg
+Compiling module worklib.imem(USE_HEX=1,HEX_FILE="D:/CPU_...
+Compiling module worklib.pipe_if_id
+Compiling module worklib.decoder
+Compiling module worklib.imm_ext
+Compiling module worklib.regfile
+Compiling module worklib.pipe_id_ex
+Compiling module worklib.forwarding_unit
+Compiling module worklib.alu
+Compiling module worklib.branch_unit
+Compiling module worklib.mul_div_unit
+Compiling module worklib.pipe_ex_mem
+Compiling module worklib.dmem
+Compiling module worklib.pipe_mem_wb
+Compiling module worklib.cpu_top_pipeline(USE_HEX=1,HEX_F...
+Compiling module worklib.seg7_scan
+Compiling module worklib.fpga_top
+Built simulation snapshot keryx_check
+
+=== 临时夹具：模块未找到（xvlog 通过，xelab 失败）===
+status: failed
+exit_code: 1
+xvlog_ran: True
+xelab_ran: True
+--- stdout (tail) ---
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/TheSubmission/software_design/data/vivado_evidence_c69a8b9a/rtl/top.v" into library worklib
+INFO: [VRFC 10-311] analyzing module top
+Vivado Simulator v2024.2.0
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+Running: E:/Xilinx/Vivado/Vivado/2024.2/bin/unwrapped/win64.o/xelab.exe worklib.top -s keryx_check -L unisims_ver -L secureip -L xpm --debug typical 
+Multi-threading is on. Using 6 slave threads.
+Starting static elaboration
+Pass Through NonSizing Optimizer
+ERROR: [VRFC 10-2063] Module <no_such_module> not found while processing module instance <u0> [D:/TheSubmission/software_design/data/vivado_evidence_c69a8b9a/rtl/top.v:2]
+ERROR: [XSIM 43-3322] Static elaboration of top level Verilog design unit(s) in library work failed.
+
+=== 临时夹具：单文件语法错误（只运行 xvlog）===
+status: error
+tool_exit_code: 1
+--- issue codes/locations ---
+VRFC 10-4982 syntax_top.v:3:1 blocking=True cascade_of=
+VRFC 10-8549 syntax_top.v:3:1 blocking=True cascade_of=VRFC 10-4982
+--- stdout (tail) ---
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/TheSubmission/software_design/data/vivado_evidence_c69a8b9a/syntax_top.v" into library worklib
+INFO: [VRFC 10-311] analyzing module syntax_top
+ERROR: [VRFC 10-4982] syntax error near 'endmodule' [D:/TheSubmission/software_design/data/vivado_evidence_c69a8b9a/syntax_top.v:3]
+ERROR: [VRFC 10-8549] SystemVerilog keyword 'endmodule' used in incorrect context [D:/TheSubmission/software_design/data/vivado_evidence_c69a8b9a/syntax_top.v:3]

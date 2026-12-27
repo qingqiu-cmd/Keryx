@@ -11,6 +11,7 @@
     editor: null,
     messages: [],
     busy: false,
+    busyMode: "",
     theme: localStorage.getItem("keryx-agent-theme") || "dark",
     promptHeight: PROMPT_DEFAULT,
   };
@@ -23,15 +24,80 @@
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+  let explainSoundContext = null;
+
+  function playExplainSound() {
+    // Explain gets a soft rising two-note chime.  It is synthesized locally,
+    // so there is no audio asset to download and no network dependency.
+    if (document.visibilityState !== "visible") return;
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
+    try {
+      if (!explainSoundContext) explainSoundContext = new AudioCtor();
+      const context = explainSoundContext;
+      if (context.state === "suspended") {
+        void context.resume().catch(() => {});
+      }
+      const now = context.currentTime + 0.03;
+      const master = context.createGain();
+      master.gain.setValueAtTime(0.055, now);
+      master.connect(context.destination);
+      const notes = [
+        { frequency: 783.99, start: 0, duration: 0.2 }, // G5
+        { frequency: 1046.5, start: 0.13, duration: 0.28 }, // C6
+      ];
+      for (const note of notes) {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(note.frequency, now + note.start);
+        gain.gain.setValueAtTime(0.0001, now + note.start);
+        gain.gain.exponentialRampToValueAtTime(0.35, now + note.start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
+        oscillator.connect(gain);
+        gain.connect(master);
+        oscillator.start(now + note.start);
+        oscillator.stop(now + note.start + note.duration + 0.02);
+      }
+    } catch (_error) {
+      // Audio is an enhancement; never let a blocked audio context break a result.
+    }
+  }
+
   const modeLabels = {
     ask: "快捷问答",
+    complete: "流式补全",
     generate: "生成代码",
+    rewrite: "改写选区",
     review: "审查代码",
     explain: "解释代码",
     tests: "生成测试",
     docs: "API 文档",
     diagnose: "诊断错误",
   };
+
+  const currentCodeMessages = {
+    complete: { zh: "（补全当前编辑器代码）", en: "(Complete the current editor code)" },
+    rewrite: { zh: "（改写当前编辑器代码）", en: "(Rewrite the current editor code)" },
+    review: { zh: "（审查当前编辑器代码）", en: "(Review the current editor code)" },
+    explain: { zh: "（解释当前编辑器代码）", en: "(Explain the current editor code)" },
+    tests: { zh: "（为当前编辑器代码生成测试）", en: "(Generate tests for the current editor code)" },
+    docs: { zh: "（为当前编辑器代码生成 API 文档）", en: "(Generate API docs for the current editor code)" },
+  };
+
+  function currentCodeMessage(mode) {
+    const entry = currentCodeMessages[mode];
+    if (entry) return uiLanguage === "en" ? entry.en : entry.zh;
+    return uiLanguage === "en" ? "(Current editor code)" : "（当前编辑器代码）";
+  }
+
+  function quickMessageSource(text) {
+    const value = String(text || "");
+    for (const [mode, entry] of Object.entries(currentCodeMessages)) {
+      if (value === entry.zh || value === entry.en) return mode;
+    }
+    return "";
+  }
 
   let uiLanguage = "zh";
   try {
@@ -59,8 +125,6 @@
     "未打开支持的代码文件": "No supported code file open",
     "已选": "Selected",
     "当前有选区": "Selection active",
-    "编辑当前文件": "Edit current file",
-    "把当前编辑器文件载入 Keryx 编辑区": "Load the current editor file into the Keryx edit area",
     "折叠工作区": "Collapse workspace",
     "展开工作区": "Expand workspace",
     "本次对话": "This conversation",
@@ -72,11 +136,23 @@
     "解释当前代码": "Explain current code",
     "生成代码": "Generate code",
     "Vivado 工程": "Vivado project",
+    "（补全当前编辑器代码）": "(Complete the current editor code)",
+    "（改写当前编辑器代码）": "(Rewrite the current editor code)",
+    "（审查当前编辑器代码）": "(Review the current editor code)",
+    "（解释当前编辑器代码）": "(Explain the current editor code)",
+    "（为当前编辑器代码生成测试）": "(Generate tests for the current editor code)",
+    "（为当前编辑器代码生成 API 文档）": "(Generate API docs for the current editor code)",
+    "找出风险与可改进点": "Find risks and improvements",
+    "梳理代码逻辑与结构": "Understand code logic and structure",
+    "生成可运行代码": "Generate runnable code",
+    "检查工程与源码": "Check project and sources",
     "调整输入框高度": "Resize composer",
     "拖动调整输入框高度，双击恢复默认": "Drag to resize; double-click to reset",
     "描述你想让 Keryx 做什么": "Describe what you want Keryx to do",
     "当前文件会自动作为上下文": "The current file is included as context",
+    "Keryx 正在处理…": "Keryx is working…",
     "快捷问答": "Quick Q&A",
+    "流式补全": "Stream completion",
     "审查代码": "Review code",
     "解释代码": "Explain code",
     "生成测试": "Generate tests",
@@ -89,9 +165,11 @@
     "请先输入问题。": "Enter a question first.",
     "请先粘贴错误信息。": "Paste an error first.",
     "在 VS Code 打开": "Open in VS Code",
-    "编辑错误文件": "Edit error files",
-    "在工作区编辑": "Edit in workspace",
+    "在工作区查看": "View in workspace",
     "复制完整代码": "Copy full code",
+    "复制补全代码": "Copy completion",
+    "补写范围：光标附近的局部代码，建议几行以内；较大代码请使用“按指令改写”。": "Completion scope: local code near the cursor, best for a few lines; use Rewrite for larger code.",
+    "补写范围：光标附近的局部代码，建议几行以内。本次结果只包含补写片段，不是完整文件。": "Completion scope: local code near the cursor, best for a few lines. This result contains only the completion fragment, not the complete file.",
     "复制完整文档": "Copy full document",
     "已复制": "Copied",
     "给初学者的提示": "Beginner tip",
@@ -108,14 +186,27 @@
     "置信度": "Confidence",
     "建议：": "Suggestion: ",
     "复杂度：": "Complexity: ",
+    "复杂度分析": "Complexity analysis",
+    "改写选区": "Rewrite selection",
+    "改写范围：": "Rewrite scope: ",
+    "生成范围：": "Generation scope: ",
+    "改写要求：": "Rewrite request: ",
+    "这是整份文件的改写结果，不是只改单个函数；Keryx 不会自动覆盖原文件。": "This is a whole-file rewrite, not a single-function change; Keryx never overwrites files automatically.",
+    "本次输入范围是整份文件，结果可能是整文件重写，而不是单个函数修改；Keryx 不会自动覆盖原文件。": "The input scope is the whole file; the result may rewrite the entire file rather than a single function. Keryx never overwrites files automatically.",
+    "复制改写代码": "Copy rewritten code",
+    "复制完整文件": "Copy full file",
     "涉及文件：": "Files involved: ",
+    "未标明文件": "Unspecified file",
+    "涉及位置": "Locations",
+    "文件：": "File: ",
+    "位置未知": "Unknown location",
   };
 
   const UI_PATTERNS = [
     [/^第 (\d+) 行 · /, "Line $1 · "],
     [/^优先检查第 (\d+) 行$/, "Check line $1 first"],
+    [/^优先检查 (.+)$/, "Check first: $1"],
     [/^置信度 (\d+)%$/, "Confidence $1%"],
-    [/^把 (.+) 载入 Keryx 编辑区$/, "Load $1 into the Keryx edit area"],
     [/^（(.+)当前编辑器代码）$/, "($1 current editor code)"],
     [/^第 (\d+) 行$/, "Line $1"],
   ];
@@ -234,15 +325,6 @@
       if (chipName) chipName.textContent = "未打开文件";
       if (selection) selection.textContent = "";
     }
-    const editCurrent = $("edit-current");
-    if (editCurrent) {
-      const supported = Boolean(editor?.supported && editor?.path);
-      editCurrent.hidden = !supported;
-      editCurrent.disabled = !supported;
-      editCurrent.title = supported
-        ? `把 ${editor.file} 载入 Keryx 编辑区`
-        : "请先在编辑器中打开受支持的代码文件";
-    }
   }
 
   function setWorkspaces(workspaces, selected) {
@@ -272,11 +354,8 @@
     if (options.code) {
       buttons.push(`<button class="btn" data-action="open-code" data-index="${index}">在 VS Code 打开</button>`);
     }
-    if (options.edit) {
-      buttons.push(`<button class="btn primary" data-action="edit-files" data-index="${index}">编辑错误文件</button>`);
-    }
     if (!large) {
-      buttons.push(`<button class="btn" data-action="workspace" data-index="${index}">在工作区编辑</button>`);
+      buttons.push(`<button class="btn" data-action="workspace" data-index="${index}">在工作区查看</button>`);
     }
     buttons.push(`<button class="btn" data-action="open-full" data-index="${index}">打开完整工作台</button>`);
     return `<div class="actions">${buttons.join("")}</div>`;
@@ -295,10 +374,32 @@
     </div>`;
   }
 
+  function sourceFileLine(filePath) {
+    const value = String(filePath || "");
+    return value ? `<div class="source-file">文件：<code>${esc(value)}</code></div>` : "";
+  }
+
+  function locationChips(locations) {
+    const items = Array.isArray(locations) ? locations : [];
+    if (!items.length) return "";
+    return `<div class="diag-locations">${items.map((item) => {
+      const file = String(item.file || "");
+      const line = Number(item.line || 0);
+      const unknown = uiLanguage === "en" ? "Unknown location" : "位置未知";
+      const where = file ? `${file}${line > 0 ? `:${line}` : ""}` : (line > 0 ? `L${line}` : unknown);
+      const name = String(item.name || "");
+      return `<span class="diag-location"><code>${esc(where)}</code>${name ? `<b>${esc(name)}</b>` : ""}</span>`;
+    }).join("")}</div>`;
+  }
+
   function renderIssue(issue) {
-    const line = issue.line ? `第 ${esc(issue.line)} 行 · ` : "";
+    const file = String(issue.file || "");
+    const lineNumber = Number(issue.line || 0);
+    const where = file
+      ? `${file}${lineNumber > 0 ? `:${lineNumber}` : ""}`
+      : lineNumber > 0 ? `第 ${lineNumber} 行` : "";
     return `<div class="issue ${esc(issue.severity || "info")}">
-      <div class="issue-title">${line}${esc(issue.title || "")}</div>
+      <div class="issue-title">${where ? `<span class="issue-location">${esc(where)}</span> · ` : ""}${esc(issue.title || "")}</div>
       <div class="issue-message">${esc(issue.message || "")}</div>
       ${issue.suggestion ? `<div class="issue-suggestion">建议：${esc(issue.suggestion)}</div>` : ""}
     </div>`;
@@ -312,6 +413,21 @@
     </div>`;
   }
 
+  function renderExampleFile(item) {
+    const file = String(item.file || "");
+    const line = Number(item.line || 0);
+    const functionName = String(item.function || "");
+    const where = file ? `${file}${line > 0 ? `:${line}` : ""}` : "";
+    const head = where || functionName
+      ? `${where ? `<code>${esc(where)}</code>` : ""}${functionName ? `<b>${esc(functionName)}</b>` : ""}`
+      : `<b>未标明文件</b>`;
+    return `<div class="example-file">
+      <div class="example-file-head">${head}</div>
+      ${renderDiffBlock(item.before || "", "修改前", "before")}
+      ${renderDiffBlock(item.after || "", "修改后", "after")}
+    </div>`;
+  }
+
   function renderDiagnose(data) {
     const causes = Array.isArray(data.likely_causes) ? data.likely_causes : [];
     const path = Array.isArray(data.error_path) ? data.error_path : [];
@@ -319,21 +435,34 @@
     const verification = Array.isArray(data.verification) ? data.verification : [];
     const checklist = Array.isArray(data.checklist) ? data.checklist : [];
     const example = data.example && data.example.before && data.example.after ? data.example : null;
+    const exampleFiles = Array.isArray(data.example_files) ? data.example_files : [];
+    const focusText = data.focus_file
+      ? `优先检查 ${data.focus_file}:${data.focus_line}${data.focus_function ? ` · ${data.focus_function}` : ""}`
+      : `优先检查第 ${data.focus_line} 行`;
+    const allLocations = locationChips(data.locations);
     return `
       <div class="diag-summary">${esc(data.summary || "")}</div>
-      ${data.focus_line ? `<div class="diag-focus"><span>优先检查第 ${esc(data.focus_line)} 行</span>${data.focus_code ? `<code>${esc(data.focus_code)}</code>` : ""}</div>` : ""}
+      ${sourceFileLine(data.file_path)}
+      ${allLocations ? `<div class="diag-section"><div class="diag-section-title">涉及位置</div>${allLocations}</div>` : ""}
+      ${data.focus_line ? `<div class="diag-focus"><span>${esc(focusText)}</span>${data.focus_code ? `<code>${esc(data.focus_code)}</code>` : ""}</div>` : ""}
       ${data.beginner_tip ? `<div class="diag-tip"><span class="diag-tip-label">给初学者的提示</span><span>${esc(data.beginner_tip)}</span></div>` : ""}
       ${path.length ? `<div class="diag-section"><div class="diag-section-title">错误路径</div><ol class="diag-path">${path.map((step, index) => `<li class="diag-step">
         <div class="diag-step-head"><span class="diag-step-num">${index + 1}</span><span class="diag-step-title">${esc(step.title || "")}</span></div>
+        ${locationChips(step.locations)}
         <div class="diag-step-detail">${esc(step.detail || "")}</div>
         ${step.evidence ? `<div class="diag-evidence">${esc(step.evidence)}</div>` : ""}
       </li>`).join("")}</ol></div>` : ""}
       ${causes.length ? `<div class="diag-section"><div class="diag-section-title">最可能的原因</div>${causes.map((cause) => `<div class="diag-cause">
         <div class="diag-cause-head"><b>${esc(cause.cause || "")}</b><span>置信度 ${Math.round(Number(cause.confidence || 0) * 100)}%</span></div>
+        ${locationChips(cause.locations)}
         <div class="diag-cause-detail">${esc(cause.explanation || "")}</div>
       </div>`).join("")}</div>` : ""}
-      ${fixes.length ? `<div class="diag-section diag-section-important"><div class="diag-section-title">修改方法</div><ol class="diag-fixes">${fixes.map((item) => `<li>${esc(item)}</li>`).join("")}</ol></div>` : ""}
-      ${example ? `<div class="diag-section"><div class="diag-section-title">修改前后对照</div><div class="diff">${renderDiffBlock(example.before, "修改前", "before")}${renderDiffBlock(example.after, "修改后", "after")}</div></div>` : ""}
+      ${fixes.length ? `<div class="diag-section diag-section-important"><div class="diag-section-title">修改方法</div><ol class="diag-fixes">${fixes.map((item, index) => `<li>${locationChips((Array.isArray(data.fix_locations) ? data.fix_locations : [])[index])}${esc(item)}</li>`).join("")}</ol></div>` : ""}
+      ${exampleFiles.length
+        ? `<div class="diag-section"><div class="diag-section-title">修改前后对照</div><div class="example-files">${exampleFiles.map(renderExampleFile).join("")}</div></div>`
+        : example
+          ? `<div class="diag-section"><div class="diag-section-title">修改前后对照</div><div class="diff">${renderDiffBlock(example.before, "修改前", "before")}${renderDiffBlock(example.after, "修改后", "after")}</div></div>`
+          : ""}
       ${verification.length ? `<div class="diag-section diag-section-important"><div class="diag-section-title">修改后验证</div><ul class="diag-verify">${verification.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
       ${checklist.length ? `<div class="diag-section"><div class="diag-section-title">接下来检查</div><ul class="diag-verify">${checklist.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
     `;
@@ -342,6 +471,18 @@
   function renderAssistant(message, index) {
     if (message.error) {
       return `<div class="msg assistant"><div class="error-box">${esc(message.error)}</div><div class="msg-meta">${esc(modeLabels[message.mode] || message.mode || "")}</div></div>`;
+    }
+    if (message.streaming || message.cancelled) {
+      const streamMode = message.mode || "ask";
+      const status = message.cancelled
+        ? (uiLanguage === "en" ? "Cancelled" : "已取消")
+        : (uiLanguage === "en" ? "Generating…" : "正在生成…");
+      return `<div class="msg assistant">
+        <div class="card">
+          <div class="card-head"><span class="card-title">Keryx</span><span class="mode-badge">${esc(modeLabels[streamMode] || streamMode)}</span></div>
+          <div class="card-body"><div class="stream-text">${esc(message.text || "")}</div><div class="meta-line">${esc(status)}</div></div>
+        </div>
+      </div>`;
     }
     const data = message.data || {};
     const mode = message.mode || "";
@@ -353,46 +494,67 @@
     if (mode === "review") {
       const issues = Array.isArray(data.issues) ? data.issues : [];
       const optimizations = Array.isArray(data.optimizations) ? data.optimizations : [];
-      body = `<div class="score">${esc(data.score ?? "?")}/100</div>
+      body = `${sourceFileLine(data.file_path)}<div class="score">${esc(data.score ?? "?")}/100</div>
         <p>${esc(data.summary || "")}</p>
         ${issues.map(renderIssue).join("")}
         ${optimizations.length ? `<p><b>优化建议</b></p><ul>${optimizations.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}`;
-    } else if (mode === "generate") {
+    } else if (mode === "generate" || mode === "rewrite") {
       code = data.code || "";
-      body = `<p>${esc(data.explanation || "")}</p>
-        ${contentBlock(code)}`;
+      const wholeFile = message.contextScope === "file";
+      const scopeLabel = String(message.selectionLabel || "");
+      const request = mode === "rewrite" ? String(message.requestPrompt || "") : "";
+      const scope = scopeLabel
+        ? `<div class="rewrite-scope"><b>${esc(mode === "rewrite" ? "改写范围：" : "生成范围：")}</b>${esc(scopeLabel)}</div>`
+        : "";
+      const requestLine = request
+        ? `<div class="rewrite-request"><b>改写要求：</b>${esc(request)}</div>`
+        : "";
+      const warning = wholeFile
+        ? `<div class="warn rewrite-scope-warning">${esc(mode === "rewrite" ? "这是整份文件的改写结果，不是只改单个函数；Keryx 不会自动覆盖原文件。" : "本次输入范围是整份文件，结果可能是整文件重写，而不是单个函数修改；Keryx 不会自动覆盖原文件。")}</div>`
+        : "";
+      const copyLabel = wholeFile
+        ? "复制完整文件"
+        : mode === "rewrite"
+          ? "复制改写代码"
+          : "复制完整代码";
+      body = `${requestLine}${scope}${warning}<p>${esc(data.explanation || "")}</p>
+        ${contentBlock(code, "code", copyLabel)}`;
     } else if (mode === "tests") {
       code = data.test_code || "";
       const cases = Array.isArray(data.cases) ? data.cases : [];
-      body = `<p>${esc(data.title || "")}</p>
+      body = `${sourceFileLine(data.file_path)}<p>${esc(data.title || "")}</p>
         ${cases.length ? `<ul>${cases.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
         ${contentBlock(code)}
         ${data.how_to_run ? `<p class="meta-line">${esc(data.how_to_run)}</p>` : ""}`;
     } else if (mode === "docs") {
-      body = contentBlock(data.doc_markdown || "", "markdown", "复制完整文档");
+      body = `${sourceFileLine(data.file_path)}${contentBlock(data.doc_markdown || "", "markdown", "复制完整文档")}`;
     } else if (mode === "explain") {
       const points = Array.isArray(data.points) ? data.points : [];
-      body = `<p>${esc(data.summary || "")}</p>
-        ${points.length ? `<ul>${points.map((point) => `<li>${esc(point.text || "")}</li>`).join("")}</ul>` : ""}
-        ${data.complexity ? `<p class="meta-line">复杂度：${esc(data.complexity)}</p>` : ""}`;
+      const explainFile = String(data.file_path || "");
+      body = `${sourceFileLine(explainFile)}<p>${esc(data.summary || "")}</p>
+        ${points.length ? `<ul>${points.map((point) => `<li>${explainFile && Number(point.line || 0) > 0 ? `<code>${esc(explainFile)}:${esc(point.line)}</code> · ` : Number(point.line || 0) > 0 ? `第 ${esc(point.line)} 行 · ` : ""}${esc(point.text || "")}</li>`).join("")}</ul>` : ""}
+        ${data.complexity ? `<section class="explain-complexity"><div class="explain-complexity-title">复杂度分析</div><div class="explain-complexity-text">${esc(data.complexity)}</div></section>` : ""}`;
     } else if (mode === "diagnose") {
       body = renderDiagnose(data);
     } else if (mode === "ask") {
       const points = Array.isArray(data.points) ? data.points : [];
       body = `<p>${esc(data.answer || "")}</p>
         ${points.length ? `<ul>${points.map((point) => `<li>${esc(point)}</li>`).join("")}</ul>` : ""}`;
+    } else if (mode === "complete") {
+      code = data.completion || "";
+      body = `<p class="meta-line">${esc(data.mode || "")} · ${esc(data.model || "")}</p><p class="completion-note">补写范围：光标附近的局部代码，建议几行以内。本次结果只包含补写片段，不是完整文件。</p>${contentBlock(code, "code", "复制补全代码")}`;
     } else {
       body = `<pre class="markdown">${esc(JSON.stringify(data, null, 2))}</pre>`;
     }
     return `<div class="msg assistant">
       <div class="card">
         <div class="card-head"><span class="card-title">${esc(title)}</span><span class="mode-badge">${esc(modeLabels[mode] || mode)}</span></div>
-        <div class="card-body">${body}${sourceFiles.length ? `<div class="file-refs">涉及文件：${sourceFiles.map((file) => `<code>${esc(file.relative_path || file.path || "")}</code>`).join(" ")}</div>` : ""}${actionButtons(message, index, { code: Boolean(code), edit: sourceFiles.length > 0 })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
+        <div class="card-body">${body}${sourceFiles.length ? `<div class="file-refs">涉及文件：${sourceFiles.map((file) => `<code>${esc(file.relative_path || file.path || "")}</code>`).join(" ")}</div>` : ""}${actionButtons(message, index, { code: Boolean(code) })}${warnings.length ? `<div class="warn">${esc(warnings.join("\n"))}</div>` : ""}<div class="meta-line">${esc(message.meta && message.meta.provider ? `${message.meta.provider} · ${message.meta.model || ""}` : "")}</div></div>
       </div>
     </div>`;
   }
 
-  function renderMessages() {
+  function renderMessages(options = {}) {
     const container = $("messages");
     const empty = $("empty");
     if (!container) return;
@@ -404,22 +566,57 @@
     empty?.classList.add("hidden");
     const html = state.messages.map((message, index) => {
       if (message.role === "user") {
-        return `<div class="msg user"><div class="bubble">${esc(message.text)}</div><div class="msg-meta">${esc(modeLabels[message.mode] || message.mode)}</div></div>`;
+        const autoSource = message.autoSource || quickMessageSource(message.text);
+        const bubbleText = autoSource ? currentCodeMessage(autoSource) : message.text;
+        return `<div class="msg user"><div class="bubble">${esc(bubbleText)}</div><div class="msg-meta">${esc(modeLabels[message.mode] || message.mode)}</div></div>`;
       }
       if (message.role === "assistant") return renderAssistant(message, index);
       return `<div class="msg assistant"><div class="error-box">${esc(message.error || message.text || "")}</div></div>`;
     }).join("");
     container.insertAdjacentHTML("beforeend", html);
-    container.scrollTop = container.scrollHeight;
     translateDom(document.body);
+    if (options.scrollToLatestStart) {
+      // A completed result can be taller than the panel; show its title and
+      // beginning instead of its tail so the user does not scroll up manually.
+      const messages = container.querySelectorAll(".msg");
+      const latest = messages[messages.length - 1];
+      if (latest) {
+        const top =
+          latest.getBoundingClientRect().top -
+          container.getBoundingClientRect().top +
+          container.scrollTop;
+        container.scrollTop = Math.max(0, top - 8);
+      }
+    } else {
+      container.scrollTop = container.scrollHeight;
+    }
   }
 
-  function setBusy(busy) {
+  function updateComposerScopeHint() {
+    const hint = $("completion-scope-hint");
+    if (hint) hint.hidden = ($("mode")?.value || "") !== "complete";
+  }
+
+  function setBusy(busy, mode) {
     state.busy = Boolean(busy);
+    if (mode) state.busyMode = String(mode);
+    const pending = $("assistant-pending");
+    if (pending) pending.hidden = !state.busy;
+    const pendingMode = $("assistant-pending-mode");
+    if (pendingMode) {
+      pendingMode.textContent = state.busy ? (modeLabels[state.busyMode] || "") : "";
+    }
     const send = $("send");
     if (send) {
       send.disabled = state.busy;
-      send.textContent = state.busy ? "·" : "↑";
+      send.classList.toggle("is-busy", state.busy);
+    }
+    const cancel = $("cancel");
+    if (cancel) {
+      cancel.hidden = !state.busy;
+      const label = uiLanguage === "en" ? "Stop" : "停止";
+      cancel.title = label;
+      cancel.setAttribute("aria-label", label);
     }
     const hint = $("toolbar-hint");
     if (hint) hint.textContent = state.busy ? "处理中…" : "Ctrl+Enter";
@@ -450,10 +647,15 @@
       return;
     }
     const language = "auto";
-    state.messages.push({ role: "user", mode, text: prompt || `（${modeLabels[mode] || mode}当前编辑器代码）` });
+    state.messages.push({
+      role: "user",
+      mode,
+      text: prompt || currentCodeMessage(mode),
+      autoSource: prompt ? "" : mode,
+    });
     renderMessages();
     if (promptNode) promptNode.value = "";
-    setBusy(true);
+    setBusy(true, mode);
     vscode.postMessage({ type: "run", mode, prompt, language, workspace: state.workspace });
   }
 
@@ -540,10 +742,12 @@
   }
 
   function bind() {
+    $("mode")?.addEventListener("change", updateComposerScopeHint);
     document.querySelectorAll("[data-mode]").forEach((button) => {
       button.addEventListener("click", () => {
         const mode = button.dataset.mode;
         if ($("mode")) $("mode").value = mode;
+        updateComposerScopeHint();
         if (mode === "generate") $("prompt")?.focus();
         else run(mode);
       });
@@ -551,7 +755,10 @@
     document.querySelectorAll("[data-action='vivado']").forEach((button) => {
       button.addEventListener("click", () => vscode.postMessage({ type: "openVivado", workspace: state.workspace }));
     });
-    $("theme-toggle")?.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
+    $("theme-toggle")?.addEventListener("click", () => {
+      applyTheme(state.theme === "dark" ? "light" : "dark");
+      vscode.postMessage({ type: "setTheme", theme: state.theme });
+    });
     $("language-toggle")?.addEventListener("click", () => {
       uiLanguage = uiLanguage === "en" ? "zh" : "en";
       try {
@@ -575,20 +782,15 @@
       renderMessages();
     });
     $("send")?.addEventListener("click", () => run($("mode")?.value || "generate"));
+    $("cancel")?.addEventListener("click", () => {
+      if (!state.busy) return;
+      vscode.postMessage({ type: "cancel" });
+    });
     $("prompt")?.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         run($("mode")?.value || "generate");
       }
-    });
-    $("edit-current")?.addEventListener("click", () => {
-      const editor = state.editor;
-      if (!editor?.path) return;
-      vscode.postMessage({
-        type: "editFiles",
-        files: [{ path: editor.path }],
-        workspace: state.workspace,
-      });
     });
     $("workspace-select")?.addEventListener("change", (event) => {
       state.workspace = event.target.value;
@@ -611,11 +813,6 @@
             button.textContent = label;
           }, 1400);
         }
-        return;
-      }
-      if (action === "edit-files") {
-        const files = Array.isArray(message?.sourceFiles) ? message.sourceFiles : [];
-        if (files.length) vscode.postMessage({ type: "editFiles", files, workspace: state.workspace });
         return;
       }
       if (action === "workspace") {
@@ -644,8 +841,24 @@
   window.addEventListener("message", (event) => {
     const message = event.data || {};
     switch (message.type) {
+      case "theme":
+        if (message.value === "dark" || message.value === "light") applyTheme(message.value);
+        break;
+      case "language":
+        if (message.value === "en" || message.value === "zh") {
+          uiLanguage = message.value;
+          try {
+            localStorage.setItem("keryx-agent-language", uiLanguage);
+          } catch (_error) {
+            // Storage can be unavailable in restricted webviews.
+          }
+          applyLanguage();
+          renderMessages();
+        }
+        break;
       case "quickPrompt":
         if ($("mode")) $("mode").value = message.mode || "ask";
+        updateComposerScopeHint();
         if ($("prompt")) {
           $("prompt").value = message.prompt || "";
           $("prompt").focus();
@@ -682,24 +895,75 @@
         setStatus(message.status);
         break;
       case "busy":
-        setBusy(message.busy);
+        setBusy(message.busy, message.mode);
         break;
+      case "stream": {
+        let live = [...state.messages]
+          .reverse()
+          .find((item) => item.role === "assistant" && item.streaming);
+        if (!live) {
+          live = {
+            role: "assistant",
+            mode: message.mode || "ask",
+            streaming: true,
+            text: "",
+            meta: {},
+          };
+          state.messages.push(live);
+          setBusy(true, message.mode || "complete");
+        }
+        if (message.replace) {
+          live.text = String(message.text || "");
+        } else {
+          live.text = String(live.text || "") + String(message.text || "");
+        }
+        renderMessages();
+        break;
+      }
       case "result":
+        state.messages = state.messages.filter(
+          (item) => !(item.role === "assistant" && item.streaming)
+        );
         state.messages.push({
           role: "assistant",
           mode: message.mode,
           data: message.data,
           meta: message.meta,
           sourceFiles: message.sourceFiles,
+          contextScope: message.contextScope,
+          selectionLabel: message.selectionLabel,
+          requestPrompt: message.requestPrompt,
         });
         setBusy(false);
-        renderMessages();
+        renderMessages({ scrollToLatestStart: true });
+        if (message.mode === "explain") playExplainSound();
         break;
       case "error":
+        state.messages = state.messages.filter(
+          (item) => !(item.role === "assistant" && item.streaming)
+        );
         state.messages.push({ role: "assistant", mode: message.mode, error: message.error });
         setBusy(false);
         renderMessages();
         break;
+      case "cancelled": {
+        const live = [...state.messages]
+          .reverse()
+          .find((item) => item.role === "assistant" && item.streaming);
+        if (live) {
+          live.streaming = false;
+          live.cancelled = true;
+        } else {
+          state.messages.push({
+            role: "assistant",
+            mode: message.mode,
+            error: uiLanguage === "en" ? "Request cancelled." : "请求已取消。",
+          });
+        }
+        setBusy(false);
+        renderMessages();
+        break;
+      }
     }
   });
 

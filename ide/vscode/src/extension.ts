@@ -1,15 +1,28 @@
 import * as fs from "node:fs";
-import { spawn } from "node:child_process";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { notifyError, notifyInfo, notifyWarning } from "./uiI18n";
 import { SymbolContextController, type SymbolApi } from "./symbolContext";
-import { KeryxEditArea, type EditSourceFile } from "./editArea";
-import { registerQuickChat } from "./quickChat";
+import { registerQuickChat, type QuickRewritePayload } from "./quickChat";
 
 function uiText(zh: string, en: string): string {
   const language = vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh");
   return language === "en" ? en : zh;
+}
+
+let apiToken = "";
+let apiTokenReady: Promise<void> = Promise.resolve();
+let extensionOutput: vscode.OutputChannel | undefined;
+let activeKeryxBusyStatusBar: vscode.StatusBarItem | undefined;
+
+type KeryxTheme = "dark" | "light";
+let currentKeryxTheme: KeryxTheme = "dark";
+let currentKeryxLanguage: "zh" | "en" = "zh";
+let activeSymbolContext: SymbolContextController | undefined;
+
+async function ensureApiToken(): Promise<string> {
+  await apiTokenReady;
+  return apiToken;
 }
 
 type Language = "python" | "java" | "javascript" | "cpp" | "verilog";
@@ -22,6 +35,24 @@ interface ApiMeta {
   warnings: string[];
   fallback: boolean;
   requested_provider: string;
+  context?: {
+    vivado?: {
+      included?: boolean;
+      elapsed_ms?: number;
+      report_cache_hit?: boolean;
+      analysis_ms?: number;
+      ranking_ms?: number;
+      max_chars?: number;
+      used_chars?: number;
+      truncated?: boolean;
+      reason?: string;
+    };
+    workspace?: {
+      included?: boolean;
+      elapsed_ms?: number;
+      max_chars?: number;
+    };
+  };
 }
 
 interface ApiEnvelope<T> {
@@ -59,6 +90,16 @@ interface IndexData {
   call_edges?: number;
   embedding: Record<string, unknown>;
   files_indexed: string[];
+}
+
+interface VivadoContextData {
+  used_chars: number;
+  truncated: boolean;
+  retrieval?: {
+    cache_hit?: boolean;
+    analysis_ms?: number;
+    ranking_ms?: number;
+  };
 }
 
 interface CompletionData {
@@ -143,6 +184,13 @@ interface DiagnoseData {
   error_path: Array<{ title: string; detail: string; evidence: string }>;
   fixes: string[];
   example: { before: string; after: string } | null;
+  example_files?: Array<{
+    file: string;
+    function: string;
+    line: number;
+    before: string;
+    after: string;
+  }>;
   beginner_tip: string;
   verification: string[];
   checklist: string[];
@@ -253,6 +301,147 @@ class KeryxClient {
     return this.request<T>("POST", path, body, timeoutMs, signal);
   }
 
+  async stream(
+    path: string,
+    body: unknown,
+    onEvent: (event: string, payload: any) => void,
+    timeoutMs = 120000,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const url = `${this.endpoint.replace(/\/+$/, "")}${path}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    let response: Response;
+    try {
+      const uiLanguage = vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (uiLanguage === "en") headers["X-Keryx-UI-Language"] = "en";
+      const token = await ensureApiToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      cleanup();
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error(uiText("Keryx 请求已取消或超时。", "Keryx request was cancelled or timed out."));
+      }
+      throw new Error(
+        uiText(
+          `无法连接 Keryx 后端（${this.endpoint}）。请在项目根目录运行 ./start.sh（Windows 用 start.bat），或激活环境后运行 python -m uvicorn app.main:app。`,
+          `Cannot connect to the Keryx backend (${this.endpoint}). Start it with ./start.sh (start.bat on Windows), or run python -m uvicorn app.main:app after activating the environment.`
+        )
+      );
+    }
+    if (!response.ok) {
+      const text = await response.text();
+      cleanup();
+      let payload: any = undefined;
+      try {
+        payload = text ? JSON.parse(text) : undefined;
+      } catch (_error) {
+        payload = undefined;
+      }
+      const detail = payload?.error?.message || payload?.detail || `HTTP ${response.status}`;
+      throw new Error(Array.isArray(detail) ? JSON.stringify(detail) : String(detail));
+    }
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("text/event-stream")) {
+      let payload: any = undefined;
+      try {
+        payload = await response.json();
+      } catch (_error) {
+        payload = undefined;
+      }
+      cleanup();
+      if (!payload || payload.ok === false) {
+        throw new Error(payload?.error?.message || "后端返回了无法识别的响应。");
+      }
+      onEvent("result", payload);
+      return;
+    }
+    if (!response.body) {
+      cleanup();
+      throw new Error("后端没有返回可读取的流。");
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let eventName = "message";
+    let dataLines: string[] = [];
+    const dispatch = () => {
+      if (!dataLines.length) {
+        eventName = "message";
+        return;
+      }
+      const raw = dataLines.join("\n");
+      dataLines = [];
+      const name = eventName || "message";
+      eventName = "message";
+      let payload: any = raw;
+      try {
+        payload = JSON.parse(raw);
+      } catch (_error) {
+        // Keep the raw text for a diagnostic event.
+      }
+      onEvent(name, payload);
+    };
+    const processLine = (line: string) => {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        let data = line.slice(5);
+        if (data.startsWith(" ")) data = data.slice(1);
+        dataLines.push(data);
+      } else if (line === "") {
+        dispatch();
+      }
+    };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf("\n");
+        while (newline >= 0) {
+          const line = buffer.slice(0, newline).replace(/\r$/, "");
+          buffer = buffer.slice(newline + 1);
+          processLine(line);
+          newline = buffer.indexOf("\n");
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer) {
+        for (const line of buffer.split("\n")) processLine(line.replace(/\r$/, ""));
+      }
+      if (dataLines.length) dispatch();
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new Error(uiText("Keryx 请求已取消或超时。", "Keryx request was cancelled or timed out."));
+      }
+      throw error;
+    } finally {
+      cleanup();
+      try {
+        await reader.cancel();
+      } catch (_error) {
+        // The stream may already be closed.
+      }
+    }
+  }
+
   private async request<T>(
     method: string,
     path: string,
@@ -275,6 +464,8 @@ class KeryxClient {
       const headers: Record<string, string> = {};
       if (body !== undefined) headers["Content-Type"] = "application/json";
       if (uiLanguage === "en") headers["X-Keryx-UI-Language"] = "en";
+      const token = await ensureApiToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
       response = await fetch(url, {
         method,
         headers: Object.keys(headers).length ? headers : undefined,
@@ -363,17 +554,33 @@ function keryxFrameHtml(url: string): string {
       if (event.origin !== ${JSON.stringify(origin)}) return;
       const message = event.data || {};
       if (message.source !== "keryx-web") return;
-      if (message.type === "editWorkspace") {
-        vscode.postMessage({
-          type: "editWorkspace",
-          sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
-          files: Array.isArray(message.files) ? message.files : [],
-        });
-      } else if (message.type === "runTests") {
-        vscode.postMessage({
-          type: "runTests",
-          sessionId: typeof message.sessionId === "string" ? message.sessionId : "",
-        });
+      if (message.type === "selectWorkspace") {
+        vscode.postMessage({ type: "selectWorkspace" });
+      } else if (message.type === "loadCurrentWorkspace") {
+        vscode.postMessage({ type: "loadCurrentWorkspace" });
+      } else if (message.type === "workspaceCleared") {
+        vscode.postMessage({ type: "workspaceCleared" });
+      } else if (message.type === "theme") {
+        vscode.postMessage({ type: "theme", value: message.value });
+      } else if (message.type === "language") {
+        vscode.postMessage({ type: "language", value: message.value });
+      }
+    });
+    window.addEventListener("message", (event) => {
+      const message = event.data || {};
+      if (
+        !message ||
+        (message.type !== "theme" && message.type !== "language") ||
+        message.source === "keryx-web"
+      ) {
+        return;
+      }
+      const frame = document.getElementById("keryx-frame");
+      if (frame && frame.contentWindow) {
+        frame.contentWindow.postMessage(
+          { source: "keryx-host", type: message.type, value: message.value },
+          ${JSON.stringify(origin)}
+        );
       }
     });
   </script>
@@ -384,12 +591,61 @@ function keryxFrameHtml(url: string): string {
 class KeryxWorkbenchPanel {
   private panel: vscode.WebviewPanel | undefined;
   private currentUrl = "";
+  private workspaceRoot = "";
+  private loadedWorkspaceRoot = "";
+  private loadedSessionId = "";
+
+  setWorkspace(root: string): void {
+    this.workspaceRoot = root || "";
+  }
+
+  selectedWorkspace(): string {
+    return this.workspaceRoot;
+  }
+
+  markWorkspaceLoaded(root: string, sessionId: string): void {
+    this.loadedWorkspaceRoot = root || "";
+    this.loadedSessionId = sessionId || "";
+  }
+
+  clearLoadedWorkspace(): void {
+    this.loadedWorkspaceRoot = "";
+    this.loadedSessionId = "";
+  }
+
+  isWorkspaceLoaded(root: string): boolean {
+    if (!this.panel || !this.loadedWorkspaceRoot || !this.loadedSessionId || !root) {
+      return false;
+    }
+    try {
+      return path.resolve(this.loadedWorkspaceRoot) === path.resolve(root);
+    } catch {
+      return this.loadedWorkspaceRoot === root;
+    }
+  }
+
+  reveal(): void {
+    this.panel?.reveal(vscode.ViewColumn.Active, false);
+  }
+
+  applyTheme(theme: string): void {
+    this.currentUrl = withKeryxUiQuery(this.currentUrl);
+    void this.panel?.webview.postMessage({ type: "theme", value: theme });
+  }
+
+  applyLanguage(language: string): void {
+    this.currentUrl = withKeryxUiQuery(this.currentUrl);
+    void this.panel?.webview.postMessage({
+      type: "language",
+      value: language === "en" ? "en" : "zh",
+    });
+  }
 
   open(url: string, title = "Keryx"): void {
-    this.currentUrl = url;
+    this.currentUrl = withKeryxUiQuery(url);
     if (this.panel) {
       this.panel.title = title;
-      this.panel.webview.html = keryxFrameHtml(url);
+      this.panel.webview.html = keryxFrameHtml(this.currentUrl);
       this.panel.reveal(vscode.ViewColumn.Active, false);
       return;
     }
@@ -403,18 +659,25 @@ class KeryxWorkbenchPanel {
         localResourceRoots: [],
       }
     );
-    this.panel.webview.html = keryxFrameHtml(url);
+    this.panel.webview.html = keryxFrameHtml(this.currentUrl);
     this.panel.webview.onDidReceiveMessage((message: Record<string, unknown>) => {
       if (!message) return;
-      if (message.type === "editWorkspace") {
-        void vscode.commands.executeCommand("keryx.editWorkspace", message);
-      } else if (message.type === "runTests") {
-        void vscode.commands.executeCommand("keryx.runProjectTestsForSession", message.sessionId);
+      if (message.type === "selectWorkspace") {
+        void chooseWorkspaceAndLoad();
+      } else if (message.type === "loadCurrentWorkspace") {
+        void loadCurrentWorkspaceFromPanel();
+      } else if (message.type === "workspaceCleared") {
+        activeWorkbenchPanel?.clearLoadedWorkspace();
+      } else if (message.type === "theme") {
+        setKeryxThemeFromUi(String(message.value || ""));
+      } else if (message.type === "language") {
+        setKeryxLanguageFromUi(String(message.value || ""));
       }
     });
     this.panel.onDidDispose(
       () => {
         this.panel = undefined;
+        this.clearLoadedWorkspace();
       },
       undefined,
       []
@@ -423,6 +686,7 @@ class KeryxWorkbenchPanel {
 
   reload(): void {
     if (this.panel && this.currentUrl) {
+      this.currentUrl = withKeryxUiQuery(this.currentUrl);
       this.panel.webview.html = keryxFrameHtml(this.currentUrl);
     }
   }
@@ -434,6 +698,8 @@ class KeryxAgentSession {
   private ready = false;
   private pendingRun: Record<string, unknown> | undefined;
   private pendingQuickPrompt: { mode: string; prompt: string } | undefined;
+  private readyTimer: ReturnType<typeof setTimeout> | undefined;
+  private activeAbort: AbortController | undefined;
 
   constructor(
     private readonly webview: vscode.Webview,
@@ -445,8 +711,11 @@ class KeryxAgentSession {
   html(): string {
     const media = vscode.Uri.joinPath(this.extensionUri, "media");
     const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-    const css = this.webview.asWebviewUri(vscode.Uri.joinPath(media, "agent.css")).toString();
-    const js = this.webview.asWebviewUri(vscode.Uri.joinPath(media, "agent.js")).toString();
+    const cssPath = path.join(media.fsPath, "agent.css");
+    const jsPath = path.join(media.fsPath, "agent.js");
+    const cacheKey = `${Math.trunc(fs.statSync(cssPath).mtimeMs)}-${Math.trunc(fs.statSync(jsPath).mtimeMs)}`;
+    const css = `${this.webview.asWebviewUri(vscode.Uri.file(cssPath)).toString()}?v=${cacheKey}`;
+    const js = `${this.webview.asWebviewUri(vscode.Uri.file(jsPath)).toString()}?v=${cacheKey}`;
     const assistantIcon = this.webview
       .asWebviewUri(vscode.Uri.joinPath(media, "keryx-assistant.png"))
       .toString();
@@ -476,11 +745,47 @@ class KeryxAgentSession {
     this.initialMessages = Array.isArray(messages) ? messages : [];
   }
 
+  isReady(): boolean {
+    return this.ready;
+  }
+
+  clearPendingRun(): void {
+    this.pendingRun = undefined;
+    this.clearReadyTimer();
+  }
+
+  private clearReadyTimer(): void {
+    if (this.readyTimer) {
+      clearTimeout(this.readyTimer);
+      this.readyTimer = undefined;
+    }
+  }
+
+  private postBusy(mode: string, busy: boolean): void {
+    void this.webview.postMessage({ type: "busy", busy, mode });
+  }
+
   runWhenReady(message: Record<string, unknown>): void {
     if (this.ready) {
       void this.runAgent(message);
-    } else {
-      this.pendingRun = message;
+      return;
+    }
+    this.pendingRun = message;
+    if (!this.readyTimer) {
+      this.readyTimer = setTimeout(() => {
+        this.readyTimer = undefined;
+        if (!this.ready && this.pendingRun) {
+          this.output.appendLine(
+            "[quick] assistant webview is not ready; the request is still queued."
+          );
+          void vscode.window.showWarningMessage(
+            uiText(
+              "Keryx：助手侧栏还没有加载完成。请打开 Keryx 侧栏，或执行 Developer: Reload Window 后重试。",
+              "Keryx: the assistant sidebar has not finished loading. Open the Keryx sidebar or run Developer: Reload Window and try again."
+            )
+          );
+        }
+      }, 5000);
     }
   }
 
@@ -556,10 +861,15 @@ class KeryxAgentSession {
   }
 
   private currentTheme(): "dark" | "light" {
-    const kind = vscode.window.activeColorTheme.kind;
-    return kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight
-      ? "light"
-      : "dark";
+    return currentKeryxTheme;
+  }
+
+  applyTheme(theme: string): void {
+    void this.webview.postMessage({ type: "theme", value: theme === "light" ? "light" : "dark" });
+  }
+
+  applyLanguage(language: string): void {
+    void this.webview.postMessage({ type: "language", value: language === "en" ? "en" : "zh" });
   }
 
   async sendInit(): Promise<void> {
@@ -588,6 +898,7 @@ class KeryxAgentSession {
       await this.sendInit();
       if (type === "ready") {
         this.ready = true;
+        this.clearReadyTimer();
         const pending = this.pendingRun;
         this.pendingRun = undefined;
         if (pending) await this.runAgent(pending);
@@ -603,14 +914,14 @@ class KeryxAgentSession {
       }
     } else if (type === "selectWorkspace") {
       this.selectedWorkspace = String(message.workspace || "");
+    } else if (type === "setTheme") {
+      setKeryxThemeFromUi(String(message.theme || ""));
     } else if (type === "run") {
       await this.runAgent(message);
+    } else if (type === "cancel") {
+      this.activeAbort?.abort();
     } else if (type === "setUiLanguage") {
-      const language = String(message.language || "").toLowerCase() === "en" ? "en" : "zh";
-      await vscode.workspace
-        .getConfiguration("keryx")
-        .update("uiLanguage", language, vscode.ConfigurationTarget.Global);
-      await this.sendInit();
+      setKeryxLanguageFromUi(String(message.language || ""));
     } else if (type === "copyCode") {
       const code = String(message.code || "");
       if (code) {
@@ -624,16 +935,9 @@ class KeryxAgentSession {
       const code = String(message.code || "");
       if (code) await openNewDocument(code, String(message.language || "python"));
     } else if (type === "openFull") {
-      this.openFull(String(message.workspace || this.currentWorkspace()), String(message.mode || ""));
+      void this.openFull(String(message.workspace || this.currentWorkspace()), String(message.mode || ""));
     } else if (type === "openVivado") {
       await this.openVivado(String(message.workspace || this.currentWorkspace()));
-    } else if (type === "editWorkspace") {
-      await vscode.commands.executeCommand("keryx.editWorkspace", message);
-    } else if (type === "editFiles") {
-      const files = Array.isArray(message.files) ? message.files : [];
-      if (files.length) {
-        await vscode.commands.executeCommand("keryx.editFiles", files);
-      }
     }
   }
 
@@ -645,12 +949,13 @@ class KeryxAgentSession {
     const workspace = String(message.workspace || this.currentWorkspace());
     const editor = currentCodeSource();
     const activeLanguage = editor ? mapLanguage(editor.document.languageId) : undefined;
-    const requiresCode = ["review", "explain", "tests", "docs"].includes(mode);
+    const requiresCode = ["review", "explain", "tests", "docs", "complete"].includes(mode);
+    const generateStyle = mode === "generate" || mode === "rewrite";
     if (requiresCode && (!editor || !activeLanguage)) {
       this.postError(mode, "当前编辑器没有受支持的代码文件。请打开 Python/Java/JavaScript/C++/Verilog 文件，或切换到工作区布局。");
       return;
     }
-    if (mode === "generate" && !prompt.trim()) {
+    if (generateStyle && !prompt.trim()) {
       this.postError(mode, "请先描述要生成什么。");
       return;
     }
@@ -662,12 +967,26 @@ class KeryxAgentSession {
       this.postError(mode, "请先输入问题。");
       return;
     }
-    const target = requiresCode && editor && activeLanguage ? getCodeTarget(editor) : undefined;
-    const language = mode === "generate" ? requestedLanguage : providedLanguage || activeLanguage || requestedLanguage;
-    const xprPath = await this.findXpr(workspace);
+    const target = requiresCode && editor && activeLanguage && mode !== "complete" ? getCodeTarget(editor) : undefined;
+    const language = generateStyle
+      ? requestedLanguage
+      : providedLanguage || activeLanguage || requestedLanguage;
+    const wantsVivado =
+      (generateStyle && shouldIncludeVivadoContext(language, prompt)) ||
+      (mode === "review" && shouldIncludeVivadoContext(language, ""));
+    const xprPath = wantsVivado ? await this.findXpr(workspace) : undefined;
     const selection = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
     const fullText = editor ? editor.document.getText() : "";
     const providedCode = typeof message.code === "string" ? message.code : undefined;
+    const suppliedScope = typeof message.contextScope === "string" ? message.contextScope : "";
+    const contextScope =
+      suppliedScope ||
+      (selection && selection.trim() === fullText.trim()
+        ? "file"
+        : selection
+          ? "selection"
+          : "prompt");
+    const selectionLabel = typeof message.selectionLabel === "string" ? message.selectionLabel : "";
     const diagnosisCode =
       providedCode ??
       (fullText.length <= 20000 ? fullText : selection);
@@ -678,15 +997,21 @@ class KeryxAgentSession {
     }
     const requestContext = { ...(editor ? fileContextFields(editor) : {}), ...providedContext };
     const client = new KeryxClient(getEndpoint());
+    const abort = new AbortController();
+    this.activeAbort = abort;
     let locatedCode = "";
     let locatedFiles: Array<Record<string, string>> = [];
+    this.postBusy(mode, true);
+    showKeryxBusy(mode);
     try {
       if (mode === "diagnose" && prompt.trim()) {
         try {
-          const located = await client.post<LocateData>("/api/diagnose/locate", {
-            error: prompt,
-            root: workspace,
-          });
+          const located = await client.post<LocateData>(
+            "/api/diagnose/locate",
+            { error: prompt, root: workspace },
+            120000,
+            abort.signal
+          );
           locatedCode = String(located.data.combined_code || "");
           for (const file of located.data.files || []) {
             const filePath = String(file.display_path || file.path || "").trim();
@@ -707,47 +1032,77 @@ class KeryxAgentSession {
       }
       const body: Record<string, unknown> = {};
       let payload: ApiEnvelope<unknown>;
-      if (mode === "generate") {
-        body.prompt = prompt;
+      if (mode === "complete") {
+        if (!editor) return;
+        const active = editor.selection.active;
+        const fullText = editor.document.getText();
+        const prefix = editor.document
+          .getText(new vscode.Range(new vscode.Position(0, 0), active))
+          .slice(-12000);
+        const suffix = editor.document
+          .getText(
+            new vscode.Range(active, editor.document.positionAt(fullText.length))
+          )
+          .slice(0, 2000);
+        body.prefix = prefix;
+        body.suffix = suffix;
         body.language = language;
-        body.context = selection;
+        Object.assign(body, requestContext);
+        const sourceFiles = this.sourceFilesFor("complete", message, editor, workspace);
+        await this.runCompletionStream(client, body, sourceFiles, abort.signal);
+        return;
+      } else if (generateStyle) {
+        const rewriteScopeNote =
+          mode === "rewrite" && contextScope !== "file"
+            ? "只输出当前选区需要的替换代码（以及必要的新增辅助函数），不要重写整个文件。"
+            : "";
+        body.prompt = rewriteScopeNote ? `${prompt}\n\n${rewriteScopeNote}` : prompt;
+        body.language = language;
+        body.context = mode === "rewrite" ? providedCode ?? selection : selection;
         Object.assign(body, requestContext);
         if (xprPath) body.xpr_path = xprPath;
-        payload = await withProgress("Keryx 正在生成代码……", () => client.post<unknown>("/api/generate", body));
+        payload = await withProgress(
+          mode === "rewrite" ? "Keryx 正在改写代码……" : "Keryx 正在生成代码……",
+          () => client.post<unknown>("/api/generate", body, 120000, abort.signal)
+        );
       } else if (mode === "review") {
         body.code = target?.code || "";
         body.language = language;
         Object.assign(body, requestContext);
         if (xprPath) body.xpr_path = xprPath;
-        payload = await withProgress("Keryx 正在审查代码……", () => client.post<unknown>("/api/review", body));
+        payload = await withProgress("Keryx 正在审查代码……", () => client.post<unknown>("/api/review", body, 120000, abort.signal));
       } else if (mode === "explain") {
         body.code = target?.code || "";
         body.language = language;
         Object.assign(body, requestContext);
-        payload = await withProgress("Keryx 正在解释代码……", () => client.post<unknown>("/api/explain", body));
+        payload = await withProgress("Keryx 正在解释代码……", () => client.post<unknown>("/api/explain", body, 120000, abort.signal));
       } else if (mode === "tests") {
         body.code = target?.code || "";
         body.language = language;
         body.requirement = prompt;
         Object.assign(body, requestContext);
-        payload = await withProgress("Keryx 正在生成测试……", () => client.post<unknown>("/api/tests", body));
+        payload = await withProgress("Keryx 正在生成测试……", () => client.post<unknown>("/api/tests", body, 120000, abort.signal));
       } else if (mode === "docs") {
         body.code = target?.code || "";
         body.language = language;
         Object.assign(body, requestContext);
-        payload = await withProgress("Keryx 正在生成文档……", () => client.post<unknown>("/api/docs", body));
+        payload = await withProgress("Keryx 正在生成文档……", () => client.post<unknown>("/api/docs", body, 120000, abort.signal));
       } else if (mode === "ask") {
         body.question = prompt;
         body.code = diagnosisCode;
         body.language = language;
         Object.assign(body, requestContext);
-        payload = await withProgress("Keryx 正在回答……", () => client.post<unknown>("/api/ask", body));
+        const sourceFiles = locatedFiles.length
+          ? locatedFiles
+          : this.sourceFilesFor("ask", message, editor, workspace);
+        await this.runAskStream(client, body, sourceFiles, abort.signal);
+        return;
       } else if (mode === "diagnose") {
         body.error = prompt;
         body.code = locatedCode || diagnosisCode;
         body.language = language;
         Object.assign(body, requestContext);
-        payload = await withProgress("Keryx 正在诊断错误……", () => client.post<unknown>("/api/diagnose", body));
+        payload = await withProgress("Keryx 正在诊断错误……", () => client.post<unknown>("/api/diagnose", body, 120000, abort.signal));
       } else {
         this.postError(mode, "不支持的 Keryx 操作。");
         return;
@@ -759,13 +1114,108 @@ class KeryxAgentSession {
         mode,
         data: payload.data,
         meta: payload.meta,
+        contextScope,
+        selectionLabel,
+        requestPrompt: mode === "rewrite" ? prompt : "",
         sourceFiles: locatedFiles.length
           ? locatedFiles
           : this.sourceFilesFor(mode, message, editor, workspace),
       });
     } catch (error) {
-      this.output.appendLine(`[agent-${mode}] ${errorMessage(error)}`);
-      this.postError(mode, errorMessage(error));
+      if (abort.signal.aborted) {
+        this.output.appendLine(`[agent-${mode}] cancelled`);
+        void this.webview.postMessage({ type: "cancelled", mode });
+      } else {
+        this.output.appendLine(`[agent-${mode}] ${errorMessage(error)}`);
+        this.postError(mode, errorMessage(error));
+      }
+    } finally {
+      if (this.activeAbort === abort) this.activeAbort = undefined;
+      hideKeryxBusy();
+      this.postBusy(mode, false);
+    }
+  }
+
+  private async runAskStream(
+    client: KeryxClient,
+    body: Record<string, unknown>,
+    sourceFiles: Array<Record<string, string>>,
+    signal: AbortSignal
+  ): Promise<void> {
+    let receivedResult = false;
+    await client.stream(
+      "/api/ask/stream",
+      body,
+      (event, payload) => {
+        if (event === "delta") {
+          void this.webview.postMessage({
+            type: "stream",
+            mode: "ask",
+            text: String(payload?.text || ""),
+          });
+        } else if (event === "result") {
+          const meta = (payload?.meta || {}) as ApiMeta;
+          logMeta(this.output, meta, "agent-ask");
+          warnIfFallback(meta);
+          receivedResult = true;
+          void this.webview.postMessage({
+            type: "result",
+            mode: "ask",
+            data: payload?.data,
+            meta,
+            sourceFiles,
+          });
+        } else if (event === "error") {
+          throw new Error(String(payload?.message || "流式回答失败。"));
+        }
+      },
+      120000,
+      signal
+    );
+    if (!receivedResult) {
+      throw new Error("流式回答没有返回最终结果。");
+    }
+  }
+
+  private async runCompletionStream(
+    client: KeryxClient,
+    body: Record<string, unknown>,
+    sourceFiles: Array<Record<string, string>>,
+    signal: AbortSignal
+  ): Promise<void> {
+    let receivedResult = false;
+    await client.stream(
+      "/api/completion/stream",
+      body,
+      (event, payload) => {
+        if (event === "delta" || event === "replace") {
+          void this.webview.postMessage({
+            type: "stream",
+            mode: "complete",
+            text: String(payload?.text || ""),
+            replace: event === "replace",
+          });
+        } else if (event === "result") {
+          const meta = (payload?.meta || {}) as ApiMeta;
+          logMeta(this.output, meta, "agent-complete");
+          warnIfFallback(meta);
+          receivedResult = true;
+          void this.webview.postMessage({
+            type: "result",
+            mode: "complete",
+            data: payload?.data,
+            meta,
+            sourceFiles,
+          });
+        } else if (event === "error") {
+          throw new Error(String(payload?.message || "流式补全失败。"));
+        }
+      },
+      120000,
+      signal
+    );
+    if (!receivedResult) {
+      throw new Error("流式补全没有返回最终结果。");
     }
   }
 
@@ -775,7 +1225,7 @@ class KeryxAgentSession {
     editor: CodeSource | undefined,
     workspace: string
   ): Array<Record<string, string>> {
-    if (!["diagnose", "review", "explain", "tests", "docs", "ask"].includes(mode)) return [];
+    if (!["diagnose", "review", "explain", "tests", "docs", "ask", "complete"].includes(mode)) return [];
     const files = new Map<string, Record<string, string>>();
     const add = (uri: vscode.Uri, language: string) => {
       if (uri.scheme !== "file") return;
@@ -825,16 +1275,24 @@ class KeryxAgentSession {
     return findVivadoProject();
   }
 
-  private openFull(workspace: string, mode: string): void {
+  private async openFull(workspace: string, mode: string): Promise<void> {
     const endpoint = getEndpoint().replace(/\/+$/, "");
-    const hash = ["generate", "review", "explain", "tests", "docs", "diagnose"].includes(mode)
-      ? `#${mode}`
+    const view = ["generate", "review", "explain", "tests", "docs", "diagnose"].includes(mode)
+      ? mode
       : "";
     if (!activeWorkbenchPanel) {
       notifyWarning("Keryx：完整工作台面板尚未初始化。");
       return;
     }
-    activeWorkbenchPanel.open(`${endpoint}/?sidebar=open${hash}`, "Keryx · 工作区");
+    activeWorkbenchPanel.setWorkspace(workspace);
+    if (configValue<boolean>("workspaceAutoLoad", true)) {
+      const folder = workspaceFolderForPath(workspace) || (!workspace ? preferredWorkspaceFolder() : undefined);
+      if (folder && (await loadWorkspaceForFolder(folder, view))) {
+        return;
+      }
+    }
+    const hash = view ? `#${view}` : "";
+    activeWorkbenchPanel.open(`${endpoint}/workspace/?sidebar=open${hash}`, "Keryx · 工作区");
   }
 
   private async openVivado(workspace: string): Promise<void> {
@@ -844,7 +1302,7 @@ class KeryxAgentSession {
       this.postError("vivado", "当前工作区没有找到 .xpr 工程。");
       return;
     }
-    const url = `${getEndpoint().replace(/\/+$/, "")}/?vivado=${encodeURIComponent(xpr)}&vivado_run=1&sidebar=open#vivado`;
+    const url = `${getEndpoint().replace(/\/+$/, "")}/workspace/?vivado=${encodeURIComponent(xpr)}&vivado_run=1&sidebar=open#vivado`;
     activeWorkbenchPanel?.open(url, "Keryx · Vivado");
   }
 }
@@ -885,6 +1343,7 @@ class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
   private session: KeryxAgentSession | undefined;
   private pendingDiagnose: Record<string, unknown> | undefined;
   private pendingQuick: { mode: string; prompt: string; workspace: string } | undefined;
+  private pendingRewrite: { payload: QuickRewritePayload; workspace: string } | undefined;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -918,6 +1377,49 @@ class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
     const quick = this.pendingQuick;
     this.pendingQuick = undefined;
     if (quick) this.runQuick(quick.mode, quick.prompt, quick.workspace);
+    const rewrite = this.pendingRewrite;
+    this.pendingRewrite = undefined;
+    if (rewrite) this.runRewrite(rewrite.payload, rewrite.workspace);
+  }
+
+  rewriteRun(payload: QuickRewritePayload, workspace: string): void {
+    if (!this.session) {
+      this.pendingRewrite = { payload, workspace };
+      void vscode.commands.executeCommand("workbench.view.extension.keryx");
+      return;
+    }
+    this.runRewrite(payload, workspace);
+  }
+
+  async rewriteRunWithFallback(payload: QuickRewritePayload, workspace: string): Promise<void> {
+    this.rewriteRun(payload, workspace);
+    const deadline = Date.now() + 3500;
+    while (Date.now() < deadline && !this.session?.isReady()) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (this.session?.isReady()) return;
+    this.pendingRewrite = undefined;
+    this.session?.clearPendingRun();
+    this.output.appendLine("[quick] sidebar not ready after wait; opening rewrite in editor assistant.");
+    activeAssistantPanel?.rewriteRun(payload, workspace);
+  }
+
+  private runRewrite(payload: QuickRewritePayload, workspace: string): void {
+    this.session?.setWorkspace(workspace);
+    this.view?.show(true);
+    this.session?.runWhenReady({
+      type: "run",
+      mode: "rewrite",
+      prompt: payload.instruction,
+      language: payload.language,
+      workspace,
+      root: workspace,
+      file_path: payload.filePath,
+      code: payload.code,
+      contextScope: payload.wholeFile ? "file" : "selection",
+      selectionLabel: payload.scopeLabel,
+      requestPrompt: payload.instruction,
+    });
   }
 
   quickRun(mode: string, prompt: string, workspace: string): void {
@@ -927,6 +1429,31 @@ class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
       return;
     }
     this.runQuick(mode, prompt, workspace);
+  }
+
+  async quickRunWithFallback(
+    mode: string,
+    prompt: string,
+    workspace: string
+  ): Promise<void> {
+    this.quickRun(mode, prompt, workspace);
+    const deadline = Date.now() + 3500;
+    while (Date.now() < deadline && !this.session?.isReady()) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (this.session?.isReady()) return;
+    this.pendingQuick = undefined;
+    this.session?.clearPendingRun();
+    this.output.appendLine(
+      `[quick] sidebar not ready after wait; opening editor assistant for mode=${mode}.`
+    );
+    void vscode.window.showWarningMessage(
+      uiText(
+        "Keryx：助手侧栏未能就绪，已在编辑器中打开 Keryx 助手。",
+        "Keryx: the assistant sidebar did not become ready; opened the Keryx assistant in the editor."
+      )
+    );
+    activeAssistantPanel?.quickRun(mode, prompt, workspace);
   }
 
   private runQuick(mode: string, prompt: string, workspace: string): void {
@@ -972,6 +1499,14 @@ class KeryxAgentViewProvider implements vscode.WebviewViewProvider {
     void vscode.commands.executeCommand("workbench.view.extension.keryx");
   }
 
+  applyTheme(theme: string): void {
+    this.session?.applyTheme(theme);
+  }
+
+  applyLanguage(language: string): void {
+    this.session?.applyLanguage(language);
+  }
+
   refresh(): void {
     void this.session?.sendInit();
   }
@@ -1011,6 +1546,14 @@ class KeryxAssistantPanel {
     this.session?.sendEditor();
   }
 
+  applyTheme(theme: string): void {
+    this.session?.applyTheme(theme);
+  }
+
+  applyLanguage(language: string): void {
+    this.session?.applyLanguage(language);
+  }
+
   open(messages: unknown[], workspace: string): void {
     if (!this.panel) {
       this.panel = vscode.window.createWebviewPanel(
@@ -1037,6 +1580,67 @@ class KeryxAssistantPanel {
     this.session?.setWorkspace(workspace);
     this.session?.setMessages(Array.isArray(messages) ? messages : []);
     void this.session?.sendInit();
+  }
+
+  rewriteRun(payload: QuickRewritePayload, workspace: string): void {
+    if (!this.panel) {
+      this.open([], workspace);
+    } else {
+      this.panel.reveal(vscode.ViewColumn.Active, false);
+      this.session?.setWorkspace(workspace);
+    }
+    this.session?.runWhenReady({
+      type: "run",
+      mode: "rewrite",
+      prompt: payload.instruction,
+      language: payload.language,
+      workspace,
+      root: workspace,
+      file_path: payload.filePath,
+      code: payload.code,
+      contextScope: payload.wholeFile ? "file" : "selection",
+      selectionLabel: payload.scopeLabel,
+      requestPrompt: payload.instruction,
+    });
+  }
+
+  quickRun(mode: string, prompt: string, workspace: string): void {
+    if (!this.panel) {
+      this.open([], workspace);
+    } else {
+      this.panel.reveal(vscode.ViewColumn.Active, false);
+      this.session?.setWorkspace(workspace);
+    }
+    if (mode === "ask") {
+      this.session?.focusQuick("ask", prompt);
+      return;
+    }
+    if (mode === "rewrite") {
+      this.session?.focusQuick("generate", prompt || "按指令改写当前选区：");
+      return;
+    }
+    const runMode =
+      mode === "fix"
+        ? "diagnose"
+        : mode === "test"
+          ? "tests"
+          : mode === "doc"
+            ? "docs"
+            : mode;
+    const runPrompt = mode === "fix" ? currentDiagnosticText() : prompt;
+    if (runMode === "diagnose" && !runPrompt.trim()) {
+      void notifyWarning(
+        "Keryx：当前光标或选区没有诊断信息。请把光标放到错误上再试。"
+      );
+      return;
+    }
+    this.session?.runWhenReady({
+      type: "run",
+      mode: runMode,
+      prompt: runPrompt,
+      language: "auto",
+      workspace,
+    });
   }
 
   diagnose(
@@ -1070,6 +1674,67 @@ class KeryxAssistantPanel {
 let activeWorkbenchPanel: KeryxWorkbenchPanel | undefined;
 let activeWorkbenchView: KeryxAgentViewProvider | undefined;
 let activeAssistantPanel: KeryxAssistantPanel | undefined;
+
+function resolvedKeryxTheme(): KeryxTheme {
+  const setting = vscode.workspace.getConfiguration("keryx").get<string>("uiTheme", "auto");
+  if (setting === "light" || setting === "dark") return setting;
+  const kind = vscode.window.activeColorTheme.kind;
+  return kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight
+    ? "light"
+    : "dark";
+}
+
+function resolvedKeryxLanguage(): "zh" | "en" {
+  return vscode.workspace.getConfiguration("keryx").get<string>("uiLanguage", "zh") === "en"
+    ? "en"
+    : "zh";
+}
+
+function withKeryxUiQuery(url: string): string {
+  if (!url) return url;
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("keryx_theme", currentKeryxTheme);
+    parsed.searchParams.set("keryx_language", currentKeryxLanguage);
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+function broadcastKeryxTheme(): void {
+  activeWorkbenchView?.applyTheme(currentKeryxTheme);
+  activeAssistantPanel?.applyTheme(currentKeryxTheme);
+  activeWorkbenchPanel?.applyTheme(currentKeryxTheme);
+  activeSymbolContext?.applyTheme(currentKeryxTheme);
+}
+
+function setKeryxThemeFromUi(theme: string): void {
+  const normalized: KeryxTheme = theme === "light" ? "light" : "dark";
+  currentKeryxTheme = normalized;
+  broadcastKeryxTheme();
+  void vscode.workspace
+    .getConfiguration("keryx")
+    .update("uiTheme", normalized, vscode.ConfigurationTarget.Global)
+    .then(undefined, () => undefined);
+}
+
+function broadcastKeryxLanguage(language = resolvedKeryxLanguage()): void {
+  activeWorkbenchView?.applyLanguage(language);
+  activeAssistantPanel?.applyLanguage(language);
+  activeWorkbenchPanel?.applyLanguage(language);
+  activeSymbolContext?.applyLanguage(language);
+}
+
+function setKeryxLanguageFromUi(language: string): void {
+  const normalized = String(language || "").toLowerCase() === "en" ? "en" : "zh";
+  currentKeryxLanguage = normalized;
+  broadcastKeryxLanguage(normalized);
+  void vscode.workspace
+    .getConfiguration("keryx")
+    .update("uiLanguage", normalized, vscode.ConfigurationTarget.Global)
+    .then(undefined, () => undefined);
+}
 let lastCodeSource: CodeSource | undefined;
 
 function rememberCodeSource(editor: vscode.TextEditor | undefined): void {
@@ -1081,18 +1746,6 @@ function currentCodeSource(): CodeSource | undefined {
   const active = vscode.window.activeTextEditor;
   if (active) return { document: active.document, selection: active.selection };
   return lastCodeSource && !lastCodeSource.document.isClosed ? lastCodeSource : undefined;
-}
-const workspaceReviewRoots = new Map<string, string>();
-
-async function showStagingRunWarning(): Promise<void> {
-  const action = await notifyWarning(
-    "这是 Keryx 暂存修改稿，不能直接运行。请先点击“将 Keryx 修改载入文件”把修改写回原文件，再重新运行原文件。",
-    { modal: true },
-    "写回修改稿"
-  );
-  if (action === "写回修改稿") {
-    await vscode.commands.executeCommand("keryx.applyEditArea");
-  }
 }
 
 function errorMessage(error: unknown): string {
@@ -1199,6 +1852,15 @@ function logMeta(output: vscode.OutputChannel, meta: ApiMeta, scope: string): vo
   output.appendLine(
     `[${scope}] provider=${meta.provider} model=${meta.model} elapsed=${meta.elapsed_ms}ms fallback=${meta.fallback}`
   );
+  const vivado = meta.context?.vivado;
+  if (vivado) {
+    output.appendLine(
+      `  context: vivado included=${vivado.included ? "yes" : "no"} ` +
+        `elapsed=${vivado.elapsed_ms || 0}ms cache=${vivado.report_cache_hit ? "hit" : "miss"} ` +
+        `analysis=${vivado.analysis_ms || 0}ms ranking=${vivado.ranking_ms || 0}ms ` +
+        `chars=${vivado.used_chars || 0}/${vivado.max_chars || 0}`
+    );
+  }
   for (const warning of meta.warnings || []) {
     output.appendLine(`  warning: ${warning}`);
   }
@@ -1231,6 +1893,16 @@ async function openNewDocument(
   return vscode.window.showTextDocument(document, { preview: false });
 }
 
+function shouldIncludeVivadoContext(
+  language: string | undefined,
+  prompt: string
+): boolean {
+  if (String(language || "").toLowerCase() === "verilog") return true;
+  return /(vivado|verilog|systemverilog|\bxpr\b|\brtl\b|\bfpga\b|\bxdc\b|\bmodule\b|\bport\b|\bsignal\b|\bclock\b|\bproject\b|\btop\b|工程|项目|模块|端口|信号|顶层|约束|时序|时钟|引脚)/i.test(
+    prompt || ""
+  );
+}
+
 async function findVivadoProject(): Promise<string | undefined> {
   try {
     const found = await vscode.workspace.findFiles(
@@ -1241,6 +1913,31 @@ async function findVivadoProject(): Promise<string | undefined> {
     return found[0]?.fsPath;
   } catch {
     return undefined;
+  }
+}
+
+async function warmVivadoContext(output: vscode.OutputChannel): Promise<void> {
+  if (!configValue<boolean>("vivadoContextWarmOnStartup", true)) return;
+  const xprPath = await findVivadoProject();
+  if (!xprPath) return;
+  const client = new KeryxClient(getEndpoint());
+  try {
+    const payload = await client.post<VivadoContextData>(
+      "/api/vivado/context",
+      {
+        xpr_path: xprPath,
+        query: "工程 模块 端口 信号 时钟 约束 top module port signal clock constraint",
+        max_chars: 2500,
+      },
+      120000
+    );
+    const retrieval = payload.data.retrieval || {};
+    output.appendLine(
+      `[vivado-context] warm xpr=${xprPath} used=${payload.data.used_chars} ` +
+        `analysis=${retrieval.analysis_ms || 0}ms ranking=${retrieval.ranking_ms || 0}ms`
+    );
+  } catch (error) {
+    output.appendLine(`[vivado-context] warm ${errorMessage(error)}`);
   }
 }
 
@@ -1260,7 +1957,9 @@ async function runGenerate(output: vscode.OutputChannel): Promise<void> {
     editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
 
   const client = new KeryxClient(getEndpoint());
-  const xprPath = await findVivadoProject();
+  const xprPath = shouldIncludeVivadoContext(language, requirement)
+    ? await findVivadoProject()
+    : undefined;
   const payload = await withProgress("Keryx 正在生成并检查代码……", () =>
     client.post<GenerateData>("/api/generate", {
       prompt: requirement,
@@ -1375,7 +2074,9 @@ async function runReview(output: vscode.OutputChannel, diagnostics: vscode.Diagn
   if (!target) return;
 
   const client = new KeryxClient(getEndpoint());
-  const xprPath = await findVivadoProject();
+  const xprPath = shouldIncludeVivadoContext(language, "")
+    ? await findVivadoProject()
+    : undefined;
   const payload = await withProgress("Keryx 正在审查……", () =>
     client.post<ReviewData>("/api/review", {
       code: target.code,
@@ -1825,8 +2526,12 @@ function isWorkspaceManifest(uri: vscode.Uri): boolean {
   );
 }
 
-function workspaceRelativePath(uri: vscode.Uri): string {
-  return vscode.workspace.asRelativePath(uri, false).replace(/\\/g, "/");
+// Always compute paths against the workspace folder the user explicitly
+// selected for this operation. With overlapping workspace folders,
+// workspace.asRelativePath can otherwise resolve a file against the inner
+// package folder and strip required path prefixes.
+function workspaceRelativePathIn(folder: vscode.WorkspaceFolder, uri: vscode.Uri): string {
+  return path.relative(folder.uri.fsPath, uri.fsPath).replace(/\\/g, "/");
 }
 
 async function chooseWorkspaceFolder(): Promise<vscode.WorkspaceFolder | undefined> {
@@ -1860,7 +2565,7 @@ async function findWorkspaceUris(
     unique.set(uri.fsPath, uri);
   }
   return Array.from(unique.values()).sort((left, right) =>
-    workspaceRelativePath(left).localeCompare(workspaceRelativePath(right))
+    workspaceRelativePathIn(folder, left).localeCompare(workspaceRelativePathIn(folder, right))
   );
 }
 
@@ -1890,7 +2595,7 @@ async function pickWorkspaceUris(
   }
   const openPaths = new Set(collectOpenWorkspaceUris(folder).map((uri) => uri.fsPath));
   const items = candidates.map((uri) => {
-    const relative = workspaceRelativePath(uri);
+    const relative = workspaceRelativePathIn(folder, uri);
     const language = isWorkspaceManifest(uri)
       ? "依赖清单"
       : LANGUAGE_NAMES[workspaceLanguageForPath(uri) || "python"];
@@ -1937,7 +2642,7 @@ async function readWorkspacePayload(
       );
       break;
     }
-    const relative = workspaceRelativePath(uri);
+    const relative = workspaceRelativePathIn(folder, uri);
     if (!relative || relative.startsWith("../")) {
       skipped += 1;
       continue;
@@ -2036,176 +2741,134 @@ function setWorkspaceDiagnostics(
   }
 }
 
-async function openWorkspaceSession(sessionId: string): Promise<void> {
-  const url = `${getEndpoint().replace(/\/+$/, "")}/?workspace=${encodeURIComponent(
+async function openWorkspaceSession(sessionId: string, view = ""): Promise<void> {
+  const safeView = ["generate", "review", "explain", "tests", "docs", "diagnose"].includes(view)
+    ? view
+    : "";
+  const viewQuery = safeView ? `&view=${encodeURIComponent(safeView)}` : "";
+  const hash = safeView ? `#${safeView}` : "#workspace";
+  const url = `${getEndpoint().replace(/\/+$/, "")}/workspace/?workspace=${encodeURIComponent(
     sessionId
-  )}&keryx=${Date.now()}&sidebar=open#workspace`;
+  )}&keryx=${Date.now()}${viewQuery}&sidebar=open${hash}`;
   if (!activeWorkbenchPanel) {
     notifyWarning("Keryx：内置工作台面板尚未初始化。");
     return;
   }
-  activeWorkbenchPanel.open(url, "Keryx · 项目检查");
+  activeWorkbenchPanel.open(url, safeView ? "Keryx · 工作台" : "Keryx · 项目检查");
 }
 
-interface TestPlan {
-  root: string;
-  command: string;
-  args: string[];
-  shell: boolean;
-  label: string;
-}
-
-function detectTestPlan(root: string): TestPlan | undefined {
-  const exists = (name: string) => fs.existsSync(path.join(root, name));
-  const read = (name: string) => {
+function workspaceFolderForPath(root: string): vscode.WorkspaceFolder | undefined {
+  if (!root) return undefined;
+  let target = root;
+  try {
+    target = path.resolve(root);
+  } catch {
+    // Keep the original value for comparison.
+  }
+  return (vscode.workspace.workspaceFolders || []).find((folder) => {
     try {
-      return fs.readFileSync(path.join(root, name), "utf8");
+      return path.resolve(folder.uri.fsPath) === target;
     } catch {
-      return "";
+      return folder.uri.fsPath === root;
     }
-  };
-  if (exists("package.json")) {
-    try {
-      const pkg = JSON.parse(read("package.json"));
-      if (pkg?.scripts?.test) {
-        return {
-          root,
-          command: "npm",
-          args: ["test"],
-          shell: process.platform === "win32",
-          label: "npm test",
-        };
-      }
-    } catch {
-      // Ignore malformed package.json; fall through to other detectors.
-    }
-  }
-  if (exists("pom.xml")) {
-    return { root, command: "mvn", args: ["test"], shell: process.platform === "win32", label: "mvn test" };
-  }
-  if (exists("build.gradle") || exists("build.gradle.kts")) {
-    const wrapper = process.platform === "win32" ? "gradlew.bat" : "./gradlew";
-    return {
-      root,
-      command: exists(process.platform === "win32" ? "gradlew.bat" : "gradlew") ? wrapper : "gradle",
-      args: ["test"],
-      shell: process.platform === "win32",
-      label: "gradle test",
-    };
-  }
-  const python = process.platform === "win32" ? "python" : "python3";
-  const hasTests = exists("tests") || exists("test");
-  const pyproject = read("pyproject.toml");
-  const usesPytest =
-    exists("pytest.ini") ||
-    exists("tox.ini") ||
-    pyproject.includes("[tool.pytest") ||
-    pyproject.includes("pytest");
-  if (usesPytest) {
-    return { root, command: python, args: ["-m", "pytest", "-q"], shell: false, label: `${python} -m pytest -q` };
-  }
-  if (hasTests) {
-    const testDir = exists("tests") ? "tests" : "test";
-    return {
-      root,
-      command: python,
-      args: ["-m", "unittest", "discover", "-s", testDir],
-      shell: false,
-      label: `${python} -m unittest discover -s ${testDir}`,
-    };
-  }
-  return undefined;
+  });
 }
 
-async function runProjectTests(
-  output: vscode.OutputChannel,
-  explicitFolder?: vscode.WorkspaceFolder
-): Promise<void> {
-  const folder =
-    explicitFolder ||
-    (await vscode.window.showWorkspaceFolderPick({
-      placeHolder: uiText("选择要运行测试的 Keryx 工作区", "Choose a Keryx workspace to run tests"),
-    }));
-  if (!folder) return;
-  const root = folder.uri.fsPath;
-  const plan = detectTestPlan(root);
-  if (!plan) {
-    notifyWarning(
+function preferredWorkspaceFolder(): vscode.WorkspaceFolder | undefined {
+  const active = vscode.window.activeTextEditor?.document.uri;
+  if (active) {
+    const owner = vscode.workspace.getWorkspaceFolder(active);
+    if (owner) return owner;
+  }
+  return vscode.workspace.workspaceFolders?.[0];
+}
+
+async function loadWorkspaceForFolder(
+  folder: vscode.WorkspaceFolder,
+  view = ""
+): Promise<boolean> {
+  const output = extensionOutput;
+  if (!output) {
+    notifyWarning("Keryx：无法载入工作区，输出通道尚未初始化。");
+    return false;
+  }
+  if (activeWorkbenchPanel?.isWorkspaceLoaded(folder.uri.fsPath)) {
+    notifyInfo(
       uiText(
-        "Keryx：没有识别到测试配置（package.json 的 test 脚本、tests 目录或 Maven/Gradle）。请在终端手动运行测试。",
-        "Keryx: no test configuration detected (package.json test script, tests directory, or Maven/Gradle). Run tests manually in a terminal."
+        "当前文件夹、文件已载入",
+        "The current folder and files are already loaded."
       )
     );
-    return;
+    activeWorkbenchPanel.reveal();
+    return true;
   }
-  const runTestsLabel = uiText("运行测试", "Run tests");
-  const confirmed = await notifyWarning(
-    uiText(
-      `Keryx 将在本地运行项目测试。\n\n项目：${root}\n命令：${plan.label}\n\n这会执行项目代码，可能产生构建/数据副作用。请确认后运行。`,
-      `Keryx will run project tests locally.\n\nProject: ${root}\nCommand: ${plan.label}\n\nThis executes project code and may cause build/data side effects. Confirm to continue.`
-    ),
-    { modal: true },
-    runTestsLabel
-  );
-  if (confirmed !== runTestsLabel) return;
+  try {
+    const uris = await findWorkspaceUris(folder, 200);
+    if (!uris.length) {
+      notifyWarning("Keryx：当前工作区没有找到受支持的源码或依赖清单。");
+      return false;
+    }
+    const prepared = await withProgress(
+      uiText("Keryx 正在读取项目文件……", "Keryx is reading project files..."),
+      () => readWorkspacePayload(folder, uris, output)
+    );
+    if (!prepared.files.length) {
+      notifyWarning("Keryx：没有读取到可用的项目文件。");
+      return false;
+    }
+    const client = new KeryxClient(getEndpoint());
+    const response = await withProgress(
+      uiText("Keryx 正在载入工作区……", "Keryx is loading the workspace..."),
+      () => client.post<WorkspaceReviewData>("/api/workspace/load", {
+        files: prepared.files,
+        workspace_name: folder.name,
+        workspace_path: folder.uri.fsPath,
+      })
+    );
+    logMeta(output, response.meta, "workspace-load");
+    warnIfFallback(response.meta);
+    const sessionId = response.data.session_id;
+    if (!sessionId) throw new Error("工作区会话缺少 session_id。");
+    activeWorkbenchPanel?.setWorkspace(folder.uri.fsPath);
+    activeWorkbenchPanel?.markWorkspaceLoaded(folder.uri.fsPath, sessionId);
+    await openWorkspaceSession(sessionId, view);
+    output.appendLine(
+      `[workspace-load] root=${folder.uri.fsPath} files=${prepared.files.length} session=${sessionId}`
+    );
+    return true;
+  } catch (error) {
+    output.appendLine(`[workspace-load] failed: ${errorMessage(error)}`);
+    notifyError(`Keryx：载入工作区失败：${errorMessage(error)}`);
+    return false;
+  }
+}
 
-  output.appendLine(`[tests] ${uiText("项目", "project")}: ${root}`);
-  output.appendLine(`[tests] ${uiText("命令", "command")}: ${plan.label}`);
-  console.log(`[Keryx] run project tests ${plan.label} in ${root}`);
-  const result = await new Promise<{ code: number; text: string }>((resolve) => {
-    let text = "";
-    let settled = false;
-    const child = spawn(plan.command, plan.args, {
-      cwd: root,
-      shell: plan.shell,
-      windowsHide: true,
-      env: process.env,
-    });
-    const finish = (code: number) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ code, text });
-    };
-    const timer = setTimeout(() => {
-      text += `\n[Keryx] ${uiText("测试超过 120 秒，已终止。", "Tests exceeded 120 seconds; terminated.")}\n`;
-      output.appendLine(uiText("[tests] 超时，终止测试进程。", "[tests] timeout; test process terminated."));
-      child.kill();
-    }, 120_000);
-    child.stdout?.on("data", (chunk) => {
-      const value = chunk.toString();
-      text += value;
-      output.append(value);
-    });
-    child.stderr?.on("data", (chunk) => {
-      const value = chunk.toString();
-      text += value;
-      output.append(value);
-    });
-    child.on("error", (error) => {
-      text += `\n[Keryx] ${uiText("启动测试失败：", "Failed to start tests: ")}${errorMessage(error)}\n`;
-      finish(-1);
-    });
-    child.on("close", (code) => finish(code ?? -1));
-  });
-  const clean = result.text.trim();
-  output.appendLine(`[tests] ${uiText("退出码", "exit code")}: ${result.code}`);
-  if (result.code === 0) {
-    notifyInfo(uiText("Keryx：项目测试通过。", "Keryx: project tests passed."));
+async function chooseWorkspaceAndLoad(): Promise<void> {
+  const folders = vscode.workspace.workspaceFolders || [];
+  if (!folders.length) {
+    notifyError("Keryx：请先在 VS Code 中打开一个项目文件夹。");
     return;
   }
-  const diagnoseLabel = uiText("用 Keryx 诊断", "Diagnose with Keryx");
-  const action = await notifyWarning(
-    uiText(
-      `Keryx：项目测试失败（退出码 ${result.code}）。完整输出已写入 Keryx 输出面板。`,
-      `Keryx: project tests failed (exit code ${result.code}). Full output is in the Keryx output panel.`
+  // Explicit selection always shows the picker, even when there is only one
+  // workspace folder, so the user can see and confirm what will be loaded.
+  const folder = await vscode.window.showWorkspaceFolderPick({
+    placeHolder: uiText(
+      "Keryx：选择要载入的工作区",
+      "Keryx: Choose a workspace to load"
     ),
-    diagnoseLabel
-  );
-  if (action === diagnoseLabel) {
-    await vscode.commands.executeCommand("workbench.view.extension.keryx");
-    activeWorkbenchView?.quickRun("diagnose", clean.slice(0, 9000), root);
+  });
+  if (!folder) return;
+  await loadWorkspaceForFolder(folder);
+}
+
+async function loadCurrentWorkspaceFromPanel(): Promise<void> {
+  const stored = activeWorkbenchPanel?.selectedWorkspace() || "";
+  const folder = workspaceFolderForPath(stored) || preferredWorkspaceFolder();
+  if (!folder) {
+    notifyError("Keryx：请先在 VS Code 中打开一个项目文件夹。");
+    return;
   }
+  await loadWorkspaceForFolder(folder);
 }
 
 async function runWorkspaceReview(
@@ -2289,6 +2952,8 @@ async function runWorkspaceReview(
   const response = await withProgress("Keryx 正在检查跨文件问题……", () =>
     client.post<WorkspaceReviewData>("/api/workspace/review", {
       files: payload.files,
+      workspace_name: folder.name,
+      workspace_path: folder.uri.fsPath,
     })
   );
   logMeta(output, response.meta, "workspace");
@@ -2313,32 +2978,70 @@ async function runWorkspaceReview(
     `Keryx project check finished: ${projectCount} cross-file issues and ${fileCount} single-file issues. See the Problems panel.`
   );
   const sessionId = response.data.session_id;
-  if (sessionId) workspaceReviewRoots.set(sessionId, folder.uri.fsPath);
   const openBrowser = configValue<boolean>("workspaceOpenBrowser", true);
   if (sessionId && openBrowser) {
+    activeWorkbenchPanel?.markWorkspaceLoaded(folder.uri.fsPath, sessionId);
     await openWorkspaceSession(sessionId);
-    const action = await notifyInfo(
-      uiText(`${message} 已尝试在工作台打开项目结果。`, `${message} The project result was opened in the workbench.`),
-      uiText("运行测试", "Run tests")
+    await notifyInfo(
+      uiText(`${message} 已尝试在工作台打开项目结果。`, `${message} The project result was opened in the workbench.`)
     );
-    if (action === "运行测试") await runProjectTests(output, folder);
   } else if (sessionId) {
+    const openLabel = uiText("打开工作台", "Open workbench");
     const action = await notifyInfo(
       uiText(`${message} 项目结果已生成。`, `${message} Project result generated.`),
-      uiText("打开工作台", "Open workbench"),
-      uiText("运行测试", "Run tests")
+      openLabel
     );
-    if (action === uiText("打开工作台", "Open workbench")) await openWorkspaceSession(sessionId);
-    if (action === uiText("运行测试", "Run tests")) await runProjectTests(output, folder);
+    if (action === openLabel) {
+      activeWorkbenchPanel?.markWorkspaceLoaded(folder.uri.fsPath, sessionId);
+      await openWorkspaceSession(sessionId);
+    }
   } else {
-    const action = await notifyInfo(message, uiText("运行测试", "Run tests"));
-    if (action === uiText("运行测试", "Run tests")) await runProjectTests(output, folder);
+    await notifyInfo(message);
   }
 }
 
 function formatStatus(statusBar: vscode.StatusBarItem, text: string, tooltip: string): void {
   statusBar.text = text;
   statusBar.tooltip = tooltip;
+}
+
+function busyAction(mode: string): string {
+  switch (mode) {
+    case "complete":
+      return uiText("正在补全…", "Completing…");
+    case "generate":
+      return uiText("正在生成代码…", "Generating code…");
+    case "rewrite":
+      return uiText("正在改写代码…", "Rewriting code…");
+    case "review":
+      return uiText("正在审查代码…", "Reviewing code…");
+    case "explain":
+      return uiText("正在解释代码…", "Explaining code…");
+    case "tests":
+      return uiText("正在生成测试…", "Generating tests…");
+    case "docs":
+      return uiText("正在生成文档…", "Generating docs…");
+    case "ask":
+      return uiText("正在回答…", "Answering…");
+    case "diagnose":
+      return uiText("正在诊断错误…", "Diagnosing…");
+    default:
+      return uiText("正在执行…", "Working…");
+  }
+}
+
+function showKeryxBusy(mode: string): void {
+  if (!activeKeryxBusyStatusBar) return;
+  activeKeryxBusyStatusBar.text = `$(sync~spin) Keryx: ${busyAction(mode)}`;
+  activeKeryxBusyStatusBar.tooltip = uiText(
+    "Keryx 正在执行当前操作；完成后会自动恢复。",
+    "Keryx is running the current operation; it will clear when finished."
+  );
+  activeKeryxBusyStatusBar.show();
+}
+
+function hideKeryxBusy(): void {
+  activeKeryxBusyStatusBar?.hide();
 }
 
 async function refreshStatus(
@@ -2369,7 +3072,10 @@ async function refreshStatus(
   }
 }
 
-async function runShowProvider(output: vscode.OutputChannel): Promise<void> {
+async function runShowProvider(
+  output: vscode.OutputChannel,
+  statusBar?: vscode.StatusBarItem
+): Promise<void> {
   const client = new KeryxClient(getEndpoint());
   const payload = await client.get<HealthData>("/api/health", 8000);
   const provider = payload.data.provider === "llm" ? "LLM 已连接" : "离线演示";
@@ -2379,6 +3085,16 @@ async function runShowProvider(output: vscode.OutputChannel): Promise<void> {
     : "FIM 关闭";
   const message = `${payload.data.name} ${payload.data.version} · ${provider} · ${payload.data.model}\n${fimMessage}\n${payload.data.note}`;
   output.appendLine(`[provider] ${message}`);
+  if (statusBar) {
+    const fimNote = fim?.enabled
+      ? `\nFIM=${fim.model || ""} ${fim.available ? uiText("可用", "available") : uiText("未就绪", "not ready")}`
+      : `\nFIM=${uiText("关闭", "off")}`;
+    formatStatus(
+      statusBar,
+      `$(code) Keryx: ${payload.data.provider === "llm" ? "LLM" : uiText("离线", "offline")}`,
+      `${payload.data.note}\nmodel=${payload.data.model}${fimNote}`
+    );
+  }
   notifyInfo(message);
 }
 
@@ -2507,7 +3223,7 @@ async function runVivadoReview(
   if (!xpr) return;
   const endpoint = getEndpoint().replace(/\/+$/, "");
   const flags = mode === "reports" ? "&vivado_run=1&vivado_reports=1" : "&vivado_run=1";
-  const url = `${endpoint}/?vivado=${encodeURIComponent(xpr.fsPath)}${flags}&sidebar=open#vivado`;
+  const url = `${endpoint}/workspace/?vivado=${encodeURIComponent(xpr.fsPath)}${flags}&sidebar=open#vivado`;
   output.appendLine(`[vivado] ${xpr.fsPath} mode=${mode}`);
   if (!activeWorkbenchPanel) {
     notifyWarning("Keryx：内置工作台面板尚未初始化。");
@@ -2528,13 +3244,13 @@ async function runOpenWorkbench(output: vscode.OutputChannel): Promise<void> {
     await vscode.commands.executeCommand("workbench.view.extension.keryx");
   } catch {
     if (activeWorkbenchPanel) {
-      activeWorkbenchPanel.open(`${endpoint}/?sidebar=open`, "Keryx");
+      activeWorkbenchPanel.open(`${endpoint}/workspace/?sidebar=open`, "Keryx");
     } else {
       notifyWarning("Keryx：无法打开内置工作台视图。");
       return;
     }
   }
-  output.appendLine(`[workbench] sidebar ${endpoint}/`);
+  output.appendLine(`[workbench] sidebar ${endpoint}/workspace/`);
 }
 
 async function runOpenWorkbenchPanel(output: vscode.OutputChannel): Promise<void> {
@@ -2543,8 +3259,15 @@ async function runOpenWorkbenchPanel(output: vscode.OutputChannel): Promise<void
     notifyWarning("Keryx：内置工作台面板尚未初始化。");
     return;
   }
-  activeWorkbenchPanel.open(`${endpoint}/?sidebar=open`, "Keryx");
-  output.appendLine(`[workbench] editor ${endpoint}/`);
+  if (configValue<boolean>("workspaceAutoLoad", true)) {
+    const folder = preferredWorkspaceFolder();
+    if (folder && (await loadWorkspaceForFolder(folder))) {
+      output.appendLine(`[workbench] editor auto-loaded ${folder.uri.fsPath}`);
+      return;
+    }
+  }
+  activeWorkbenchPanel.open(`${endpoint}/workspace/?sidebar=open`, "Keryx");
+  output.appendLine(`[workbench] editor ${endpoint}/workspace/`);
 }
 
 const formatChecked = new Set<string>();
@@ -2683,49 +3406,60 @@ async function indexWorkspace(output: vscode.OutputChannel): Promise<void> {
   if (!configValue<boolean>("indexWorkspaceOnStartup", true)) return;
   const folders = vscode.workspace.workspaceFolders || [];
   if (!folders.length) return;
-  const uris = await vscode.workspace.findFiles(INDEX_GLOB, INDEX_EXCLUDE, MAX_INDEX_FILES);
-  const buckets = new Map<string, { files: Array<{ path: string; content: string; language: string }>; total: number }>();
-  for (const uri of uris) {
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
-    if (!folder) continue;
-    const root = folder.uri.fsPath;
-    let bucket = buckets.get(root);
-    if (!bucket) {
-      bucket = { files: [], total: 0 };
-      buckets.set(root, bucket);
+  await vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: uiText("Keryx：正在索引工作区…", "Keryx: indexing workspace…"),
+      cancellable: false,
+    },
+    async (progress) => {
+      const uris = await vscode.workspace.findFiles(INDEX_GLOB, INDEX_EXCLUDE, MAX_INDEX_FILES);
+      const buckets = new Map<string, { files: Array<{ path: string; content: string; language: string }>; total: number }>();
+      for (const [index, uri] of uris.entries()) {
+        progress.report({ message: `${index + 1}/${uris.length}` });
+        const folder = vscode.workspace.getWorkspaceFolder(uri);
+        if (!folder) continue;
+        const root = folder.uri.fsPath;
+        let bucket = buckets.get(root);
+        if (!bucket) {
+          bucket = { files: [], total: 0 };
+          buckets.set(root, bucket);
+        }
+        try {
+          const stat = await vscode.workspace.fs.stat(uri);
+          if (stat.size > MAX_INDEX_FILE_BYTES || bucket.total + stat.size > MAX_INDEX_TOTAL_BYTES) continue;
+          const bytes = await vscode.workspace.fs.readFile(uri);
+          bucket.files.push({
+            path: vscode.workspace.asRelativePath(uri, false).replace(/\\/g, "/"),
+            content: Buffer.from(bytes).toString("utf8"),
+            language: "",
+          });
+          bucket.total += stat.size;
+        } catch {
+          // A file can disappear during an index scan; skip it.
+        }
+      }
+      const client = new KeryxClient(getEndpoint());
+      for (const [root, bucket] of buckets) {
+        if (!bucket.files.length) continue;
+        progress.report({ message: root });
+        try {
+          const payload = await client.post<IndexData>(
+            "/api/index",
+            { root, files: bucket.files, replace: true },
+            90000
+          );
+          output.appendLine(
+            `[index] root=${root} files=${payload.data.files} chunks=${payload.data.chunks} ` +
+              `symbols=${payload.data.symbols} import_edges=${payload.data.import_edges} ` +
+                `call_edges=${payload.data.call_edges || 0}`
+          );
+        } catch (error) {
+          output.appendLine(`[index] root=${root} ${errorMessage(error)}`);
+        }
+      }
     }
-    try {
-      const stat = await vscode.workspace.fs.stat(uri);
-      if (stat.size > MAX_INDEX_FILE_BYTES || bucket.total + stat.size > MAX_INDEX_TOTAL_BYTES) continue;
-      const bytes = await vscode.workspace.fs.readFile(uri);
-      bucket.files.push({
-        path: vscode.workspace.asRelativePath(uri, false).replace(/\\/g, "/"),
-        content: Buffer.from(bytes).toString("utf8"),
-        language: "",
-      });
-      bucket.total += stat.size;
-    } catch {
-      // A file can disappear during an index scan; skip it.
-    }
-  }
-  const client = new KeryxClient(getEndpoint());
-  for (const [root, bucket] of buckets) {
-    if (!bucket.files.length) continue;
-    try {
-      const payload = await client.post<IndexData>(
-        "/api/index",
-        { root, files: bucket.files, replace: true },
-        90000
-      );
-      output.appendLine(
-        `[index] root=${root} files=${payload.data.files} chunks=${payload.data.chunks} ` +
-          `symbols=${payload.data.symbols} import_edges=${payload.data.import_edges} ` +
-            `call_edges=${payload.data.call_edges || 0}`
-      );
-    } catch (error) {
-      output.appendLine(`[index] root=${root} ${errorMessage(error)}`);
-    }
-  }
+  );
 }
 
 async function updateWorkspaceIndex(
@@ -2815,26 +3549,66 @@ function registerTerminalCapture(
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("Keryx");
+  extensionOutput = output;
+  currentKeryxTheme = resolvedKeryxTheme();
+  currentKeryxLanguage = resolvedKeryxLanguage();
+  apiTokenReady = Promise.resolve(context.secrets.get("keryx.apiToken"))
+    .then((value) => {
+      apiToken = String(value || "").trim();
+    })
+    .catch(() => {
+      apiToken = "";
+    });
+  context.subscriptions.push(
+    vscode.commands.registerCommand("keryx.setApiToken", async () => {
+      await apiTokenReady;
+      const value = await vscode.window.showInputBox({
+        prompt: uiText(
+          "输入 Keryx API Token（保存到 VS Code SecretStorage，不写入设置；留空=清除）",
+          "Enter the Keryx API token (stored in VS Code SecretStorage, not settings; empty=clear)"
+        ),
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (value === undefined) return;
+      const token = value.trim();
+      if (!token) {
+        await context.secrets.delete("keryx.apiToken");
+        apiToken = "";
+        notifyInfo(uiText("已清除 Keryx API Token。", "Keryx API token cleared."));
+        return;
+      }
+      await context.secrets.store("keryx.apiToken", token);
+      apiToken = token;
+      notifyInfo(uiText("已保存 Keryx API Token。", "Keryx API token saved."));
+    })
+  );
+  context.subscriptions.push(
+    vscode.commands.registerCommand("keryx.selfTestSetApiToken", async (token: unknown) => {
+      await apiTokenReady;
+      const value = String(token || "").trim();
+      if (value) await context.secrets.store("keryx.apiToken", value);
+      else await context.secrets.delete("keryx.apiToken");
+      apiToken = value;
+      return apiToken;
+    })
+  );
   activeWorkbenchPanel = new KeryxWorkbenchPanel();
   activeAssistantPanel = new KeryxAssistantPanel(context.extensionUri, output);
   activeWorkbenchView = new KeryxAgentViewProvider(context.extensionUri, output);
-  const editArea = new KeryxEditArea(context.extensionUri, output);
   context.subscriptions.push(
-    editArea,
     vscode.window.registerWebviewViewProvider(
       "keryx.workbench",
       activeWorkbenchView,
-      { webviewOptions: { retainContextWhenHidden: true } }
-    ),
-    vscode.window.registerWebviewViewProvider(
-      KeryxEditArea.viewType,
-      editArea,
       { webviewOptions: { retainContextWhenHidden: true } }
     )
   );
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   statusBar.command = "keryx.showProvider";
   statusBar.show();
+  activeKeryxBusyStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
+  activeKeryxBusyStatusBar.hide();
+  context.subscriptions.push(activeKeryxBusyStatusBar);
 
   const diagnostics = vscode.languages.createDiagnosticCollection("keryx");
   const workspaceDiagnostics = vscode.languages.createDiagnosticCollection("keryx-workspace");
@@ -2878,30 +3652,6 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   });
   register("keryx.workspaceReview", () => runWorkspaceReview(output, workspaceDiagnostics));
-  register("keryx.runProjectTests", () => runProjectTests(output));
-  register("keryx.runProjectTestsForSession", async (sessionId) => {
-    const root = workspaceReviewRoots.get(String(sessionId || ""));
-    if (!root) {
-      notifyWarning(
-        uiText(
-          "Keryx：这个网页项目检查无法关联到本地项目根目录。请在 VS Code 中先运行“检查多个文件（跨文件）”。",
-          "Keryx: this web project check cannot be linked to a local project root. Run 'Check multiple files (cross-file)' in VS Code first."
-        )
-      );
-      return;
-    }
-    const folder = vscode.workspace.workspaceFolders?.find((item) => item.uri.fsPath === root);
-    if (!folder) {
-      notifyWarning(
-        uiText(
-          "Keryx：找不到对应的 VS Code 工作区文件夹，无法运行测试。",
-          "Keryx: no matching VS Code workspace folder was found; tests cannot be run."
-        )
-      );
-      return;
-    }
-    await runProjectTests(output, folder);
-  });
   register("keryx.vivadoReview", (target) =>
     runVivadoReview(output, target instanceof vscode.Uri ? target : undefined, "check")
   );
@@ -2909,64 +3659,6 @@ export function activate(context: vscode.ExtensionContext): void {
     runVivadoReview(output, target instanceof vscode.Uri ? target : undefined, "reports")
   );
   register("keryx.openWorkbench", () => runOpenWorkbench(output));
-  register("keryx.openEditArea", () => editArea.show());
-  register("keryx.loadEditAreaFiles", () => editArea.loadFromDialog());
-  register("keryx.applyEditArea", () => editArea.applyAll());
-  register("keryx.editFiles", async (files: unknown) => {
-    await editArea.loadFiles(Array.isArray(files) ? (files as EditSourceFile[]) : []);
-  });
-  context.subscriptions.push(
-    vscode.tasks.onDidStartTask(async (event) => {
-      const editor = vscode.window.activeTextEditor;
-      if (!editor || !editArea.isStagingUri(editor.document.uri)) return;
-      await event.execution.terminate();
-      await showStagingRunWarning();
-    }),
-    vscode.debug.onDidStartDebugSession(async (session) => {
-      const editor = vscode.window.activeTextEditor;
-      if (!editor || !editArea.isStagingUri(editor.document.uri)) return;
-      await vscode.debug.stopDebugging(session);
-      await showStagingRunWarning();
-    })
-  );
-  register("keryx.editWorkspace", async (input: unknown) => {
-    const payload =
-      input && typeof input === "object" ? (input as Record<string, unknown>) : {};
-    const sessionId = String(payload.sessionId || "");
-    let files = Array.isArray(payload.files)
-      ? payload.files.map((item) => String(item)).filter(Boolean)
-      : [];
-    let root =
-      workspaceReviewRoots.get(sessionId) ||
-      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ||
-      "";
-    if (!files.length && sessionId) {
-      try {
-        const client = new KeryxClient(getEndpoint());
-        const response = await client.get<{ files?: Array<{ path?: string }> }>(
-          `/api/workspace/sessions/${encodeURIComponent(sessionId)}`
-        );
-        files = (response.data.files || [])
-          .map((file) => String(file.path || ""))
-          .filter(Boolean);
-      } catch (error) {
-        void notifyWarning(
-          `Keryx：无法读取项目检查会话：${errorMessage(error)}`
-        );
-        return;
-      }
-    }
-    if (!files.length) {
-      void notifyWarning(
-        "Keryx：当前项目检查没有可载入的文件。请先完成一次项目检查。"
-      );
-      return;
-    }
-    await editArea.loadFiles(files.map((file) => ({ path: file, root })), {
-      open: false,
-      panel: true,
-    });
-  });
   register("keryx.openWorkbenchPanel", () => runOpenWorkbenchPanel(output));
   register("keryx.openAssistantPanel", async () => {
     const workspace = activeWorkbenchView?.currentWorkspacePath()
@@ -2974,7 +3666,7 @@ export function activate(context: vscode.ExtensionContext): void {
       || "";
     activeAssistantPanel?.open([], workspace);
   });
-  register("keryx.showProvider", () => runShowProvider(output));
+  register("keryx.showProvider", () => runShowProvider(output, statusBar));
   context.subscriptions.push(
     vscode.languages.registerCodeActionsProvider(
       { scheme: "file" },
@@ -3064,15 +3756,34 @@ export function activate(context: vscode.ExtensionContext): void {
     post: (path, body, timeoutMs, signal) =>
       new KeryxClient(getEndpoint()).post(path, body, timeoutMs, signal),
   };
+  activeSymbolContext = new SymbolContextController({
+    extensionUri: context.extensionUri,
+    output,
+    context,
+    api: symbolApi,
+    theme: () => currentKeryxTheme,
+  });
+  context.subscriptions.push(activeSymbolContext);
   context.subscriptions.push(
-    new SymbolContextController({
-      extensionUri: context.extensionUri,
-      output,
-      context,
-      api: symbolApi,
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("keryx.uiTheme")) {
+        currentKeryxTheme = resolvedKeryxTheme();
+        broadcastKeryxTheme();
+      }
+      if (event.affectsConfiguration("keryx.uiLanguage")) {
+        currentKeryxLanguage = resolvedKeryxLanguage();
+        broadcastKeryxLanguage(currentKeryxLanguage);
+      }
+    }),
+    vscode.window.onDidChangeActiveColorTheme(() => {
+      const setting = vscode.workspace.getConfiguration("keryx").get<string>("uiTheme", "auto");
+      if (setting !== "auto") return;
+      currentKeryxTheme = resolvedKeryxTheme();
+      broadcastKeryxTheme();
     })
   );
   void indexWorkspace(output);
+  void warmVivadoContext(output);
   context.subscriptions.push(
     ...registerQuickChat({
       extensionUri: context.extensionUri,
@@ -3089,11 +3800,57 @@ export function activate(context: vscode.ExtensionContext): void {
           ? vscode.workspace.getWorkspaceFolder(source.document.uri)?.uri.fsPath || ""
           : activeWorkbenchView?.currentWorkspacePath() || "";
         await vscode.commands.executeCommand("workbench.view.extension.keryx");
-        activeWorkbenchView?.quickRun(mode, prompt, workspace);
+        await activeWorkbenchView?.quickRunWithFallback(mode, prompt, workspace);
       },
-      openInlineEdit: (payload) =>
-        editArea.loadGenerated(payload.sourcePath, payload.code, payload.title),
+      openRewrite: async (payload) => {
+        const uri = vscode.Uri.file(payload.filePath);
+        const workspace =
+          vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath ||
+          activeWorkbenchView?.currentWorkspacePath() ||
+          "";
+        await vscode.commands.executeCommand("workbench.view.extension.keryx");
+        if (activeWorkbenchView) {
+          await activeWorkbenchView.rewriteRunWithFallback(payload, workspace);
+        } else {
+          activeAssistantPanel?.rewriteRun(payload, workspace);
+        }
+      },
     })
+  );
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      "keryx.selfTestAskStream",
+      async (question: unknown) => {
+        const client = new KeryxClient(getEndpoint());
+        const deltas: string[] = [];
+        let finalData: any;
+        let finalMeta: any;
+        await client.stream(
+          "/api/ask/stream",
+          {
+            question: String(question || "用一个词回答：ok"),
+            language: "python",
+            code: "",
+          },
+          (event, payload) => {
+            if (event === "delta") deltas.push(String(payload?.text || ""));
+            else if (event === "result") {
+              finalData = payload?.data;
+              finalMeta = payload?.meta;
+            } else if (event === "error") {
+              throw new Error(String(payload?.message || "stream error"));
+            }
+          }
+        );
+        return JSON.stringify({
+          deltas: deltas.length,
+          answer: String(finalData?.answer || ""),
+          provider: String(finalMeta?.provider || ""),
+          model: String(finalMeta?.model || ""),
+          warnings: Array.isArray(finalMeta?.warnings) ? finalMeta.warnings : [],
+        });
+      }
+    )
   );
   registerTerminalCapture(context, output);
   output.appendLine("Keryx extension activated.");

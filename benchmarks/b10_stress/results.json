@@ -1,0 +1,68 @@
+{
+  "sqlite_threads": {
+    "threads": 8,
+    "writes_per_thread": 200,
+    "elapsed_ms": 15491,
+    "errors": [],
+    "usage_requests": 1600,
+    "cache_items": 64
+  },
+  "sqlite_processes": {
+    "processes": 4,
+    "writes_per_process": 150,
+    "elapsed_ms": 6933,
+    "results": [
+      [
+        3,
+        "ok"
+      ],
+      [
+        1,
+        "ok"
+      ],
+      [
+        2,
+        "ok"
+      ],
+      [
+        0,
+        "ok"
+      ]
+    ],
+    "usage_requests": 600
+  },
+  "workspace": {
+    "files": 300,
+    "functions_per_file": 8,
+    "total_chars": 393060,
+    "index_elapsed_s": 1.01,
+    "chunks": 4800,
+    "symbols": 4800,
+    "call_edges": 2400,
+    "call_edges_name_only": 0,
+    "call_edges_ambiguous": 0,
+    "rss_mb_before": 115.9,
+    "rss_mb_after_index": 112.2,
+    "rss_mb_after_context": 112.2,
+    "embedding_requested": false,
+    "embedding_loaded": false,
+    "context_ms": 1.7,
+    "context_chars": 242
+  },
+  "metrics": {
+    "rows": 100000,
+    "insert_ms": 1197.9,
+    "db_bytes": 15646720,
+    "days_1_ms": 16.4,
+    "days_1_requests": 1112,
+    "days_7_ms": 27.6,
+    "days_7_requests": 7778,
+    "days_90_ms": 318.2,
+    "days_90_requests": 100000,
+    "today_ms": 0.4,
+    "today_requests": 350,
+    "recent_ms": 0.3,
+    "recent_requests": 1
+  },
+  "errors": []
+}

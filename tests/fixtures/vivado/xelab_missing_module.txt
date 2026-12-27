@@ -1,0 +1,7 @@
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/probe/missing_child.v" into library worklib
+INFO: [VRFC 10-311] analyzing module missing_child_top
+Vivado Simulator v2024.2.0
+Running: E:/Xilinx/Vivado/Vivado/2024.2/bin/unwrapped/win64.o/xelab.exe worklib.missing_child_top
+Starting static elaboration
+ERROR: [VRFC 10-2063] Module <no_such_module> not found while processing module instance <u0> [D:/probe/missing_child.v:2]
+ERROR: [XSIM 43-3322] Static elaboration of top level Verilog design unit(s) in library work failed.

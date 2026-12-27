@@ -7,12 +7,11 @@ from pathlib import PurePosixPath
 from .analyzers.common import (
     SEVERITY_LABELS,
     SEVERITY_ORDER,
-    build_static_summary,
     calculate_score,
     count_by_severity,
     make_issue,
 )
-from .utils import LANGUAGE_LABELS, language_label
+from .utils import language_label
 
 
 CODE_EXTENSIONS = {
@@ -22,8 +21,8 @@ CODE_EXTENSIONS = {
     ".jsx": "javascript",
     ".mjs": "javascript",
     ".cjs": "javascript",
-    ".ts": "javascript",
-    ".tsx": "javascript",
+    ".ts": "typescript",
+    ".tsx": "typescript",
     ".c": "cpp",
     ".cc": "cpp",
     ".cpp": "cpp",

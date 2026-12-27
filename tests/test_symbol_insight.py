@@ -76,6 +76,8 @@ def test_symbol_insight_locates_indexed_helper_and_relations(client, monkeypatch
     assert "value: int" in symbol["type"]
     assert symbol["doc"] == "Convert a value."
     assert [item["name"] for item in data["callers"]] == ["run"]
+    assert data["callers"][0]["confidence"] == "imported"
+    assert data["callers"][0]["ambiguous"] is False
     assert data["callers_total"] == 1
     assert data["callees"] == []
     assert data["context"]["blocks"]

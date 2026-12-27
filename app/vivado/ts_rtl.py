@@ -206,6 +206,19 @@ def _extract_instances(node, source: bytes) -> list[dict]:
             _first_text(item, {"parameter_identifier"}, source)
             for item in _descendants(instantiation, {"named_parameter_assignment"})
         ]
+        parameter_details = []
+        for item in _descendants(instantiation, {"named_parameter_assignment"}):
+            parameter_name = _first_text(item, {"parameter_identifier"}, source)
+            if not parameter_name:
+                continue
+            expression = _first(item, {"expression"})
+            parameter_details.append(
+                {
+                    "name": parameter_name,
+                    "value": _text(expression, source).strip() if expression is not None else "",
+                    "line": item.start_point[0] + 1,
+                }
+            )
         for declaration in _descendants(instantiation, {"hierarchical_instance"}):
             name = _first_text(
                 next(_descendants(declaration, {"name_of_instance"}), declaration),
@@ -214,11 +227,29 @@ def _extract_instances(node, source: bytes) -> list[dict]:
             )
             if not name:
                 continue
-            named = [
-                {"name": _first_text(port, {"port_identifier"}, source)}
-                for port in _descendants(declaration, {"named_port_connection"})
-            ]
-            named = [item for item in named if item["name"]]
+            named = []
+            for port in _descendants(declaration, {"named_port_connection"}):
+                port_name = _first_text(port, {"port_identifier"}, source)
+                if not port_name:
+                    continue
+                expression = _first(port, {"expression"})
+                named.append(
+                    {
+                        "name": port_name,
+                        "expression": _text(expression, source).strip() if expression is not None else "",
+                        "line": port.start_point[0] + 1,
+                    }
+                )
+            ordered = []
+            for connection in _descendants(
+                declaration, {"ordered_port_connection", "empty_port_connection"}
+            ):
+                expression = _first(connection, {"expression"})
+                ordered.append(
+                    _text(expression, source).strip()
+                    if expression is not None
+                    else ""
+                )
             positional = sum(
                 1
                 for _ in _descendants(
@@ -230,8 +261,10 @@ def _extract_instances(node, source: bytes) -> list[dict]:
                     "target": target_name,
                     "name": name,
                     "named_ports": named,
+                    "positional_connections": ordered,
                     "positional_count": positional,
                     "parameter_overrides": [item for item in parameter_names if item],
+                    "parameter_values": parameter_details,
                     "line": declaration.start_point[0] + 1,
                 }
             )
@@ -277,3 +310,78 @@ def parse_modules(path: Path, content: str) -> list[TsModule]:
             )
         )
     return modules
+
+
+def parse_drivers(path: Path, content: str) -> list[dict]:
+    """Extract procedural and continuous drivers for conservative multi-driver checks.
+
+    The result is intentionally structural: it records the module, driver block,
+    raw lvalue and line.  Whether two bit-slices actually overlap is decided by
+    the caller, which keeps this helper independent from diagnostic wording.
+    """
+    if _LANGUAGE is None:
+        return []
+    source = content.encode("utf-8", errors="replace")
+    tree = _parser().parse(source)
+    root = tree.root_node
+    drivers: list[dict] = []
+    for module in _descendants(root, {"module_declaration"}):
+        header = next(
+            (child for child in module.children if child.type == "module_header"),
+            None,
+        )
+        module_name = _first_text(header, {"simple_identifier"}, source) if header is not None else ""
+        if not module_name:
+            continue
+        for always in _descendants(
+            module,
+            {
+                "always_construct",
+                "always_ff_construct",
+                "always_comb_construct",
+                "always_latch_construct",
+            },
+        ):
+            block_id = f"always:{always.start_point[0] + 1}"
+            for assignment in _descendants(
+                always, {"blocking_assignment", "nonblocking_assignment"}
+            ):
+                lvalue_node = _first(
+                    assignment,
+                    {"variable_lvalue", "net_lvalue", "operator_assignment"},
+                )
+                if lvalue_node is None:
+                    continue
+                if lvalue_node.type == "operator_assignment":
+                    lvalue_node = _first(
+                        lvalue_node, {"variable_lvalue", "net_lvalue"}
+                    )
+                lvalue = _text(lvalue_node, source).strip() if lvalue_node is not None else ""
+                if lvalue:
+                    drivers.append(
+                        {
+                            "module": module_name,
+                            "kind": "always",
+                            "block": block_id,
+                            "lvalue": lvalue,
+                            "line": assignment.start_point[0] + 1,
+                            "text": _text(assignment, source).strip(),
+                        }
+                    )
+        for continuous in _descendants(module, {"continuous_assign"}):
+            for assignment in _descendants(continuous, {"net_assignment"}):
+                lvalue_node = _first(assignment, {"net_lvalue"})
+                lvalue = _text(lvalue_node, source).strip() if lvalue_node is not None else ""
+                if not lvalue:
+                    continue
+                drivers.append(
+                    {
+                        "module": module_name,
+                        "kind": "assign",
+                        "block": f"assign:{assignment.start_point[0] + 1}",
+                        "lvalue": lvalue,
+                        "line": assignment.start_point[0] + 1,
+                        "text": _text(assignment, source).strip(),
+                    }
+                )
+    return drivers

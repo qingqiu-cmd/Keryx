@@ -7,6 +7,8 @@ import copy
 import re
 import threading
 import time
+from pathlib import Path
+from types import SimpleNamespace
 
 from . import prompts
 from .analyzers.common import (
@@ -25,23 +27,34 @@ from .diagnose import diagnose_offline as _diagnose_offline
 from .docgen import generate_docs_offline as _generate_docs_offline
 from .explain import explain_offline as _explain_offline
 from .knowledge import format_knowledge, retrieve_knowledge
+from .locations import (
+    canonical_path,
+    merge_location_maps,
+    relative_location_path,
+    resolve_text_locations,
+    symbol_location_map_from_chunks,
+    symbol_location_map_from_code,
+    unique_locations,
+)
 from .llm import LLMClient, LLMError
 from .offline import detect_task, generate_offline as _generate_offline
-from .offline_i18n import localize_offline, localize_warnings, translate_offline
+from .offline_i18n import localize_offline, translate_offline
 from .ui_language import current_ui_language
 from .policy import PRODUCT_PERMISSIONS
 from .static_tools import run_static_tools, tool_status
 from .testgen import generate_tests_offline as _generate_tests_offline
 from .vivado.bundle import create_ego1_bundle
 from .file_identity import evaluate as evaluate_file_identity
-from .fim import FimClient, FimError
+from .fim import FimClient, FimError, clean_completion, looks_like_explanation
 from .context.assembler import build_completion_context
 from .indexer.symbol_store import WorkspaceIndex
 from .symbol_insight import build_symbol_insight, build_symbol_outline
 from .vivado.context import build_context, report_signature
+from .vivado.diagnose_file import diagnose_file
 from .vivado.embedding import EmbeddingRanker
 from .vivado.reranker import LinearReranker
 from .vivado.report import analyze_vivado_project, list_vivado_projects
+from .vivado.source_view import read_source_view
 from .workspace_analysis import analyze_workspace, workspace_root_causes
 from .traceback_locate import locate_error as locate_error_from_traceback
 from .workspace_common import (
@@ -50,6 +63,7 @@ from .workspace_common import (
     workspace_summary,
 )
 from .workspace_sessions import WorkspaceSessionStore
+from .workspace_i18n import localize_workspace_data
 from .utils import (
     JsonExtractError,
     detect_language,
@@ -151,7 +165,9 @@ class KeryxService:
         self.vivado_reranker = LinearReranker()
         self.fim = FimClient(self.settings)
         self.completion_stats = CompletionStats(store)
-        self.completion_cache = CompletionCache()
+        self.completion_cache = CompletionCache(
+            settings.database_path if settings.completion_cache_persist else None
+        )
         self.workspace_indexes: dict[str, WorkspaceIndex] = {}
 
     # ------------------------------------------------------------------
@@ -161,6 +177,118 @@ class KeryxService:
         text = redact_secrets(" ".join((message or "").split()))
         if text and text not in warnings:
             warnings.append(text)
+
+    def _workspace_index_for_root(self, root: str):
+        target = canonical_path(root)
+        if not target:
+            return None
+        for key, index in self.workspace_indexes.items():
+            if canonical_path(key) == target:
+                return index
+        return None
+
+    def _diagnose_location_map(
+        self, root: str, file_path: str, code: str, language: str
+    ) -> dict[str, list[dict]]:
+        maps: list[dict[str, list[dict]]] = []
+        index = self._workspace_index_for_root(root)
+        if index is not None:
+            maps.append(symbol_location_map_from_chunks(index.chunks(), root))
+        maps.append(symbol_location_map_from_code(code, language, root, file_path))
+        return merge_location_maps(*maps)
+
+    def _attach_diagnose_locations(
+        self,
+        data: dict,
+        *,
+        error: str,
+        root: str,
+        file_path: str,
+        code: str,
+        language: str,
+    ) -> None:
+        locations = self._diagnose_location_map(root, file_path, code, language)
+        current_file = relative_location_path(file_path, root) if file_path else ""
+        data["file_path"] = current_file
+
+        for cause in data.get("likely_causes", []):
+            cause["locations"] = resolve_text_locations(
+                f"{cause.get('cause', '')} {cause.get('explanation', '')}",
+                locations,
+            )
+        for step in data.get("error_path", []):
+            step["locations"] = resolve_text_locations(
+                f"{step.get('title', '')} {step.get('detail', '')} {step.get('evidence', '')}",
+                locations,
+            )
+        fixes = list(data.get("fixes") or [])
+        data["fix_locations"] = [
+            resolve_text_locations(str(item), locations) for item in fixes
+        ]
+
+        collected: list[dict] = []
+        for example in data.get("example_files", []):
+            file_value = str(example.get("file") or "").strip()
+            function = str(example.get("function") or "").strip()
+            normalized = relative_location_path(file_value, root) if file_value else ""
+            candidates = locations.get(function, []) if function else []
+            if normalized and candidates:
+                matching = [item for item in candidates if item.get("file") == normalized]
+                if matching:
+                    candidates = matching
+            if not candidates and not function:
+                candidates = resolve_text_locations(
+                    f"{example.get('before', '')} {example.get('after', '')}",
+                    locations,
+                    1,
+                )
+            if candidates:
+                chosen = candidates[0]
+                example["file"] = chosen.get("file") or normalized
+                example["function"] = chosen.get("name") or function
+                example["line"] = int(chosen.get("line") or 0)
+                collected.append(chosen)
+            elif normalized:
+                example["file"] = normalized
+
+        collected.extend(resolve_text_locations(str(data.get("summary") or ""), locations, 8))
+        for item in data.get("likely_causes", []):
+            collected.extend(item.get("locations", []))
+        for item in data.get("error_path", []):
+            collected.extend(item.get("locations", []))
+        for item in data.get("fix_locations", []):
+            collected.extend(item)
+        unique = unique_locations(collected)
+        data["locations"] = unique
+
+        focus_line = data.get("focus_line")
+        focus_file = ""
+        focus_function = ""
+        if focus_line:
+            all_locations = [
+                item for items in locations.values() for item in items
+            ]
+            containing = [
+                item
+                for item in all_locations
+                if int(item.get("line") or 0) <= int(focus_line)
+                <= int(item.get("end_line") or item.get("line") or 0)
+            ]
+            files = {str(item.get("file") or "") for item in containing}
+            if current_file and current_file in files:
+                focus_file = current_file
+            elif len(files) == 1:
+                focus_file = next(iter(files))
+            if focus_file:
+                candidates = [item for item in containing if item.get("file") == focus_file]
+                if candidates:
+                    focus_function = str(
+                        max(candidates, key=lambda item: int(item.get("line") or 0)).get(
+                            "name", ""
+                        )
+                    )
+        data["focus_file"] = focus_file
+        data["focus_function"] = focus_function
 
     def _initial_fallback(self, warnings: list[str]) -> bool:
         if self.settings.provider_requested == "llm" and not self.settings.any_llm_ready:
@@ -178,17 +306,53 @@ class KeryxService:
         max_tokens: int | None = None,
         model: str | None = None,
         task: str | None = None,
+        validate=None,
+        warnings: list[str] | None = None,
     ):
+        """Call the model for a task and return ``(payload, result)``.
+
+        When a task has a route, the resolved primary route and up to two
+        fallback routes are attempted in order.  Only retryable errors move to
+        the next route (timeout, network, 401/403, 429, 5xx, empty content,
+        non-JSON, JSON parse failure and schema validation failure).  The
+        ``result`` records every attempt so callers can surface the actual
+        provider, model and whether a fallback was used.
+        """
         if not self.settings.any_llm_ready:
-            raise LLMError("未配置 KERYX_LLM_API_KEY（或任务路由 Key）。")
-        kwargs = {
+            raise LLMError(
+                "未配置 KERYX_LLM_API_KEY（或任务路由 Key）。",
+                kind="missing_key",
+            )
+        base_kwargs = {
             "system": system,
             "user": user,
             "json_mode": True,
             "max_tokens": max_tokens,
         }
-        if task:
-            route = self.settings.route_for(task)
+
+        if not task:
+            if model and model != self.settings.llm_model:
+                base_kwargs["model"] = model
+            result = self.llm.chat(**base_kwargs)
+            try:
+                payload = extract_json_object(result.content)
+            except JsonExtractError as exc:
+                raise LLMError(
+                    "模型输出不是合法的 JSON 对象。", kind="json_parse"
+                ) from exc
+            if validate is not None:
+                payload = validate(payload)
+            return payload, result
+
+        chain = self.settings.route_chain(task)
+        attempts: list[dict] = []
+        last_error: LLMError | None = None
+        for index, route in enumerate(chain):
+            limit_error = self._llm_limit_error()
+            if limit_error is not None:
+                limit_error.attempts = attempts
+                raise limit_error
+            kwargs = dict(base_kwargs)
             kwargs.update(
                 {
                     "model": route["model"],
@@ -200,14 +364,174 @@ class KeryxService:
             )
             if route.get("extra_body"):
                 kwargs["extra_body"] = route["extra_body"]
-        elif model and model != self.settings.llm_model:
-            kwargs["model"] = model
-        result = self.llm.chat(**kwargs)
+            started = time.perf_counter()
+            try:
+                result = self.llm.chat(**kwargs)
+                try:
+                    payload = extract_json_object(result.content)
+                except JsonExtractError as exc:
+                    raise LLMError(
+                        "模型输出不是合法的 JSON 对象。", kind="json_parse"
+                    ) from exc
+                if validate is not None:
+                    payload = validate(payload)
+            except LLMError as exc:
+                attempts.append(self._attempt_record(index, route, exc, started))
+                self._record_llm_attempt(task, attempts[-1], warnings)
+                last_error = exc
+                if not exc.retryable or index >= len(chain) - 1:
+                    break
+                next_route = chain[index + 1]
+                if warnings is not None:
+                    detail = " ".join(str(exc).split())[:200]
+                    self._add_warning(
+                        warnings,
+                        f"任务 {task} 的模型 {route.get('provider_id') or 'default'}"
+                        f"/{route.get('model') or ''} 调用失败：{detail}；"
+                        f"尝试回退到 {next_route.get('provider_id') or 'default'}"
+                        f"/{next_route.get('model') or ''}。",
+                    )
+                continue
+            except Exception as exc:  # Programming/transport surprises must not be hidden.
+                wrapped = LLMError(
+                    f"模型调用出现未预期错误：{exc}", kind="bad_response"
+                )
+                attempts.append(self._attempt_record(index, route, wrapped, started))
+                self._record_llm_attempt(task, attempts[-1], warnings)
+                last_error = wrapped
+                break
+            attempts.append(self._attempt_record(index, route, None, started, result))
+            self._record_llm_attempt(task, attempts[-1], warnings)
+            result.attempts = list(attempts)
+            result.fallback_used = index > 0
+            result.provider = str(
+                route.get("provider_id") or route.get("provider") or result.provider or ""
+            )
+            return payload, result
+
+        error = last_error or LLMError("大模型调用失败。", kind="unknown")
+        error.attempts = attempts
+        raise error
+
+    @staticmethod
+    def _attempt_record(
+        index: int,
+        route: dict,
+        error: LLMError | None,
+        started: float,
+        result=None,
+    ) -> dict:
+        record = {
+            "attempt": index + 1,
+            "provider": str(route.get("provider_id") or route.get("provider") or ""),
+            "model": str(route.get("model") or ""),
+            "ok": error is None,
+            "elapsed_ms": max(0, int((time.perf_counter() - started) * 1000)),
+        }
+        if result is not None:
+            record["prompt_tokens"] = int(getattr(result, "prompt_tokens", 0) or 0)
+            record["completion_tokens"] = int(
+                getattr(result, "completion_tokens", 0) or 0
+            )
+        if error is not None:
+            record["kind"] = str(getattr(error, "kind", "") or "unknown")
+            detail = redact_secrets(" ".join(str(error).split()))
+            record["error"] = detail[:300]
+        return record
+
+    def _llm_price_entry(self, provider: str, model: str) -> dict | None:
+        prices = self.settings.llm_price_map
+        if not prices:
+            return None
+        provider_key = (provider or "").lower()
+        model_key = (model or "").lower()
+        for key in (f"{provider_key}/{model_key}", provider_key, model_key):
+            entry = prices.get(key)
+            if isinstance(entry, dict):
+                return entry
+        return None
+
+    def _llm_attempt_cost(
+        self,
+        provider: str,
+        model: str,
+        prompt_tokens: int,
+        completion_tokens: int,
+    ) -> float:
+        entry = self._llm_price_entry(provider, model)
+        if not entry:
+            return 0.0
         try:
-            payload = extract_json_object(result.content)
-        except JsonExtractError as exc:
-            raise LLMError("模型输出不是合法的 JSON 对象。") from exc
-        return payload, result
+            return round(
+                int(prompt_tokens or 0) / 1_000_000 * float(entry.get("input") or 0.0)
+                + int(completion_tokens or 0)
+                / 1_000_000
+                * float(entry.get("output") or 0.0),
+                6,
+            )
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _record_llm_attempt(
+        self,
+        task: str | None,
+        attempt: dict,
+        warnings: list[str] | None = None,
+    ) -> None:
+        provider = str(attempt.get("provider") or "")
+        model = str(attempt.get("model") or "")
+        prompt_tokens = int(attempt.get("prompt_tokens") or 0)
+        completion_tokens = int(attempt.get("completion_tokens") or 0)
+        cost = self._llm_attempt_cost(provider, model, prompt_tokens, completion_tokens)
+        try:
+            self.store.record_llm_usage(
+                task=task or "",
+                provider=provider,
+                model=model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                elapsed_ms=int(attempt.get("elapsed_ms") or 0),
+                ok=bool(attempt.get("ok")),
+                kind=str(attempt.get("kind") or ""),
+                cost=cost,
+            )
+        except Exception:
+            if warnings is not None:
+                self._add_warning(
+                    warnings, "LLM 用量统计写入失败，但本次结果仍可用。"
+                )
+
+    def _llm_limit_error(self) -> LLMError | None:
+        token_limit = int(self.settings.llm_daily_token_limit or 0)
+        cost_limit = float(self.settings.llm_daily_cost_limit or 0.0)
+        rate_limit = int(self.settings.llm_rate_limit_per_minute or 0)
+        if token_limit <= 0 and cost_limit <= 0 and rate_limit <= 0:
+            return None
+        try:
+            if token_limit > 0 or cost_limit > 0:
+                today = self.store.llm_usage_today()
+                if token_limit > 0 and int(today.get("total_tokens") or 0) >= token_limit:
+                    return LLMError(
+                        f"已达到本地每日 token 预算上限（{token_limit}）；"
+                        "请提高 KERYX_LLM_DAILY_TOKEN_LIMIT 或等待次日。",
+                        kind="local_budget",
+                    )
+                if cost_limit > 0 and float(today.get("cost") or 0.0) >= cost_limit:
+                    return LLMError(
+                        f"已达到本地每日费用预算上限（{cost_limit}）；"
+                        "请提高 KERYX_LLM_DAILY_COST_LIMIT 或等待次日。",
+                        kind="local_budget",
+                    )
+            if rate_limit > 0:
+                recent = self.store.llm_usage_recent_count(60)
+                if recent >= rate_limit:
+                    return LLMError(
+                        f"本地 LLM 调用频率超过限制（每分钟 {rate_limit} 次）；请稍后重试。",
+                        kind="local_rate_limit",
+                    )
+        except Exception:
+            return None
+        return None
 
     def _fallback_warning(self, warnings: list[str], exc: Exception) -> None:
         detail = " ".join(str(exc).split())
@@ -249,6 +573,10 @@ class KeryxService:
         started: float,
         warnings: list[str],
         fallback: bool,
+        *,
+        attempts: list[dict] | None = None,
+        fallback_used: bool = False,
+        provider_id: str = "",
     ) -> dict:
         return {
             "provider": provider,
@@ -257,6 +585,9 @@ class KeryxService:
             "warnings": list(dict.fromkeys(warnings)),
             "fallback": fallback,
             "requested_provider": self.settings.provider_requested,
+            "attempts": list(attempts or []),
+            "fallback_used": bool(fallback_used),
+            "provider_id": provider_id,
         }
 
     def _finish(
@@ -271,8 +602,20 @@ class KeryxService:
         started: float,
         warnings: list[str],
         fallback: bool,
+        attempts: list[dict] | None = None,
+        fallback_used: bool = False,
+        provider_id: str = "",
     ) -> tuple[dict, dict]:
-        meta = self._meta(provider, model, started, warnings, fallback)
+        meta = self._meta(
+            provider,
+            model,
+            started,
+            warnings,
+            fallback,
+            attempts=attempts,
+            fallback_used=fallback_used,
+            provider_id=provider_id,
+        )
         safe_title = redact_secrets(" ".join((title or "未命名任务").split()))
         status = str(data.get("status") or "ok")
         if status not in {"ok", "warn", "error"}:
@@ -427,7 +770,9 @@ class KeryxService:
                 system, user = prompts.build_generation_messages(
                     prompt, language, context, knowledge
                 )
-                payload, result = self._llm_json(system, user, task="generate")
+                payload, result = self._llm_json(
+                    system, user, task="generate", warnings=warnings
+                )
                 data = self._normalize_generation_payload(payload, prompt)
                 provider = "llm"
                 model = result.model
@@ -440,7 +785,7 @@ class KeryxService:
                             prompt, language, context, data["code"], issues, knowledge
                         )
                         repair_payload, repair_result = self._llm_json(
-                            repair_system, repair_user, task="repair"
+                            repair_system, repair_user, task="repair", warnings=warnings
                         )
                         repaired = self._normalize_generation_payload(
                             repair_payload, prompt
@@ -578,6 +923,7 @@ class KeryxService:
                     system,
                     user,
                     task="complete",
+                    warnings=warnings,
                 )
                 data = self._normalize_completion_payload(payload)
                 data.update(
@@ -610,6 +956,7 @@ class KeryxService:
                     system,
                     user,
                     task="complete",
+                    warnings=warnings,
                 )
                 data = self._normalize_completion_payload(payload)
                 provider = "llm"
@@ -677,6 +1024,8 @@ class KeryxService:
             "symbols": stats["symbols"],
             "import_edges": stats["import_edges"],
             "call_edges": stats.get("call_edges", 0),
+            "call_edges_name_only": stats.get("call_edges_name_only", 0),
+            "call_edges_ambiguous": stats.get("call_edges_ambiguous", 0),
             "embedding": stats["embedding"],
             "files_indexed": [item.get("path", "") for item in files],
         }
@@ -715,6 +1064,7 @@ class KeryxService:
         file_path: str,
         root: str,
         index,
+        max_tokens: int = 0,
     ) -> str:
         import hashlib
         import json
@@ -729,6 +1079,7 @@ class KeryxService:
             "index_revision": getattr(index, "revision", 0),
             "model": model,
             "fim": self.settings.fim_enabled,
+            "max_tokens": max_tokens or self.settings.fim_max_tokens,
         }
         return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode("utf-8")).hexdigest()
 
@@ -739,6 +1090,7 @@ class KeryxService:
         file_path: str,
         root: str,
         index,
+        max_tokens: int = 0,
     ) -> str:
         """Hash everything except the prefix, for prefix-patch reuse."""
         import hashlib
@@ -753,6 +1105,7 @@ class KeryxService:
             "index_revision": getattr(index, "revision", 0),
             "model": model,
             "fim": self.settings.fim_enabled,
+            "max_tokens": max_tokens or self.settings.fim_max_tokens,
         }
         return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode("utf-8")).hexdigest()
 
@@ -764,6 +1117,8 @@ class KeryxService:
         file_path: str = "",
         root: str = "",
         max_tokens: int = 0,
+        stream_callback=None,
+        cancel_event=None,
     ) -> tuple[dict, dict]:
         started = time.perf_counter()
         warnings: list[str] = []
@@ -774,10 +1129,10 @@ class KeryxService:
         if relative_path and root and relative_path.startswith(root.replace("\\", "/").rstrip("/") + "/"):
             relative_path = relative_path[len(root.replace("\\", "/").rstrip("/")) + 1 :]
         cache_key = self._completion_cache_key(
-            prefix, suffix, language, relative_path, root, index
+            prefix, suffix, language, relative_path, root, index, max_tokens
         )
         cache_context = self._completion_cache_context(
-            suffix, language, relative_path, root, index
+            suffix, language, relative_path, root, index, max_tokens
         )
         cached = self.completion_cache.get(cache_key)
         if cached is not None:
@@ -793,6 +1148,8 @@ class KeryxService:
                 ["命中补全缓存。"],
                 str(cached.get("mode") or "") != "fim",
             )
+            if stream_callback is not None:
+                stream_callback("replace", str(cached.get("completion") or ""))
             return cached, meta
         patch = self.completion_cache.get_patch(
             prefix, suffix, cache_context, max_typed=8
@@ -808,6 +1165,8 @@ class KeryxService:
                 ["命中补全补丁缓存（基于前缀扩展）。"],
                 str(patch.get("mode") or "") != "fim",
             )
+            if stream_callback is not None:
+                stream_callback("replace", str(patch.get("completion") or ""))
             return patch, meta
         context = build_completion_context(
             index,
@@ -831,27 +1190,63 @@ class KeryxService:
             for block in blocks
         ]
         stats = index.stats() if index is not None else {}
+        streamed_text = ""
         if self.settings.fim_enabled:
             try:
-                result = self.fim.complete(
-                    prefix,
-                    suffix,
-                    context["text"],
-                    file_path=relative_path,
-                    language=language,
-                    max_tokens=max_tokens or None,
-                )
+                if stream_callback is None:
+                    result = self.fim.complete(
+                        prefix,
+                        suffix,
+                        context["text"],
+                        file_path=relative_path,
+                        language=language,
+                        max_tokens=max_tokens or None,
+                    )
+                    text = result.text
+                    model = result.model
+                else:
+                    raw_parts: list[str] = []
+                    model = self.settings.fim_model
+                    for chunk in self.fim.stream_complete(
+                        prefix,
+                        suffix,
+                        context["text"],
+                        file_path=relative_path,
+                        language=language,
+                        max_tokens=max_tokens or None,
+                        cancel_event=cancel_event,
+                    ):
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise FimError("FIM 补全已取消。", cancelled=True)
+                        if chunk.text:
+                            raw_parts.append(chunk.text)
+                            cleaned = clean_completion("".join(raw_parts), suffix)
+                            if cleaned.strip() and looks_like_explanation(cleaned):
+                                raise FimError("FIM 模型返回了说明文字，而不是可插入代码。")
+                            if cleaned.startswith(streamed_text):
+                                delta = cleaned[len(streamed_text) :]
+                                if delta:
+                                    stream_callback("delta", delta)
+                                streamed_text = cleaned
+                            else:
+                                stream_callback("replace", cleaned)
+                                streamed_text = cleaned
+                        if chunk.done:
+                            model = chunk.model or model
+                    text = streamed_text
+                    if not text.strip():
+                        raise FimError("FIM 模型返回空补全。")
                 data = {
-                    "completion": result.text,
+                    "completion": text,
                     "mode": "fim",
-                    "model": result.model,
+                    "model": model,
                     "language": language,
                     "language_label": language_label(language),
                     "context_used": context_summary,
                     "context_chars": context["chars"],
                     "index": stats,
                 }
-                if result.text.strip():
+                if text.strip():
                     self.completion_stats.shown("fim")
                     self.completion_cache.set(
                         cache_key,
@@ -860,9 +1255,15 @@ class KeryxService:
                         suffix=suffix,
                         context=cache_context,
                     )
-                meta = self._meta("llm", result.model, started, warnings, False)
+                meta = self._meta("llm", model, started, warnings, False)
                 return data, meta
             except FimError as exc:
+                if getattr(exc, "cancelled", False) or (
+                    cancel_event is not None and cancel_event.is_set()
+                ):
+                    raise
+                if stream_callback is not None and streamed_text:
+                    stream_callback("replace", "")
                 self._add_warning(warnings, f"FIM 补全失败，已回退到指令模型：{exc}")
         else:
             self._add_warning(warnings, "FIM 补全未启用，已回退到指令模型补全。")
@@ -885,6 +1286,8 @@ class KeryxService:
                     suffix=suffix,
                     context=cache_context,
                 )
+        if stream_callback is not None:
+            stream_callback("replace", str(data.get("completion") or ""))
         meta = self._meta(provider, model, started, warnings, True)
         return data, meta
 
@@ -964,13 +1367,33 @@ class KeryxService:
             merged.append(issue)
         return sort_issues(dedupe_issues(merged))
 
-    def review(self, code: str, language: str, project_context: str = "") -> tuple[dict, dict]:
+    @staticmethod
+    def _validate_review_payload(payload: dict) -> dict:
+        """Required review fields; failure is retryable through the fallback chain."""
+        if not isinstance(payload, dict):
+            raise LLMError("模型响应不是 JSON 对象。", kind="schema")
+        if not isinstance(payload.get("extra_issues"), list):
+            raise LLMError("模型响应缺少 extra_issues 数组。", kind="schema")
+        if not str(payload.get("summary") or "").strip():
+            raise LLMError("模型响应缺少 summary。", kind="schema")
+        return payload
+
+    def review(
+        self,
+        code: str,
+        language: str,
+        project_context: str = "",
+        file_path: str = "",
+    ) -> tuple[dict, dict]:
         started = time.perf_counter()
         language = self._resolve_language(language, code, code)
         warnings: list[str] = []
         fallback = self._initial_fallback(warnings)
         provider = "offline"
         model = OFFLINE_MODEL
+        provider_id = ""
+        attempts: list[dict] = []
+        fallback_used = False
         static = review_code(code, language)
         tool_issues = run_static_tools(code, language)
         if tool_issues:
@@ -999,9 +1422,13 @@ class KeryxService:
                     format_knowledge(retrieval),
                     project_context,
                 )
-                payload, result = self._llm_json(system, user, task="review")
-                if not isinstance(payload.get("extra_issues"), list):
-                    raise LLMError("模型响应缺少 extra_issues 数组。")
+                payload, result = self._llm_json(
+                    system,
+                    user,
+                    task="review",
+                    validate=self._validate_review_payload,
+                    warnings=warnings,
+                )
                 extra_issues = [
                     issue
                     for issue in (
@@ -1011,8 +1438,6 @@ class KeryxService:
                     if issue
                 ]
                 summary = str(payload.get("summary") or "").strip()
-                if not summary:
-                    raise LLMError("模型响应缺少 summary。")
                 merged = self._merge_issues(static["issues"], extra_issues)
                 optimizations = list(static["optimizations"])
                 for item in _string_list(payload.get("optimizations"), 8):
@@ -1034,7 +1459,12 @@ class KeryxService:
                 }
                 provider = "llm"
                 model = result.model
+                provider_id = str(result.provider or "")
+                attempts = list(result.attempts)
+                fallback_used = bool(result.fallback_used)
             except LLMError as exc:
+                attempts = list(getattr(exc, "attempts", []) or [])
+                fallback_used = any(item.get("attempt", 1) > 1 for item in attempts)
                 self._fallback_warning(warnings, exc)
                 fallback = True
                 data = static
@@ -1046,6 +1476,10 @@ class KeryxService:
             data["language_label"] = language_label(language)
             data["refactor_note"] = ""
 
+        data["file_path"] = file_path
+        for issue in data.get("issues", []):
+            if isinstance(issue, dict):
+                issue["file"] = file_path
         title = f"代码审查：{snippet_title(code)}"
         return self._finish(
             action="review",
@@ -1057,12 +1491,21 @@ class KeryxService:
             started=started,
             warnings=warnings,
             fallback=fallback,
+            attempts=attempts,
+            fallback_used=fallback_used,
+            provider_id=provider_id,
         )
 
     # ------------------------------------------------------------------
     # Explanation
     # ------------------------------------------------------------------
-    def explain(self, code: str, language: str, project_context: str = "") -> tuple[dict, dict]:
+    def explain(
+        self,
+        code: str,
+        language: str,
+        project_context: str = "",
+        file_path: str = "",
+    ) -> tuple[dict, dict]:
         started = time.perf_counter()
         language = self._resolve_language(language, code, code)
         warnings: list[str] = []
@@ -1074,7 +1517,9 @@ class KeryxService:
         if self.settings.active_provider == "llm":
             try:
                 system, user = prompts.build_explain_messages(code, language, project_context)
-                payload, result = self._llm_json(system, user, task="explain")
+                payload, result = self._llm_json(
+                    system, user, task="explain", warnings=warnings
+                )
                 summary = str(payload.get("summary") or "").strip()
                 if not summary:
                     raise LLMError("模型响应缺少 summary。")
@@ -1105,6 +1550,10 @@ class KeryxService:
             data = explain_offline(code, language)
             self._offline_warnings("explain", warnings)
 
+        data["file_path"] = file_path
+        for point in data.get("points", []):
+            if isinstance(point, dict):
+                point["file"] = file_path
         title = f"代码解释：{snippet_title(code)}"
         return self._finish(
             action="explain",
@@ -1121,6 +1570,28 @@ class KeryxService:
     # ------------------------------------------------------------------
     # Quick ask (inline chat)
     # ------------------------------------------------------------------
+    def _offline_ask_data(self, language: str, code: str, warnings: list[str]) -> dict:
+        if code.strip():
+            base = explain_offline(code, language)
+            answer = str(base.get("summary") or "").strip()
+            points = [
+                str(item.get("text") or "").strip()
+                for item in base.get("points", [])
+                if isinstance(item, dict) and str(item.get("text") or "").strip()
+            ][:6]
+            if not answer:
+                answer = "当前离线模式只能做结构解释，无法回答这个开放问题。"
+        else:
+            answer = "当前离线模式无法回答开放式问题。请配置大模型，或在打开代码后使用解释、审查、测试、文档或诊断。"
+            points = []
+        self._offline_warnings("ask", warnings)
+        return {
+            "answer": answer,
+            "points": points,
+            "language": language,
+            "language_label": language_label(language),
+        }
+
     def ask(
         self,
         question: str,
@@ -1141,7 +1612,9 @@ class KeryxService:
                 system, user = prompts.build_ask_messages(
                     question, code, language, project_context
                 )
-                payload, result = self._llm_json(system, user, max_tokens=2400, task="ask")
+                payload, result = self._llm_json(
+                    system, user, max_tokens=2400, task="ask", warnings=warnings
+                )
                 answer = str(payload.get("answer") or "").strip()
                 if not answer:
                     raise LLMError("模型响应缺少 answer。")
@@ -1160,26 +1633,7 @@ class KeryxService:
                 data = None
 
         if data is None:
-            if code.strip():
-                base = explain_offline(code, language)
-                answer = str(base.get("summary") or "").strip()
-                points = [
-                    str(item.get("text") or "").strip()
-                    for item in base.get("points", [])
-                    if isinstance(item, dict) and str(item.get("text") or "").strip()
-                ][:6]
-                if not answer:
-                    answer = "当前离线模式只能做结构解释，无法回答这个开放问题。"
-            else:
-                answer = "当前离线模式无法回答开放式问题。请配置大模型，或在打开代码后使用解释、审查、测试、文档或诊断。"
-                points = []
-            data = {
-                "answer": answer,
-                "points": points,
-                "language": language,
-                "language_label": language_label(language),
-            }
-            self._offline_warnings("ask", warnings)
+            data = self._offline_ask_data(language, code, warnings)
 
         title = f"快捷问答：{snippet_title(question, 36)}"
         return self._finish(
@@ -1193,6 +1647,178 @@ class KeryxService:
             warnings=warnings,
             fallback=fallback,
         )
+
+    def ask_stream(
+        self,
+        question: str,
+        language: str = "auto",
+        code: str = "",
+        project_context: str = "",
+        cancel_event=None,
+    ):
+        """Yield delta/result events for a plain-text streaming chat answer.
+
+        The primary LLM route is streamed.  If it fails before producing any
+        text, the normal ask pipeline is used, preserving its route chain,
+        JSON schema, points and offline fallback.  If a stream breaks after
+        text has already been sent, the partial answer is returned with a
+        warning instead of duplicating text from another model.
+        """
+        started = time.perf_counter()
+        language = self._resolve_language(language, question, code)
+        warnings: list[str] = []
+        fallback = self._initial_fallback(warnings)
+        title = f"快捷问答：{snippet_title(question, 36)}"
+        if self.settings.active_provider != "llm" or not self.settings.any_llm_ready:
+            data = self._offline_ask_data(language, code, warnings)
+            data, meta = self._finish(
+                action="ask",
+                language=language,
+                title=title,
+                data=data,
+                provider="offline",
+                model=OFFLINE_MODEL,
+                started=started,
+                warnings=warnings,
+                fallback=fallback,
+            )
+            yield {"event": "delta", "text": str(data.get("answer") or "")}
+            yield {"event": "result", "data": data, "meta": meta}
+            return
+
+        chain = self.settings.route_chain("ask")
+        if not chain:
+            data, meta = self.ask(question, language, code, project_context)
+            yield {"event": "delta", "text": str(data.get("answer") or "")}
+            yield {"event": "result", "data": data, "meta": meta}
+            return
+        route = chain[0]
+        started_attempt: float | None = None
+        stream_attempt: dict | None = None
+        text_parts: list[str] = []
+        streamed = False
+        actual_model = str(route.get("model") or "")
+        provider_id = str(route.get("provider_id") or route.get("provider") or "")
+        try:
+            if cancel_event is not None and cancel_event.is_set():
+                raise LLMError("请求已取消。", kind="cancelled")
+            limit_error = self._llm_limit_error()
+            if limit_error is not None:
+                raise limit_error
+            system, user = prompts.build_ask_messages(
+                question, code, language, project_context, plain_text=True
+            )
+            started_attempt = time.perf_counter()
+            prompt_tokens = 0
+            completion_tokens = 0
+            stream = self.llm.stream_chat(
+                system=system,
+                user=user,
+                json_mode=False,
+                max_tokens=2400,
+                model=route["model"],
+                base_url=route["base_url"],
+                api_key=route["api_key"],
+                api_style=route["api_style"],
+                proxy=route["proxy"],
+                extra_body=route.get("extra_body"),
+                include_usage=True,
+                cancel_event=cancel_event,
+            )
+            for chunk in stream:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise LLMError("请求已取消。", kind="cancelled")
+                if chunk.text:
+                    streamed = True
+                    text_parts.append(chunk.text)
+                    yield {"event": "delta", "text": chunk.text}
+                if chunk.done:
+                    if chunk.model:
+                        actual_model = chunk.model
+                    prompt_tokens = int(chunk.prompt_tokens or 0)
+                    completion_tokens = int(chunk.completion_tokens or 0)
+            answer = "".join(text_parts).strip()
+            if not answer:
+                raise LLMError("模型返回了空内容。", kind="empty")
+            stream_attempt = self._attempt_record(
+                0,
+                route,
+                None,
+                started_attempt,
+                SimpleNamespace(
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                ),
+            )
+            self._record_llm_attempt("ask", stream_attempt, warnings)
+            data = {
+                "answer": answer,
+                "points": [],
+                "language": language,
+                "language_label": language_label(language),
+            }
+            data, meta = self._finish(
+                action="ask",
+                language=language,
+                title=title,
+                data=data,
+                provider="llm",
+                model=actual_model or str(route.get("model") or ""),
+                started=started,
+                warnings=warnings,
+                fallback=False,
+                attempts=[stream_attempt],
+                provider_id=provider_id,
+            )
+            yield {"event": "result", "data": data, "meta": meta}
+            return
+        except LLMError as exc:
+            if started_attempt is not None:
+                stream_attempt = self._attempt_record(0, route, exc, started_attempt)
+                self._record_llm_attempt("ask", stream_attempt, warnings)
+            if exc.kind == "cancelled" or (
+                cancel_event is not None and cancel_event.is_set()
+            ):
+                return
+            detail = redact_secrets(" ".join(str(exc).split()))[:200]
+            if streamed:
+                partial = "".join(text_parts).strip()
+                if partial:
+                    self._add_warning(warnings, f"流式回答中断：{detail}")
+                    data = {
+                        "answer": partial,
+                        "points": [],
+                        "language": language,
+                        "language_label": language_label(language),
+                        "status": "warn",
+                    }
+                    data, meta = self._finish(
+                        action="ask",
+                        language=language,
+                        title=title,
+                        data=data,
+                        provider="llm",
+                        model=actual_model or str(route.get("model") or ""),
+                        started=started,
+                        warnings=warnings,
+                        fallback=False,
+                        attempts=[stream_attempt] if stream_attempt else [],
+                        provider_id=provider_id,
+                    )
+                    yield {"event": "result", "data": data, "meta": meta}
+                    return
+            # Fall back to the full non-streaming pipeline.  This keeps the
+            # route chain, JSON response shape, points and offline fallback.
+            data, meta = self.ask(question, language, code, project_context)
+            merged = list(meta.get("warnings") or [])
+            reason = f"流式回答不可用，已回退到非流式：{detail}"
+            if reason not in merged:
+                merged.insert(0, reason)
+            meta["warnings"] = merged
+            if stream_attempt is not None:
+                meta["attempts"] = [stream_attempt, *list(meta.get("attempts") or [])]
+            yield {"event": "delta", "text": str(data.get("answer") or "")}
+            yield {"event": "result", "data": data, "meta": meta}
 
     # ------------------------------------------------------------------
     # Unit tests
@@ -1218,7 +1844,9 @@ class KeryxService:
                 system, user = prompts.build_tests_messages(
                     code, language, requirement, project_context, file_path
                 )
-                payload, result = self._llm_json(system, user, max_tokens=3200, task="tests")
+                payload, result = self._llm_json(
+                    system, user, max_tokens=3200, task="tests", warnings=warnings
+                )
                 test_code = _strip_fenced_code(payload.get("test_code"))
                 if not test_code:
                     raise LLMError("模型响应缺少 test_code。")
@@ -1258,6 +1886,7 @@ class KeryxService:
                     "离线测试只是骨架，请补充真实输入与断言，或配置大模型后重新生成。",
                 )
 
+        data["file_path"] = file_path
         return self._finish(
             action="tests",
             language=language,
@@ -1273,7 +1902,13 @@ class KeryxService:
     # ------------------------------------------------------------------
     # API docs
     # ------------------------------------------------------------------
-    def docs(self, code: str, language: str, project_context: str = "") -> tuple[dict, dict]:
+    def docs(
+        self,
+        code: str,
+        language: str,
+        project_context: str = "",
+        file_path: str = "",
+    ) -> tuple[dict, dict]:
         started = time.perf_counter()
         language = self._resolve_language(language, code, code)
         warnings: list[str] = []
@@ -1285,7 +1920,9 @@ class KeryxService:
         if self.settings.active_provider == "llm":
             try:
                 system, user = prompts.build_docs_messages(code, language, project_context)
-                payload, result = self._llm_json(system, user, max_tokens=3200, task="docs")
+                payload, result = self._llm_json(
+                    system, user, max_tokens=3200, task="docs", warnings=warnings
+                )
                 markdown = str(payload.get("doc_markdown") or "").strip()
                 if not markdown:
                     raise LLMError("模型响应缺少 doc_markdown。")
@@ -1310,6 +1947,7 @@ class KeryxService:
             self._offline_warnings("docs", warnings)
             data["language_label"] = language_label(language)
 
+        data["file_path"] = file_path
         return self._finish(
             action="docs",
             language=language,
@@ -1351,12 +1989,32 @@ class KeryxService:
         if not causes:
             raise LLMError("模型响应中没有可用的 likely_causes。")
         example = None
+        example_files: list[dict] = []
         raw_example = payload.get("example")
         if isinstance(raw_example, dict):
             before = str(raw_example.get("before") or "").strip()
             after = str(raw_example.get("after") or "").strip()
             if before and after:
                 example = {"before": before, "after": after}
+            raw_files = raw_example.get("files")
+            if isinstance(raw_files, list):
+                for item in raw_files[:8]:
+                    if not isinstance(item, dict):
+                        continue
+                    file_value = str(item.get("file") or "").strip()
+                    before = str(item.get("before") or "").strip()
+                    after = str(item.get("after") or "").strip()
+                    if not before or not after:
+                        continue
+                    example_files.append(
+                        {
+                            "file": file_value,
+                            "function": str(item.get("function") or "").strip()[:160],
+                            "line": max(0, _as_int(item.get("line"), 0)),
+                            "before": before,
+                            "after": after,
+                        }
+                    )
         error_path = []
         raw_path = payload.get("error_path")
         if isinstance(raw_path, list):
@@ -1401,6 +2059,7 @@ class KeryxService:
             "error_path": error_path,
             "fixes": _string_list(payload.get("fixes"), 8),
             "example": example,
+            "example_files": example_files,
             "beginner_tip": beginner_tip,
             "verification": verification,
             "checklist": checklist,
@@ -1416,8 +2075,30 @@ class KeryxService:
         meta = self._meta("offline", "traceback-locator", started, [], False)
         return data, meta
 
+    @staticmethod
+    def _validate_diagnose_payload(payload: dict) -> dict:
+        """Required diagnose fields; failure is retryable through the fallback chain."""
+        if not isinstance(payload, dict):
+            raise LLMError("模型响应不是 JSON 对象。", kind="schema")
+        if not str(payload.get("summary") or "").strip():
+            raise LLMError("模型响应缺少 summary。", kind="schema")
+        causes = payload.get("likely_causes")
+        if not isinstance(causes, list) or not any(
+            isinstance(item, dict) and str(item.get("cause") or "").strip()
+            for item in causes
+        ):
+            raise LLMError("模型响应缺少 likely_causes。", kind="schema")
+        return payload
+
     def diagnose(
-        self, error: str, code: str, language: str, project_context: str = ""
+        self,
+        error: str,
+        code: str,
+        language: str,
+        project_context: str = "",
+        *,
+        root: str = "",
+        file_path: str = "",
     ) -> tuple[dict, dict]:
         started = time.perf_counter()
         if language == "auto":
@@ -1428,6 +2109,9 @@ class KeryxService:
         fallback = self._initial_fallback(warnings)
         provider = "offline"
         model = OFFLINE_MODEL
+        provider_id = ""
+        attempts: list[dict] = []
+        fallback_used = False
         offline = diagnose_offline(error, code, language)
         data = offline
 
@@ -1441,7 +2125,14 @@ class KeryxService:
                 system, user = prompts.build_diagnose_messages(
                     error, code, language, hint, project_context
                 )
-                payload, result = self._llm_json(system, user, max_tokens=2400, task="diagnose")
+                payload, result = self._llm_json(
+                    system,
+                    user,
+                    max_tokens=2400,
+                    task="diagnose",
+                    validate=self._validate_diagnose_payload,
+                    warnings=warnings,
+                )
                 data = self._normalize_diagnose_payload(payload, code)
                 if data["focus_line"] is None:
                     data["focus_line"] = offline.get("focus_line")
@@ -1454,7 +2145,12 @@ class KeryxService:
                 )
                 provider = "llm"
                 model = result.model
+                provider_id = str(result.provider or "")
+                attempts = list(result.attempts)
+                fallback_used = bool(result.fallback_used)
             except LLMError as exc:
+                attempts = list(getattr(exc, "attempts", []) or [])
+                fallback_used = any(item.get("attempt", 1) > 1 for item in attempts)
                 self._fallback_warning(warnings, exc)
                 fallback = True
                 data = offline
@@ -1464,6 +2160,14 @@ class KeryxService:
             data = offline
             data["language"] = language
 
+        self._attach_diagnose_locations(
+            data,
+            error=error,
+            root=root,
+            file_path=file_path,
+            code=code,
+            language=language,
+        )
         title = f"错误诊断：{snippet_title(error, 36)}"
         return self._finish(
             action="diagnose",
@@ -1475,6 +2179,9 @@ class KeryxService:
             started=started,
             warnings=warnings,
             fallback=fallback,
+            attempts=attempts,
+            fallback_used=fallback_used,
+            provider_id=provider_id,
         )
 
     # ------------------------------------------------------------------
@@ -1608,7 +2315,13 @@ class KeryxService:
                         data.get("diagnostics"),
                         str((data.get("context") or {}).get("text") or ""),
                     )
-                    payload, result = self._llm_json(system, user, max_tokens=1600, task="symbol")
+                    payload, result = self._llm_json(
+                        system,
+                        user,
+                        max_tokens=1600,
+                        task="symbol",
+                        warnings=warnings,
+                    )
                     data["ai"] = self._normalize_symbol_ai(payload)
                     data["ai"]["model"] = result.model
                     provider = "llm"
@@ -1656,11 +2369,18 @@ class KeryxService:
             "test_ideas": _string_list(payload.get("test_ideas"), 8),
         }
 
-    def workspace_review(self, files: list[dict]) -> tuple[dict, dict]:
+    def workspace_review(
+        self,
+        files: list[dict],
+        workspace_name: str = "",
+        workspace_path: str = "",
+    ) -> tuple[dict, dict]:
         started = time.perf_counter()
         warnings: list[str] = []
         fallback = self._initial_fallback(warnings)
         data = analyze_workspace(files)
+        data["workspace_name"] = str(workspace_name or "").strip()[:200]
+        data["workspace_path"] = str(workspace_path or "").strip()[:2000]
         provider = "offline"
         model = OFFLINE_MODEL
         allowed_files = {item["path"] for item in data.get("files", [])}
@@ -1670,7 +2390,13 @@ class KeryxService:
                 system, user = prompts.build_workspace_messages(
                     data.get("files", []), data.get("issues", [])
                 )
-                payload, result = self._llm_json(system, user, max_tokens=1800, task="workspace")
+                payload, result = self._llm_json(
+                    system,
+                    user,
+                    max_tokens=1800,
+                    task="workspace",
+                    warnings=warnings,
+                )
                 if not isinstance(payload.get("extra_issues"), list):
                     raise LLMError("模型响应缺少 extra_issues 数组。")
                 extra = [
@@ -1720,8 +2446,6 @@ class KeryxService:
         if provider == "offline":
             self._offline_warnings("workspace", warnings)
 
-        if current_ui_language() == "en":
-            data = localize_offline(data)
         languages = data.get("languages") or []
         history_language = languages[0] if len(languages) == 1 else "mixed"
         title = f"项目检查：{len(files)} 个文件"
@@ -1739,15 +2463,17 @@ class KeryxService:
             fallback=fallback,
         )
         session_id = self.workspace_sessions.put(data, meta)
-        data = dict(data)
-        data["session_id"] = session_id
-        return data, meta
+        response = localize_workspace_data(data, current_ui_language())
+        response["session_id"] = session_id
+        return response, meta
 
     def vivado_review(
         self,
         xpr_path: str,
         log_path: str = "",
         run_tool: bool = False,
+        run_simulation: bool = False,
+        run_simulation_runtime: bool = False,
         run_reports: bool = False,
         progress=None,
         cancel_event=None,
@@ -1759,6 +2485,8 @@ class KeryxService:
             xpr_path,
             log_path,
             run_tool=run_tool,
+            run_simulation=run_simulation,
+            run_simulation_runtime=run_simulation_runtime,
             run_reports=run_reports,
             settings=self.settings,
             progress=progress,
@@ -1783,6 +2511,117 @@ class KeryxService:
         )
         return data, meta
 
+    def vivado_implementation(self, xpr_path: str) -> tuple[dict, dict]:
+        from .vivado.common import resolve_xpr_path
+        from .vivado.implementation import run_vivado_implementation
+        from .vivado.plain import attach_plain
+        from .vivado.project import parse_xpr
+
+        started = time.perf_counter()
+        warnings: list[str] = []
+        fallback = self._initial_fallback(warnings)
+        xpr = resolve_xpr_path(
+            xpr_path,
+            tuple(getattr(self.settings, "vivado_project_roots", ())),
+            allow_unlisted=True,
+        )
+        project = parse_xpr(xpr)
+        result, issues = run_vivado_implementation(project, self.settings)
+        data = {
+            "status": "ok" if result.get("status") == "passed" else "error",
+            "project": project,
+            "xpr_path": str(xpr),
+            "summary": result.get("summary", ""),
+            "issues": issues,
+            "implementation_run": result,
+            "notes": (
+                "综合/实现写入时使用临时项目副本；源工程没有被 Vivado 修改。"
+                "运行结果来自真实 Vivado，不依赖模型。"
+            ),
+        }
+        attach_plain(data)
+        title = f"Vivado 综合/实现：{project.get('name', '未命名工程')}"
+        language = current_ui_language()
+        if language == "en":
+            data = localize_offline(data)
+            title = translate_offline(title)
+        run_data = data.get("implementation_run") or {}
+        from .vivado.implementation import compose_implementation_summary
+
+        summary = compose_implementation_summary(run_data, language)
+        run_data["summary"] = summary
+        data["implementation_run"] = run_data
+        data["summary"] = summary
+        data, meta = self._finish(
+            action="vivado_implementation",
+            language="verilog",
+            title=title,
+            data=data,
+            provider="offline",
+            model="vivado-implementation",
+            started=started,
+            warnings=warnings,
+            fallback=fallback,
+        )
+        return data, meta
+
+    def vivado_file(
+        self,
+        file_path: str,
+        xpr_path: str = "",
+    ) -> tuple[dict, dict]:
+        started = time.perf_counter()
+        warnings: list[str] = []
+        fallback = self._initial_fallback(warnings)
+        data, _ = diagnose_file(
+            file_path,
+            xpr_path=xpr_path,
+            settings=self.settings,
+        )
+        title = f"Vivado 单文件诊断：{Path(file_path).name}"
+        if current_ui_language() == "en":
+            data = localize_offline(data)
+            title = translate_offline(title)
+        data, meta = self._finish(
+            action="vivado_file",
+            language="verilog",
+            title=title,
+            data=data,
+            provider="offline",
+            model="vivado-file-doctor",
+            started=started,
+            warnings=warnings,
+            fallback=fallback,
+        )
+        return data, meta
+
+    def vivado_source(
+        self,
+        file_path: str,
+        *,
+        xpr_path: str = "",
+        line: int = 0,
+        label: str = "",
+    ) -> tuple[dict, dict]:
+        started = time.perf_counter()
+        warnings: list[str] = []
+        fallback = self._initial_fallback(warnings)
+        data = read_source_view(
+            file_path,
+            xpr_path=xpr_path,
+            line=line,
+            label=label,
+            settings=self.settings,
+        )
+        meta = self._meta(
+            provider="offline",
+            model="vivado-source-view",
+            started=started,
+            warnings=warnings,
+            fallback=fallback,
+        )
+        return data, meta
+
     def vivado_context(
         self,
         xpr_path: str,
@@ -1793,46 +2632,48 @@ class KeryxService:
         started = time.perf_counter()
         warnings: list[str] = []
         fallback = self._initial_fallback(warnings)
+        from .vivado.retrieval import build_candidates
+
         signature = report_signature(xpr_path, log_path, self.settings)
-        cache_key = (signature, query, max_chars)
-        cached = self._vivado_context_cache.get(cache_key)
-        if cached is not None and time.monotonic() - cached[0] < 60.0:
-            data = copy.deepcopy(cached[1])
-            retrieval = data.setdefault("retrieval", {})
-            retrieval["cache_hit"] = True
-            retrieval["latency_ms"] = 0
-            meta = self._meta(
-                provider="offline",
-                model="vivado-context-index",
-                started=started,
-                warnings=warnings,
-                fallback=fallback,
+        cached = self._vivado_context_cache.get(signature)
+        report_cache_hit = cached is not None
+        analysis_ms = 0
+        if cached is not None:
+            report, candidates = cached
+        else:
+            analysis_started = time.perf_counter()
+            report = analyze_vivado_project(
+                xpr_path,
+                log_path,
+                run_tool=False,
+                run_reports=False,
+                settings=self.settings,
             )
-            return data, meta
-        report = analyze_vivado_project(
-            xpr_path,
-            log_path,
-            run_tool=False,
-            run_reports=False,
-            settings=self.settings,
-        )
+            candidates = build_candidates(report)
+            analysis_ms = max(0, int((time.perf_counter() - analysis_started) * 1000))
+            self._vivado_context_cache[signature] = (report, candidates)
+            if len(self._vivado_context_cache) > 16:
+                self._vivado_context_cache.pop(next(iter(self._vivado_context_cache)))
         data = build_context(
             report,
             query,
             max_chars=max_chars,
             embedding_ranker=self.embedding_ranker,
             reranker=self.vivado_reranker if self.settings.reranker_enabled else None,
+            candidates=candidates,
         )
-        data.setdefault("retrieval", {})["cache_hit"] = False
+        retrieval = data.setdefault("retrieval", {})
+        retrieval["cache_hit"] = report_cache_hit
+        retrieval["analysis_cache_hit"] = report_cache_hit
+        retrieval["candidate_cache_hit"] = report_cache_hit
+        retrieval["analysis_ms"] = analysis_ms
+        retrieval["ranking_ms"] = int(retrieval.get("latency_ms") or 0)
         data["project_index"] = {
             "module_count": len(report.get("modules", [])),
             "signal_count": sum(len(item.get("signals", [])) for item in report.get("modules", [])),
             "parameter_count": sum(len(item.get("parameters", [])) for item in report.get("modules", [])),
             "parse_error_modules": (report.get("project_index") or {}).get("parse_error_modules", []),
         }
-        self._vivado_context_cache[cache_key] = (time.monotonic(), copy.deepcopy(data))
-        if len(self._vivado_context_cache) > 16:
-            self._vivado_context_cache.pop(next(iter(self._vivado_context_cache)))
         meta = self._meta(
             provider="offline",
             model="vivado-context-index",
@@ -1866,10 +2707,14 @@ class KeryxService:
             note=note,
             settings=self.settings,
         )
+        title = f"EGO1 打包：{data.get('manifest', {}).get('project', {}).get('name', 'Vivado 工程')}"
+        if current_ui_language() == "en":
+            data = localize_offline(data)
+            title = translate_offline(title)
         data, meta = self._finish(
             action="vivado_bundle",
             language="verilog",
-            title=f"EGO1 打包：{data.get('manifest', {}).get('project', {}).get('name', 'Vivado 工程')}",
+            title=title,
             data=data,
             provider="offline",
             model="ego1-bundle",
@@ -1898,6 +2743,26 @@ class KeryxService:
         )
         return data, meta
 
+    def workspace_load(
+        self,
+        files: list[dict],
+        workspace_name: str = "",
+        workspace_path: str = "",
+    ) -> tuple[dict, dict]:
+        """Load workspace files into a session without calling the model or adding history."""
+        started = time.perf_counter()
+        warnings: list[str] = []
+        data = analyze_workspace(files)
+        data["workspace_name"] = str(workspace_name or "").strip()[:200]
+        data["workspace_path"] = str(workspace_path or "").strip()[:2000]
+        note = "工作区已自动载入；当前只运行了本地静态检查，点击“检查项目”可进行模型检查。"
+        data["notes"] = (str(data.get("notes") or "") + " " + note).strip()
+        meta = self._meta("offline", "workspace-loader", started, warnings, False)
+        session_id = self.workspace_sessions.put(data, meta)
+        response = localize_workspace_data(data, current_ui_language())
+        response["session_id"] = session_id
+        return response, meta
+
     def workspace_session(self, session_id: str) -> tuple[dict, dict] | None:
         stored = self.workspace_sessions.get(session_id)
         if not stored:
@@ -1905,13 +2770,28 @@ class KeryxService:
         data, meta = stored
         data = dict(data)
         data["session_id"] = session_id
-        if current_ui_language() == "en":
-            data = localize_offline(data)
-        return data, meta
+        return localize_workspace_data(data, current_ui_language()), meta
 
     # ------------------------------------------------------------------
     # Health, history
     # ------------------------------------------------------------------
+    def llm_metrics(self, days: int = 7) -> tuple[dict, dict]:
+        started = time.perf_counter()
+        data = self.store.llm_usage_summary(days)
+        try:
+            data["today"] = self.store.llm_usage_today()
+        except Exception:
+            data["today"] = {}
+        data["limits"] = {
+            "daily_token_limit": self.settings.llm_daily_token_limit,
+            "daily_cost_limit": self.settings.llm_daily_cost_limit,
+            "rate_limit_per_minute": self.settings.llm_rate_limit_per_minute,
+            "price_map_configured": bool(self.settings.llm_price_map),
+            "price_currency": "user-defined (per million tokens)",
+        }
+        meta = self._meta("offline", "llm-metrics", started, [], False)
+        return data, meta
+
     def health(self) -> tuple[dict, dict]:
         started = time.perf_counter()
         warnings: list[str] = []
@@ -1932,14 +2812,7 @@ class KeryxService:
             "llm_ready": self.settings.any_llm_ready,
             "note": self.settings.provider_note,
             "routes": [
-                {
-                    "task": task,
-                    "provider": self.settings.route_for(task)["provider"],
-                    "model": self.settings.route_for(task)["model"],
-                    "base_url": self.settings.route_for(task)["base_url"],
-                    "api_style": self.settings.route_for(task)["api_style"],
-                    "extra_body": self.settings.route_for(task)["extra_body"],
-                }
+                self.settings.public_route(task)
                 for task in sorted(self.settings.llm_routes)
             ],
             "providers": self.settings.provider_catalog(),

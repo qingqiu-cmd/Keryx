@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .config import settings
 from .db import HistoryStore
+from .local_tests import LocalTestError, run_generated_tests
 from .service import KeryxService
 
 LANGUAGES = ["auto", "python", "java", "javascript", "cpp"]
@@ -247,6 +248,83 @@ def command_tests(args: argparse.Namespace) -> int:
     return 0
 
 
+def _plain_test_status(value: str) -> str:
+    return {
+        "passed": "通过",
+        "failed": "失败",
+        "timeout": "超时",
+        "skipped": "已跳过",
+        "error": "无法运行",
+    }.get(value, value or "未运行")
+
+
+def command_run_tests(args: argparse.Namespace) -> int:
+    solution = _read_input(args.solution, "被测代码")
+    test_code = _read_input(args.test, "测试代码")
+    language = _language_for(args.solution, args.language)
+    if language == "auto":
+        language = _language_for(args.test, "auto")
+    if language == "auto":
+        raise CliError("无法从文件扩展名识别语言，请用 --language 指定。")
+    if not args.confirm:
+        if sys.stdin.isatty() and not args.json:
+            answer = input(
+                "Keryx 将在本地临时目录运行生成的测试，这会执行代码并可能产生副作用。继续? [y/N] "
+            ).strip().lower()
+            if answer not in {"y", "yes"}:
+                return 2
+        else:
+            print(
+                "keryx: 运行生成的测试会执行用户代码，非交互模式需要 --confirm。",
+                file=sys.stderr,
+            )
+            return 2
+    try:
+        result = run_generated_tests(
+            solution,
+            test_code,
+            language,
+            framework=args.framework,
+            timeout=args.timeout,
+            sandbox=args.sandbox,
+            confirm=True,
+            keep_temp=args.keep_temp,
+        )
+    except LocalTestError as exc:
+        raise CliError(str(exc)) from exc
+    if args.json:
+        print(
+            json.dumps(
+                {"ok": result.get("status") == "passed", "data": result},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(f"测试结果：{_plain_test_status(str(result.get('status') or ''))}")
+        print(f"语言：{result.get('language', language)}    框架：{result.get('framework', '')}")
+        print(
+            f"隔离：{result.get('sandbox', '')}    耗时：{result.get('duration_ms', 0)} ms"
+        )
+        if result.get("command"):
+            print("命令：" + " ".join(str(item) for item in result["command"]))
+        if result.get("reason"):
+            print(f"原因：{result['reason']}")
+        if result.get("workdir"):
+            print(f"临时目录（已保留）：{result['workdir']}")
+        for label, key in (("标准输出", "stdout"), ("标准错误", "stderr")):
+            text = str(result.get(key) or "").strip()
+            if text:
+                print(f"{label}：")
+                print(text)
+    status = str(result.get("status") or "")
+    if status == "passed":
+        return 0
+    if status == "skipped":
+        return 2
+    return 1
+
+
 def command_docs(args: argparse.Namespace) -> int:
     code = _read_input(args.file, "代码")
     data, meta = _service().docs(code, _selected_language(args, args.file))
@@ -420,6 +498,27 @@ def format_vivado(data: dict) -> str:
         lines.append(f"  原因：{_plain_skip_reason(tool['reason'])}")
     if tool.get("exit_code") is not None:
         lines.append(f"  耗时 {tool.get('elapsed_ms', 0)} 毫秒，退出码 {tool.get('exit_code')}")
+    if tool.get("xelab_ran") is not None:
+        lines.append(f"  xelab 实际执行：{'是' if tool.get('xelab_ran') else '否'}")
+    structure = data.get("structure") or {}
+    if structure:
+        lines.append("")
+        lines.append(f"结构门禁：{structure.get('status', '')} — {structure.get('reason', '')}")
+        if structure.get("available"):
+            data_path = structure.get("data_path") or {}
+            lines.append(
+                f"  已识别 {len(structure.get('modules') or [])} 个模块、"
+                f"{len((structure.get('module_graph') or {}).get('edges') or [])} 条实例关系、"
+                f"{data_path.get('node_count', 0)} 个数据通路节点、"
+                f"{data_path.get('edge_count', 0)} 条数据通路连接"
+            )
+            if structure.get("blocking_issue_count"):
+                lines.append(f"  阻塞错误：{structure.get('blocking_issue_count')} 个")
+            diagram = structure.get("diagram") or {}
+            if diagram:
+                lines.append(f"  .drawio 文件：{diagram.get('file_path', '')}")
+                lines.append(f"  下载地址：{diagram.get('download_url', '')}")
+                lines.append(f"  视图：{'、'.join(diagram.get('views') or [])}")
     virtual = data.get("virtual_board") or {}
     if virtual:
         lines.extend(
@@ -436,15 +535,120 @@ def format_vivado(data: dict) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
+def format_vivado_file(data: dict) -> str:
+    tool = data.get("tool_run") or {}
+    lines = [
+        f"文件：{data.get('file', '')}",
+        f"状态：{data.get('status', '')} {data.get('summary', '')}",
+        f"真实工具：{tool.get('tool', '')} · {tool.get('status', '')}"
+        + (f"（exit={tool.get('exit_code')}）" if tool.get("exit_code") is not None else ""),
+    ]
+    if data.get("xpr_path"):
+        lines.append(f"工程：{data.get('xpr_path')}")
+    if data.get("xpr_error"):
+        lines.append(f"xpr 提示：{data.get('xpr_error')}")
+    issues = data.get("issues") or []
+    if issues:
+        lines.append("")
+        lines.append("诊断：")
+        for issue in issues:
+            location = f"{issue.get('file', '')}"
+            if issue.get("line"):
+                location += f":{issue.get('line')}"
+            if issue.get("column"):
+                location += f":{issue.get('column')}"
+            flags = []
+            if issue.get("blocking"):
+                flags.append("阻塞")
+            if issue.get("cascade_of"):
+                flags.append(f"级联自 {issue.get('cascade_of')}")
+            elif issue.get("root"):
+                flags.append("根因")
+            suffix = f" [{' / '.join(flags)}]" if flags else ""
+            code = f"[{issue.get('code')}] " if issue.get("code") else ""
+            lines.append(f"  - {code}{issue.get('title', '')} {location}{suffix}")
+            if issue.get("raw"):
+                lines.append(f"    原始：{issue.get('raw')}")
+            if issue.get("suggestion"):
+                lines.append(f"    建议：{issue.get('suggestion')}")
+            for step in issue.get("next_steps") or []:
+                lines.append(f"    下一步：{step}")
+    else:
+        lines.append("")
+        lines.append("诊断：没有发现 xvlog 错误或警告。")
+    for step in data.get("next_steps") or []:
+        lines.append(f"下一步：{step}")
+    lines.extend(["", f"说明：{data.get('notes', '')}"])
+    return "\n".join(lines).strip() + "\n"
+
+
+def command_vivado_file(args: argparse.Namespace) -> int:
+    data, meta = _service().vivado_file(args.file, args.xpr or "")
+    if args.json:
+        _print_json(data, meta)
+        return 0
+    _print_warnings(meta)
+    _emit(format_vivado_file(data), None)
+    return 0
+
+
 def command_vivado(args: argparse.Namespace) -> int:
     data, meta = _service().vivado_review(
-        args.xpr, args.log or "", args.run_tool, args.run_reports
+        args.xpr,
+        args.log or "",
+        run_tool=args.run_tool,
+        run_simulation=args.run_simulation,
+        run_simulation_runtime=args.run_simulation_runtime,
+        run_reports=args.run_reports,
     )
     if args.json:
         _print_json(data, meta)
         return 0
     _print_warnings(meta)
     _emit(format_vivado(data), None)
+    return 0
+
+
+def format_vivado_implementation(data: dict) -> str:
+    run = data.get("implementation_run") or {}
+    lines = [
+        "Vivado 综合 / 实现（临时项目副本）",
+        f"工程：{(data.get('project') or {}).get('name', '')}",
+        f"状态：{run.get('status', 'unknown')}",
+        f"综合：{run.get('synth_status') or run.get('synth_progress') or 'unknown'}",
+        f"实现：{run.get('impl_status') or run.get('impl_progress') or 'unknown'}",
+        f"写 bitstream：{'完成' if run.get('write_bitstream_complete') else '未确认'}",
+        f"DRC：{(run.get('drc') or {}).get('summary', '')}",
+        f"时序：{(run.get('timing') or {}).get('summary', '')}",
+        f"方法学：{(run.get('methodology') or {}).get('summary', '')}",
+        f"check_timing：{(run.get('check_timing') or {}).get('summary', '')}",
+    ]
+    issues = data.get("issues") or []
+    if issues:
+        lines.extend(["", "问题："])
+        for issue in issues:
+            plain = issue.get("plain") or {}
+            lines.append(f"  - {plain.get('title') or issue.get('title', '')}")
+            if issue.get("code"):
+                lines.append(f"    错误码：{issue.get('code')}")
+            if issue.get("file"):
+                lines.append(f"    位置：{issue.get('file')}:{issue.get('line', 0)}")
+            if plain.get("what"):
+                lines.append(f"    说明：{plain['what']}")
+            if plain.get("steps"):
+                lines.append("    修复步骤：")
+                for index, step in enumerate(plain["steps"], start=1):
+                    lines.append(f"      {index}. {step}")
+    return "\n".join(lines)
+
+
+def command_vivado_implementation(args: argparse.Namespace) -> int:
+    data, meta = _service().vivado_implementation(args.xpr)
+    if args.json:
+        _print_json(data, meta)
+        return 0
+    _print_warnings(meta)
+    _emit(format_vivado_implementation(data), None)
     return 0
 
 
@@ -506,6 +710,7 @@ def build_parser() -> argparse.ArgumentParser:
             '  keryx generate "用 Python 实现二分查找" -o solution.py\n'
             "  keryx review solution.py --fail-on high\n"
             "  keryx tests solution.py -o test_solution.py\n"
+      "  keryx run-tests --solution solution.py --test test_solution.py --confirm\n"
             "  keryx vivado D:/CPU_Design/project/vivado_project/project.xpr --run-tool\n"
             "  keryx status\n"
             "  keryx serve"
@@ -553,6 +758,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="输出测试文件")
     p.set_defaults(func=command_tests)
 
+    p = sub.add_parser(
+        "run-tests",
+        aliases=["run-generated-tests"],
+        help="在本地隔离临时目录运行生成的测试（需确认）",
+    )
+    p.add_argument("--solution", required=True, help="被测代码文件")
+    p.add_argument("--test", required=True, help="生成的测试文件")
+    p.add_argument("-l", "--language", choices=LANGUAGES, default="auto")
+    p.add_argument("--framework", default="", help="可选的测试框架名称")
+    p.add_argument("--timeout", type=float, default=60.0, help="超时秒数（1-600）")
+    p.add_argument("--sandbox", choices=["auto", "unshare", "none"], default="auto")
+    p.add_argument("--confirm", action="store_true", help="确认在本地执行生成的测试")
+    p.add_argument("--keep-temp", action="store_true", help="保留临时目录以便排查")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=command_run_tests)
+
     p = sub.add_parser("docs", help="生成 API 文档")
     p.add_argument("file", nargs="?", help="代码文件；省略时从 stdin 读取")
     p.add_argument("-l", "--language", choices=LANGUAGES, default="auto")
@@ -567,13 +788,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=command_diagnose)
 
+    p = sub.add_parser("vivado-file", help="用真实 xvlog 诊断单个 Verilog/SystemVerilog 文件")
+    p.add_argument("file", help="要诊断的 .v/.sv 文件（WSL 或 Windows 路径）")
+    p.add_argument("--xpr", default="", help="可选的 .xpr，用于读取 include/define 和显示路径")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=command_vivado_file)
+
     p = sub.add_parser("vivado", help="检查 Vivado 工程与真实工具链")
     p.add_argument("xpr", help="Vivado .xpr 路径（WSL 或 Windows 路径）")
     p.add_argument("--log", default="", help="可选的 vivado.log 路径")
     p.add_argument("--run-tool", action="store_true", help="运行 xvlog/xelab 做真实编译和 elaboration")
+    p.add_argument("--run-simulation", action="store_true", help="同时编译设计+仿真文件并 elaboration sim_1 顶层")
+    p.add_argument("--run-simulation-runtime", action="store_true", help="在仿真 elaboration 后运行 xsim，检查运行期错误")
     p.add_argument("--run-reports", action="store_true", help="运行 report_methodology 与 check_timing")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=command_vivado)
+
+    p = sub.add_parser("vivado-implementation", help="在临时副本上运行真实综合/实现/write_bitstream 与 DRC/时序")
+    p.add_argument("xpr", help="Vivado .xpr 路径")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=command_vivado_implementation)
 
     p = sub.add_parser("vivado-bundle", help="确认式打包 EGO1 虚拟板产物")
     p.add_argument("xpr", help="Vivado .xpr 路径")

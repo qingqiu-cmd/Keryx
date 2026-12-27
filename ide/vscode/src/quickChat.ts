@@ -109,11 +109,16 @@ export interface QuickChatHost {
   ) => Promise<QuickChatEnvelope<T>>;
   errorMessage: (error: unknown) => string;
   openQuick: (mode: string, prompt: string) => Promise<void>;
-  openInlineEdit: (payload: {
-    sourcePath: string;
-    code: string;
-    title?: string;
-  }) => Promise<void>;
+  openRewrite: (payload: QuickRewritePayload) => Promise<void>;
+}
+
+export interface QuickRewritePayload {
+  instruction: string;
+  code: string;
+  scopeLabel: string;
+  wholeFile: boolean;
+  filePath: string;
+  language: string;
 }
 
 type QuickMode = "ask" | "explain" | "fix" | "test" | "doc" | "review" | "rewrite";
@@ -268,33 +273,6 @@ function footer(stream: vscode.ChatResponseStream): void {
   });
 }
 
-function inlineEditButton(
-  stream: vscode.ChatResponseStream,
-  source: QuickChatSource | undefined,
-  data: { code?: string; title?: string }
-): void {
-  if (
-    !source ||
-    source.document.uri.scheme !== "file" ||
-    !data.code ||
-    !data.code.trim()
-  ) {
-    return;
-  }
-  stream.button({
-    command: "keryx.openInlineEdit",
-    title: "在 Keryx 编辑区查看修改",
-    tooltip: "打开暂存稿，核对差异后显式写回；不会自动修改源文件",
-    arguments: [
-      {
-        sourcePath: source.document.uri.fsPath,
-        code: data.code,
-        title: data.title || "内联修改稿",
-      },
-    ],
-  });
-}
-
 async function post<T>(
   host: QuickChatHost,
   command: QuickMode,
@@ -355,16 +333,6 @@ async function handleKeryxChat(
         if (warning) stream.markdown(`> ${warning}\n\n`);
         if (truncated) stream.markdown("> 代码超过 20000 字符，已截取前面的部分。\n\n");
         stream.markdown(formatDiagnose(response.data));
-        if (source.document.uri.scheme === "file") {
-          stream.markdown(
-            "\n\n> 需要写回时，请在“Keryx 编辑区”核对差异后点击“将 Keryx 修改载入文件”；本内联结果不会自动修改源码。"
-          );
-        }
-        stream.button({
-          command: "keryx.openEditArea",
-          title: "打开 Keryx 编辑区",
-          tooltip: "查看暂存修改并显式写回",
-        });
         footer(stream);
         return;
       }
@@ -379,7 +347,6 @@ async function handleKeryxChat(
       if (truncated) stream.markdown("> 代码超过 20000 字符，已截取前面的部分。\n\n");
       stream.markdown(formatGenerate(response.data));
       stream.markdown("\n\n> 这是建议修改，不会自动写入源文件。");
-      inlineEditButton(stream, source, response.data);
       footer(stream);
       return;
     }
@@ -473,7 +440,6 @@ async function handleKeryxChat(
       if (truncated) stream.markdown("> 代码超过 20000 字符，已截取前面的部分。\n\n");
       stream.markdown(formatGenerate(response.data));
       stream.markdown("\n\n> 这是建议修改，不会自动写入源文件。");
-      inlineEditButton(stream, source, response.data);
       footer(stream);
     }
   } catch (error) {
@@ -519,6 +485,80 @@ async function prepareQuickSelection(arg: unknown): Promise<void> {
   }
 }
 
+function rewriteScope(source: QuickChatSource):
+  | { code: string; scopeLabel: string; wholeFile: boolean }
+  | undefined {
+  if (source.selection.isEmpty) return undefined;
+  const code = source.document.getText(source.selection);
+  if (!code.trim()) return undefined;
+  const full = source.document.getText();
+  const fileName = source.document.fileName.split(/[\\/]/).pop() || source.document.fileName;
+  const startLine = source.selection.start.line + 1;
+  const endLine = source.selection.end.line + 1;
+  const firstLine = code.split(/\r?\n/).find((line) => line.trim()) || "";
+  const match = firstLine.match(
+    /^\s*(?:async\s+)?(?:def|class|function)\s+([A-Za-z_$][\w$]*)/
+  );
+  const label = `${fileName}:${startLine}-${endLine}${match ? ` (${match[1]})` : ""}`;
+  return {
+    code,
+    scopeLabel: label,
+    wholeFile: code.trim() === full.trim(),
+  };
+}
+
+async function askRewrite(host: QuickChatHost): Promise<void> {
+  const source = host.source();
+  if (!source || source.document.uri.scheme !== "file") {
+    void vscode.window.showWarningMessage(
+      uiText("Keryx：请先在编辑器中打开代码文件。", "Keryx: open a code file in the editor first.")
+    );
+    return;
+  }
+  const scope = rewriteScope(source);
+  if (!scope) {
+    void vscode.window.showWarningMessage(
+      uiText(
+        "Keryx：请先选中要改写的代码，再执行“按指令改写当前代码”。",
+        "Keryx: select the code to rewrite before running 'Rewrite Current Code per Instructions'."
+      )
+    );
+    return;
+  }
+  if (scope.wholeFile) {
+    const proceed = uiText("仍然改写整份文件", "Rewrite whole file");
+    const choice = await vscode.window.showWarningMessage(
+      uiText(
+        `当前选中的是整份文件（${scope.scopeLabel}）。生成结果可能重写整个文件；建议只选中要修改的函数。`,
+        `The whole file is selected (${scope.scopeLabel}). The result may rewrite the entire file; select only the function you want to change.`
+      ),
+      { modal: true },
+      proceed
+    );
+    if (choice !== proceed) return;
+  }
+  const instruction = await vscode.window.showInputBox({
+    title: uiText(`改写范围：${scope.scopeLabel}`, `Rewrite scope: ${scope.scopeLabel}`),
+    prompt: uiText(
+      "告诉 Keryx 如何改写选中的代码。Keryx 只生成建议，不会自动修改文件。",
+      "Describe how Keryx should rewrite the selected code. It only suggests changes and never edits files automatically."
+    ),
+    placeHolder: uiText("例如：只拆分 main 函数，保持行为不变", "Example: split only main, keep behavior unchanged"),
+    ignoreFocusOut: true,
+    validateInput: (value) =>
+      value.trim() ? undefined : uiText("请输入改写要求。", "Enter rewrite instructions."),
+  });
+  if (!instruction || !instruction.trim()) return;
+  await host.openRewrite({
+    instruction: instruction.trim(),
+    code: scope.code,
+    scopeLabel: scope.scopeLabel,
+    wholeFile: scope.wholeFile,
+    filePath: source.document.uri.fsPath,
+    language: host.language(source.document) || "auto",
+  });
+}
+
 async function askAtCursor(
   host: QuickChatHost,
   mode?: unknown,
@@ -527,6 +567,11 @@ async function askAtCursor(
   await prepareQuickSelection(arg);
   const command =
     typeof mode === "string" && isQuickMode(mode) && mode !== "ask" ? mode : "ask";
+  host.output.appendLine(`[quick] ${command} requested`);
+  if (command === "rewrite") {
+    await askRewrite(host);
+    return;
+  }
   await host.openQuick(command, "");
 }
 
@@ -553,6 +598,10 @@ async function quickActions(host: QuickChatHost): Promise<void> {
   if (!picked) return;
   if (picked.command) {
     await vscode.commands.executeCommand(picked.command);
+    return;
+  }
+  if (picked.mode === "rewrite") {
+    await askRewrite(host);
     return;
   }
   await host.openQuick(picked.mode || "ask", "");
@@ -706,24 +755,6 @@ export function registerQuickChat(host: QuickChatHost): vscode.Disposable[] {
   );
   disposables.push(
     wrap("keryx.quickRewrite", (arg) => askAtCursor(host, "rewrite", arg))
-  );
-  disposables.push(
-    wrap("keryx.openInlineEdit", (payload) => {
-      if (!payload || typeof payload !== "object") return Promise.resolve();
-      const data = payload as {
-        sourcePath?: unknown;
-        code?: unknown;
-        title?: unknown;
-      };
-      if (typeof data.sourcePath !== "string" || typeof data.code !== "string") {
-        return Promise.resolve();
-      }
-      return host.openInlineEdit({
-        sourcePath: data.sourcePath,
-        code: data.code,
-        title: typeof data.title === "string" ? data.title : "内联修改稿",
-      });
-    })
   );
   disposables.push(
     vscode.languages.registerCodeLensProvider(

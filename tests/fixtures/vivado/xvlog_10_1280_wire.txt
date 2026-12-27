@@ -1,0 +1,5 @@
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "D:/probe/led_counter.v" into library worklib
+INFO: [VRFC 10-311] analyzing module led_counter
+ERROR: [VRFC 10-1280] procedural assignment to a non-register led is not permitted, left-hand side should be reg/integer/time/genvar [D:/probe/led_counter.v:13]
+ERROR: [VRFC 10-1280] procedural assignment to a non-register led is not permitted, left-hand side should be reg/integer/time/genvar [D:/probe/led_counter.v:15]
+ERROR: [VRFC 10-8530] module 'led_counter' is ignored due to previous errors [D:/probe/led_counter.v:4]

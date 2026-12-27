@@ -1,0 +1,90 @@
+[
+  {
+    "id": "club-attendance-zero-capacity",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/events.py\", line 44, in attendance_rate\n    return len(event[\"attendees\"]) / event[\"capacity\"] * 100\n           ~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~\nZeroDivisionError: division by zero",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/events.py", "data/events.json"],
+    "expected": ["capacity", "容量", "除零", "zero", "0"]
+  },
+  {
+    "id": "club-remove-cancelled-keyerror",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/events.py\", line 49, in remove_cancelled_events\n    if event[\"cancelled\"]:\n       ~~~~~^^^^^^^^^^^^^\nKeyError: 'cancelled'",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/events.py", "data/events.json"],
+    "expected": ["cancelled", "字段", "缺少", "KeyError", "不存在"]
+  },
+  {
+    "id": "club-member-since-days-attribute",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/reports.py\", line 39, in member_since_days\n    joined = format_datetime(member[\"joined_at\"])\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"club_manager/reports.py\", line 35, in format_datetime\n    return value.strftime(\"%Y-%m-%d %H:%M\")\n           ^^^^^^^^^^^^^^\nAttributeError: 'str' object has no attribute 'strftime'",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/reports.py", "data/members.json"],
+    "expected": ["joined_at", "strftime", "字符串", "类型", "format_datetime"]
+  },
+  {
+    "id": "club-build-tree-recursion",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/utils.py\", line 26, in build_tree\n    return build_tree(depth + 1)\n  [Previous line repeated 994 more times]\nRecursionError: maximum recursion depth exceeded",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/utils.py"],
+    "expected": ["递归", "RecursionError", "终止", "基准", "无限"]
+  },
+  {
+    "id": "club-register-missing-event",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/events.py\", line 29, in register_attendee\n    event = next(e for e in events if e[\"id\"] == event_id)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nStopIteration",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/events.py", "data/events.json"],
+    "expected": ["StopIteration", "不存在", "next", "event_id", "未找到", "事件"]
+  },
+  {
+    "id": "club-report-empty-members",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/reports.py\", line 13, in build_member_report\n    return {\"total\": total, \"active\": active, \"rate\": active / total * 100}\n                                                      ~~~~~~~^~~~~~~\nZeroDivisionError: division by zero",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/reports.py"],
+    "expected": ["total", "总人数", "空", "除零", "ZeroDivisionError", "0"]
+  },
+  {
+    "id": "club-average-empty",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/utils.py\", line 11, in average\n    return sum(values) / len(values)\n           ~~~~~~~~~~~~^~~~~~~~~~~~~\nZeroDivisionError: division by zero",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/utils.py"],
+    "expected": ["空", "average", "除零", "ZeroDivisionError", "len", "空列表"]
+  },
+  {
+    "id": "club-malformed-events-none",
+    "source": "club_manager",
+    "language": "python",
+    "error": "Traceback (most recent call last):\n  File \"club_manager/events.py\", line 29, in register_attendee\n    event = next(e for e in events if e[\"id\"] == event_id)\n                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nTypeError: 'NoneType' object is not iterable",
+    "code_root": "tests/error_corpus/club_manager",
+    "code_files": ["club_manager/events.py", "club_manager/storage.py"],
+    "expected": ["None", "TypeError", "load_events", "异常", "events", "JSON"]
+  },
+  {
+    "id": "study-demo-date-vs-str",
+    "source": "traceback_locate",
+    "language": "python",
+    "error": "ERROR: test_overdue\nTraceback (most recent call last):\n  File \"tests/test_demo.py\", line 7, in test_overdue\n    assert overdue([task]) == []\n  File \"study_demo/reporting.py\", line 2, in overdue\n    return [task for task in tasks if today > task.due_date]\nTypeError: '>' not supported between instances of 'date' and 'str'",
+    "code": "# study_demo/models.py\nclass Task:\n    pass\n\n# study_demo/reporting.py\ndef overdue(tasks):\n    return [task for task in tasks if today > task.due_date]\n\n# tests/test_demo.py\nfrom study_demo.models import Task\nfrom study_demo.reporting import overdue\n\ndef test_overdue():\n    task = Task()\n    assert overdue([task]) == []\n",
+    "expected": ["date", "str", "类型", "today", "due_date", "不支持"]
+  },
+  {
+    "id": "study-demo-missing-due-date",
+    "source": "traceback_locate",
+    "language": "python",
+    "error": "FAIL: test_overdue\nTraceback (most recent call last):\n  File \"tests/test_demo.py\", line 7, in test_overdue\n    assert overdue([task]) == []\nAssertionError: assert [] == [Task()]",
+    "code": "# study_demo/models.py\nclass Task:\n    pass\n\n# study_demo/reporting.py\ndef overdue(tasks):\n    return [task for task in tasks if today > task.due_date]\n\n# tests/test_demo.py\nfrom study_demo.models import Task\nfrom study_demo.reporting import overdue\n\ndef test_overdue():\n    task = Task()\n    assert overdue([task]) == []\n",
+    "expected": ["due_date", "Task", "属性", "不存在", "AttributeError", "缺少"]
+  }
+]

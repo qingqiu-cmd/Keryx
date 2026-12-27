@@ -470,3 +470,68 @@ def test_review_prompt_includes_retrieved_project_context() -> None:
     )
     assert "<project_context>" in user
     assert "模块 alu 的端口 a/b" in user
+
+
+def test_context_cache_reuses_analysis_and_reranks_per_query(tmp_path: Path, monkeypatch) -> None:
+    from app import service as service_module
+    from app.main import service
+
+    xpr = _make_project(tmp_path)
+    service._vivado_context_cache.clear()
+    analysis_calls = []
+    candidate_calls = []
+    original_analyze = service_module.analyze_vivado_project
+
+    def analyze(*args, **kwargs):
+        analysis_calls.append(args)
+        return original_analyze(*args, **kwargs)
+
+    from app.vivado import retrieval
+
+    original_build = retrieval.build_candidates
+
+    def candidates(report):
+        candidate_calls.append(True)
+        return original_build(report)
+
+    monkeypatch.setattr("app.service.analyze_vivado_project", analyze)
+    monkeypatch.setattr("app.vivado.retrieval.build_candidates", candidates)
+    try:
+        first, _ = service.vivado_context(str(xpr), "child", max_chars=2500)
+        second, _ = service.vivado_context(
+            str(xpr), "为什么仿真找不到 GCC", max_chars=1800
+        )
+        assert len(analysis_calls) == 1
+        assert len(candidate_calls) == 1
+        assert first["retrieval"]["cache_hit"] is False
+        assert second["retrieval"]["cache_hit"] is True
+        assert second["retrieval"]["analysis_cache_hit"] is True
+        assert first["query"] != second["query"]
+        assert first["text"] != second["text"]
+        assert second["max_chars"] == 1800
+        assert second["retrieval"]["analysis_ms"] == 0
+        assert second["retrieval"]["ranking_ms"] >= 0
+
+        # Change a source file: the signature must invalidate report/candidate cache.
+        (tmp_path / "demo" / "rtl" / "top.v").write_text(
+            "module top(input wire clk, input wire a, input wire b, output wire y);\n"
+            "  assign y = a;\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        third, _ = service.vivado_context(str(xpr), "child", max_chars=2500)
+        assert len(analysis_calls) == 2
+        assert len(candidate_calls) == 2
+        assert third["retrieval"]["cache_hit"] is False
+    finally:
+        service._vivado_context_cache.clear()
+
+
+def test_should_attach_vivado_context_only_when_relevant() -> None:
+    from app.vivado.context import should_attach_vivado_context
+
+    assert should_attach_vivado_context("verilog", "写一个计数器")
+    assert not should_attach_vivado_context("python", "用 Python 实现二分查找")
+    assert should_attach_vivado_context("python", "这个 Vivado 工程的模块端口")
+    assert should_attach_vivado_context("python", "看看这个 FPGA signal")
+    assert not should_attach_vivado_context("python", "实现一个排序")

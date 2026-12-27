@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import posixpath
-from pathlib import PurePosixPath
 
 
 SUFFIXES = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".java", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx")
@@ -74,26 +73,85 @@ class ImportGraph:
 
 
 class CallGraph:
-    """Lightweight name-based call graph built from tree-sitter extracted calls."""
+    """Lightweight call graph built from tree-sitter extracted calls.
+
+    Resolution is still static and name-based: dynamic dispatch, reflection,
+    overloads and third-party type inference are not solved.  Edges carry a
+    confidence so callers can distinguish same-file/imported edges from bare
+    name matches that need human confirmation.
+    """
 
     def __init__(self) -> None:
         self.by_name: dict[str, list] = {}
+        self.by_id: dict[str, object] = {}
         self.callers: dict[str, list] = {}
+        self.by_caller: dict[str, list] = {}
+        self.edge_confidence: dict[tuple[str, str], str] = {}
         self.edge_count = 0
+        self.name_only_edges = 0
+        self.ambiguous_edges = 0
 
-    def rebuild(self, chunks: list) -> None:
+    @staticmethod
+    def _tier(caller, callee, imported_paths: set[str]) -> str:
+        if callee.path == caller.path:
+            return "same_file"
+        if callee.path in imported_paths:
+            return "imported"
+        if getattr(callee, "language", "") == getattr(caller, "language", ""):
+            return "same_language"
+        return "name_only"
+
+    def rebuild(self, chunks: list, imports: dict | None = None) -> None:
         self.by_name = {}
+        self.by_id = {}
         for chunk in chunks:
             self.by_name.setdefault(chunk.symbol, []).append(chunk)
+            self.by_id[chunk.id] = chunk
         self.callers = {}
+        self.by_caller = {}
+        self.edge_confidence = {}
+        self.name_only_edges = 0
+        self.ambiguous_edges = 0
         pairs: set[tuple[str, str]] = set()
+        imports = imports or {}
         for caller in chunks:
+            imported_paths = set(imports.get(caller.path, []) or [])
+            callees_for_caller: list = []
             for name in caller.calls:
-                for callee in self.by_name.get(name, []):
-                    if callee.id == caller.id:
+                candidates = [
+                    callee
+                    for callee in self.by_name.get(name, [])
+                    if callee.id != caller.id
+                ]
+                if not candidates:
+                    continue
+                ranked: dict[str, list] = {}
+                for callee in candidates:
+                    ranked.setdefault(self._tier(caller, callee, imported_paths), []).append(callee)
+                # Prefer a same-file or imported definition.  Only fall back to
+                # bare same-name matches when no stronger tier exists.
+                chosen_tier = next(
+                    (
+                        tier
+                        for tier in ("same_file", "imported", "same_language", "name_only")
+                        if ranked.get(tier)
+                    ),
+                    "name_only",
+                )
+                chosen = ranked.get(chosen_tier, [])
+                if len(chosen) > 1:
+                    self.ambiguous_edges += len(chosen)
+                for callee in chosen:
+                    pair = (caller.id, callee.id)
+                    if pair in pairs:
                         continue
-                    pairs.add((caller.id, callee.id))
+                    pairs.add(pair)
+                    self.edge_confidence[pair] = chosen_tier
+                    if chosen_tier == "name_only":
+                        self.name_only_edges += 1
                     self.callers.setdefault(callee.symbol, []).append(caller)
+                    callees_for_caller.append(callee)
+            self.by_caller[caller.id] = callees_for_caller
         self.edge_count = len(pairs)
 
     def caller_chunks(self, names: list[str], limit: int = 12) -> list:
@@ -112,22 +170,10 @@ class CallGraph:
         results = []
         seen: set[str] = set()
         for chunk_id in chunk_ids:
-            caller = next(
-                (
-                    chunk
-                    for entries in self.by_name.values()
-                    for chunk in entries
-                    if chunk.id == chunk_id
-                ),
-                None,
-            )
-            if caller is None:
-                continue
-            for name in caller.calls:
-                for callee in self.by_name.get(name, []):
-                    if callee.id not in seen:
-                        seen.add(callee.id)
-                        results.append(callee)
-                        if len(results) >= limit:
-                            return results
+            for callee in self.by_caller.get(chunk_id, []):
+                if callee.id not in seen:
+                    seen.add(callee.id)
+                    results.append(callee)
+                    if len(results) >= limit:
+                        return results
         return results

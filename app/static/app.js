@@ -6,10 +6,12 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
   let vivadoAbort = null;
+  let vivadoCheckingReturnFocus = null;
 
   const state = {
     view: "generate",
     health: null,
+    providerSettings: null,
     lastGeneration: null,
     lastComplete: null,
     lastReview: null,
@@ -18,7 +20,10 @@
     lastDocs: null,
     workspaceFiles: [],
     workspaceSessionId: "",
+    workspaceName: "",
+    workspacePath: "",
     workspacePreviewPath: "",
+    workspaceBusy: false,
     copyStore: new Map(),
     codeCounter: 0,
     uiLanguage: (() => {
@@ -70,6 +75,10 @@
     history: {
       title: "历史记录",
       subtitle: "只保存操作记录，不保存代码正文。",
+    },
+    settings: {
+      title: "模型与凭据",
+      subtitle: "",
     },
   };
 
@@ -328,6 +337,24 @@ def find_user(username, items=[]):
       .replaceAll("'", "&#039;");
   }
 
+  function renderLocationChips(locations) {
+    const items = Array.isArray(locations) ? locations : [];
+    if (!items.length) return "";
+    return `<div class="diagnose-locations">${items.map((item) => {
+      const file = String(item.file || "");
+      const line = Number(item.line || 0);
+      const unknown = state.uiLanguage === "en" ? "Unknown location" : "位置未知";
+      const where = file ? `${file}${line > 0 ? `:${line}` : ""}` : (line > 0 ? `L${line}` : unknown);
+      const name = String(item.name || "");
+      return `<span class="diagnose-location"><code>${escapeHtml(where)}</code>${name ? `<b>${escapeHtml(name)}</b>` : ""}</span>`;
+    }).join("")}</div>`;
+  }
+
+  function sourceFileLine(filePath) {
+    const value = String(filePath || "");
+    return value ? `<div class="source-file">文件：<code>${escapeHtml(value)}</code></div>` : "";
+  }
+
   function providerText(value) {
     return value === "llm" ? "LLM 已连接" : "离线演示";
   }
@@ -361,26 +388,69 @@ def find_user(username, items=[]):
     }, 3000);
   }
 
+  const API_TOKEN_KEY = "keryx-api-token";
+
+  function getApiToken() {
+    try {
+      return sessionStorage.getItem(API_TOKEN_KEY) || "";
+    } catch (_error) {
+      return "";
+    }
+  }
+
+  function saveApiToken(token) {
+    try {
+      if (token) sessionStorage.setItem(API_TOKEN_KEY, token);
+      else sessionStorage.removeItem(API_TOKEN_KEY);
+    } catch (_error) {
+      // Session storage can be unavailable in restricted browser contexts.
+    }
+  }
+
+  function requestApiToken() {
+    const message = state.uiLanguage === "en"
+      ? "Enter the Keryx API token (stored for this browser session only)"
+      : "请输入 Keryx API Token（仅本次浏览器会话保存）";
+    const entered = window.prompt(message, "");
+    if (entered === null) return "";
+    const token = entered.trim();
+    saveApiToken(token);
+    return token;
+  }
+
   async function api(path, options = {}) {
     const config = {
       method: options.method || "GET",
       headers: {},
     };
+    if (options.signal) config.signal = options.signal;
     if (options.body !== undefined) {
       config.headers["Content-Type"] = "application/json";
       config.body = JSON.stringify(options.body);
     }
     if (state.uiLanguage === "en") config.headers["X-Keryx-UI-Language"] = "en";
+    const initialToken = getApiToken();
+    if (initialToken) config.headers["Authorization"] = `Bearer ${initialToken}`;
 
     let response;
+    let consumedText = null;
     try {
       response = await fetch(path, config);
+      if (response.status === 401) {
+        consumedText = await response.text();
+        const token = requestApiToken();
+        if (token) {
+          config.headers["Authorization"] = `Bearer ${token}`;
+          response = await fetch(path, config);
+          consumedText = null;
+        }
+      }
     } catch (error) {
       throw new Error("无法连接后端。请确认服务已启动，并在项目目录运行 python -m uvicorn app.main:app --reload --port 8000。");
     }
 
     let payload = null;
-    const text = await response.text();
+    const text = consumedText !== null ? consumedText : await response.text();
     if (text) {
       try {
         payload = JSON.parse(text);
@@ -408,7 +478,7 @@ def find_user(username, items=[]):
   // ------------------------------------------------------------------
   // Theme, navigation, health
   // ------------------------------------------------------------------
-  function applyTheme(theme) {
+  function applyTheme(theme, options = {}) {
     const normalized = theme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = normalized;
     const use = $("#theme-icon use");
@@ -423,23 +493,53 @@ def find_user(username, items=[]):
     } catch (_error) {
       /* private mode or file protocol: ignore */
     }
+    if (options.notifyHost && isEmbeddedWorkspace()) {
+      window.parent.postMessage(
+        { source: "keryx-web", type: "theme", value: normalized },
+        "*"
+      );
+    }
   }
 
   function initTheme() {
-    let saved = "";
-    try {
-      saved = localStorage.getItem("keryx-theme-v3") || "";
-    } catch (_error) {
-      saved = "";
+    const requested = new URLSearchParams(window.location.search).get("keryx_theme");
+    if (requested === "light" || requested === "dark") {
+      applyTheme(requested);
+    } else {
+      let saved = "";
+      try {
+        saved = localStorage.getItem("keryx-theme-v3") || "";
+      } catch (_error) {
+        saved = "";
+      }
+      applyTheme(saved || "dark");
     }
-    applyTheme(saved || "dark");
     const toggle = $("#theme-toggle");
     if (toggle) {
       toggle.addEventListener("click", () => {
-        applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+        applyTheme(
+          document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+          { notifyHost: true }
+        );
       });
     }
   }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const message = event.data || {};
+    if (message.source !== "keryx-host") return;
+    if (message.type === "theme" && (message.value === "light" || message.value === "dark")) {
+      applyTheme(message.value);
+    } else if (message.type === "language" && (message.value === "en" || message.value === "zh")) {
+      window.KeryxWebI18n?.setLanguage(message.value);
+      applyWebLanguage();
+      void refreshWorkspaceSessionLanguage();
+      if (state.view === "settings" && state.providerSettings) {
+        renderProviderSettings(state.providerSettings, { keepSelection: true, keepKey: true });
+      }
+    }
+  });
 
   function updateOfflineNotice() {
     const notice = $("#global-notice");
@@ -455,6 +555,21 @@ def find_user(username, items=[]):
       state.view === "vivado"
         ? "Vivado 检查使用本地工程和 Vivado 工具链。模型不参与诊断。"
         : "当前为离线演示模式：在项目根目录 .env 中配置模型后重启。";
+  }
+
+  function updateWorkspaceModelCheck() {
+    const ready = state.health?.provider === "llm";
+    const button = $("#workspace-submit");
+    if (button) button.disabled = !ready || state.workspaceBusy;
+    const hint = $("#workspace-model-offline-hint");
+    if (hint) hint.hidden = ready;
+  }
+
+  function updateWorkspaceLocalCheck() {
+    const button = $("#workspace-local-refresh");
+    if (button) {
+      button.disabled = state.workspaceBusy || !(state.workspaceFiles || []).length;
+    }
   }
 
   function renderHealth(health) {
@@ -497,6 +612,7 @@ def find_user(username, items=[]):
       barDot.classList.add(provider);
     }
     updateOfflineNotice();
+    updateWorkspaceModelCheck();
   }
 
   async function loadHealth() {
@@ -511,6 +627,8 @@ def find_user(username, items=[]):
       if (providerText) providerText.textContent = "未连接";
       const barMode = $("#statusbar-mode");
       if (barMode) barMode.textContent = "未连接";
+      state.health = null;
+      updateWorkspaceModelCheck();
       const providerPill = $("#provider-pill");
       if (providerPill) {
         providerPill.classList.add("offline");
@@ -541,10 +659,11 @@ def find_user(username, items=[]):
     const subtitle = $("#page-subtitle");
     if (title) title.textContent = meta.title;
     if (subtitle) subtitle.textContent = meta.subtitle;
-    document.title = `${meta.title} · Keryx`;
+    const translatedTitle = window.KeryxWebI18n?.translate?.(meta.title) || meta.title;
+    document.title = `${translatedTitle} · Keryx`;
     const inspectorView = $("#inspector-view");
     if (inspectorView) inspectorView.textContent = meta.title;
-    const hasForm = Boolean(document.querySelector(".view.active form"));
+    const hasForm = Boolean(document.querySelector(".view.active form")) && target !== "settings";
     const toolbarRun = $("#toolbar-run");
     const toolbarClear = $("#toolbar-clear");
     if (toolbarRun) toolbarRun.disabled = !hasForm;
@@ -556,6 +675,9 @@ def find_user(username, items=[]):
     updateOfflineNotice();
     if (target === "history") {
       loadHistory();
+    }
+    if (target === "settings") {
+      void loadProviderSettings();
     }
     if (!options.noScroll) {
       $("#main")?.scrollTo({ top: 0, behavior: "smooth" });
@@ -570,7 +692,16 @@ def find_user(username, items=[]):
     if (window.marked && window.DOMPurify) {
       try {
         const html = window.marked.parse(value, { gfm: true, breaks: true });
-        return window.DOMPurify.sanitize(html);
+        // Model-generated Markdown is untrusted. Do not let it fetch remote
+        // images/media, frame pages, or create fake form controls.
+        return window.DOMPurify.sanitize(html, {
+          FORBID_TAGS: [
+            "img", "picture", "source", "iframe", "object", "embed",
+            "form", "input", "button", "select", "textarea",
+            "video", "audio", "svg", "math", "style", "link", "meta", "base", "template",
+          ],
+          FORBID_ATTR: ["style", "srcset", "background"],
+        });
       } catch (_error) {
         /* fall through to a plain-text fallback */
       }
@@ -646,24 +777,50 @@ def find_user(username, items=[]):
 
   async function streamRequest(path, body, onEvent, signal) {
     let response;
+    let unauthorizedMessage = "";
+    const headers = { "Content-Type": "application/json" };
+    if (state.uiLanguage === "en") headers["X-Keryx-UI-Language"] = "en";
+    const initialToken = getApiToken();
+    if (initialToken) headers["Authorization"] = `Bearer ${initialToken}`;
     try {
       response = await fetch(path, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(body),
         signal,
       });
+      if (response.status === 401) {
+        try {
+          const payload = await response.json();
+          unauthorizedMessage = payload?.error?.message || "需要有效的 API Token。";
+        } catch (_error) {
+          unauthorizedMessage = "需要有效的 API Token。";
+        }
+        const token = requestApiToken();
+        if (token) {
+          headers["Authorization"] = `Bearer ${token}`;
+          response = await fetch(path, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+            signal,
+          });
+          unauthorizedMessage = "";
+        }
+      }
     } catch (error) {
       if (error?.name === "AbortError") throw error;
       throw new Error("无法连接后端。请确认服务已启动。");
     }
     if (!response.ok) {
-      let message = `请求失败（HTTP ${response.status}）。`;
-      try {
-        const payload = await response.json();
-        message = payload?.error?.message || payload?.detail || message;
-      } catch (_error) {
-        // Keep the HTTP fallback.
+      let message = unauthorizedMessage || `请求失败（HTTP ${response.status}）。`;
+      if (!unauthorizedMessage) {
+        try {
+          const payload = await response.json();
+          message = payload?.error?.message || payload?.detail || message;
+        } catch (_error) {
+          // Keep the HTTP fallback.
+        }
       }
       throw new Error(message);
     }
@@ -721,6 +878,11 @@ def find_user(username, items=[]):
     if (data.from_template) badges.push('<span class="badge accent">已验证模板</span>');
     if (meta?.fallback) badges.push('<span class="badge warn">已回退离线</span>');
     if (meta?.elapsed_ms !== undefined) badges.push(`<span class="badge">${formatMs(meta.elapsed_ms)}</span>`);
+    const vivadoContext = meta?.context?.vivado;
+    if (vivadoContext?.included) {
+      const cache = vivadoContext.report_cache_hit ? " · 缓存" : "";
+      badges.push(`<span class="badge ${vivadoContext.report_cache_hit ? "accent" : ""}">Vivado 上下文 ${formatMs(Number(vivadoContext.elapsed_ms || 0))}${cache}</span>`);
+    }
     return bare ? badges.join("") : `<div class="badge-row">${badges.join("")}</div>`;
   }
 
@@ -974,7 +1136,7 @@ def find_user(username, items=[]):
       <div class="result-head">
         <div class="result-title-wrap">
           <h3>补全建议</h3>
-          <p class="result-subtitle">补全内容会追加到光标前代码的末尾；点击“应用到编辑区”即可插入。</p>
+          <p class="result-subtitle">补全内容会追加到光标前代码的末尾；点击“应用到代码框”即可插入。</p>
           ${renderBadges(meta, data)}
         </div>
       </div>
@@ -990,7 +1152,7 @@ def find_user(username, items=[]):
                       <div class="suggestion-label">${escapeHtml(item.label || "补全")}</div>
                       <div class="suggestion-detail">${escapeHtml(item.detail || "")}</div>
                     </div>
-                    <button class="btn btn-mini" type="button" data-apply-suggestion="${index}">应用到编辑区</button>
+                    <button class="btn btn-mini" type="button" data-apply-suggestion="${index}">应用到代码框</button>
                   </div>
                   <pre class="suggestion-preview">${escapeHtml(item.text || "")}</pre>
                 </div>
@@ -1072,6 +1234,7 @@ def find_user(username, items=[]):
         </div>
       </div>
       ${renderWarnings(meta)}
+      ${sourceFileLine(data.file_path)}
       <div class="review-summary-grid">
         <div class="score-ring ${scoreClass}" style="--score:${score}">
           <div class="score-value"><strong>${score}</strong><span>启发式评分</span></div>
@@ -1088,12 +1251,16 @@ def find_user(username, items=[]):
               .map((issue) => {
                 const severity = issue.severity || "info";
                 const line = Number(issue.line || 0);
+                const location = String(issue.file || data.file_path || "");
+                const where = location
+                  ? `${location}${line > 0 ? `:${line}` : ""}`
+                  : line > 0 ? `L${line}` : "整体";
                 return `
                   <article class="issue-card sev-${escapeHtml(severity)}">
                     <div class="issue-top">
                       <span class="severity-badge ${escapeHtml(severity)}">${escapeHtml(SEVERITY_LABEL[severity] || severity)}</span>
                       <span class="issue-title">${escapeHtml(issue.title || "问题")}</span>
-                      ${line > 0 ? `<span class="issue-line">L${line}</span>` : '<span class="issue-line">整体</span>'}
+                      <span class="issue-line">${escapeHtml(where)}</span>
                       <span class="issue-source">${escapeHtml(issue.source === "llm" ? "模型补充" : "静态规则")}</span>
                     </div>
                     <p class="issue-message">${escapeHtml(issue.message || "")}</p>
@@ -1132,7 +1299,7 @@ def find_user(username, items=[]):
     try {
       const payload = await api("/api/review", {
         method: "POST",
-        body: { code, language: $("#review-language")?.value || "auto" },
+        body: { code, language: $("#review-language")?.value || "auto", file_path: $("#review-file")?.value || "" },
       });
       state.lastReview = { code, language: $("#review-language")?.value || "auto" };
       output.innerHTML = renderReview(payload.data, payload.meta);
@@ -1159,6 +1326,7 @@ def find_user(username, items=[]):
         </div>
       </div>
       ${renderWarnings(meta)}
+      ${sourceFileLine(data.file_path)}
       <div class="explain-summary markdown">${renderMarkdown(data.summary || "暂无摘要。")}</div>
       ${
         data.complexity
@@ -1171,7 +1339,13 @@ def find_user(username, items=[]):
               .map(
                 (point) => `
                 <li class="point-item">
-                  <span class="point-line">${Number(point.line || 0) > 0 ? `L${point.line}` : "整体"}</span>
+                  <span class="point-line">${(() => {
+                    const file = String(point.file || data.file_path || "");
+                    const line = Number(point.line || 0);
+                    return file
+                      ? `${escapeHtml(file)}${line > 0 ? `:${line}` : ""}`
+                      : line > 0 ? `L${line}` : "整体";
+                  })()}</span>
                   <span class="point-text">${escapeHtml(point.text || "")}</span>
                 </li>
               `
@@ -1198,7 +1372,7 @@ def find_user(username, items=[]):
     try {
       const payload = await api("/api/explain", {
         method: "POST",
-        body: { code, language: $("#explain-language")?.value || "auto" },
+        body: { code, language: $("#explain-language")?.value || "auto", file_path: $("#explain-file")?.value || "" },
       });
       state.lastExplain = { code, language: $("#explain-language")?.value || "auto" };
       output.innerHTML = renderExplain(payload.data, payload.meta);
@@ -1228,6 +1402,7 @@ def find_user(username, items=[]):
         </div>
       </div>
       ${renderWarnings(meta)}
+      ${sourceFileLine(data.file_path)}
       ${codePanel(data.test_code || "", data.language, { name: "keryx-test" })}
       ${
         cases.length
@@ -1265,6 +1440,7 @@ def find_user(username, items=[]):
           code,
           language: $("#tests-language")?.value || "auto",
           requirement: $("#tests-requirement")?.value || "",
+          file_path: $("#tests-file")?.value || "",
         },
       });
       state.lastTests = { code, language: $("#tests-language")?.value || "auto" };
@@ -1291,6 +1467,7 @@ def find_user(username, items=[]):
         </div>
       </div>
       ${renderWarnings(meta)}
+      ${sourceFileLine(data.file_path)}
       <div class="result-section">
         <h4 class="section-label">文档预览</h4>
         <div class="markdown" id="docs-preview">${renderMarkdown(data.doc_markdown || "")}</div>
@@ -1323,7 +1500,7 @@ def find_user(username, items=[]):
     try {
       const payload = await api("/api/docs", {
         method: "POST",
-        body: { code, language: $("#docs-language")?.value || "auto" },
+        body: { code, language: $("#docs-language")?.value || "auto", file_path: $("#docs-file")?.value || "" },
       });
       state.lastDocs = {
         markdown: payload.data.doc_markdown || "",
@@ -1342,10 +1519,32 @@ def find_user(username, items=[]):
   // ------------------------------------------------------------------
   // Diagnosis
   // ------------------------------------------------------------------
+  function renderExampleFile(item, language) {
+    const file = String(item.file || "");
+    const line = Number(item.line || 0);
+    const functionName = String(item.function || "");
+    const where = file ? `${file}${line > 0 ? `:${line}` : ""}` : "";
+    const head = where || functionName
+      ? `${where ? `<code>${escapeHtml(where)}</code>` : ""}${functionName ? `<b>${escapeHtml(functionName)}</b>` : ""}`
+      : `<b>未标明文件</b>`;
+    return `<div class="example-file">
+      <div class="example-file-head">${head}</div>
+      <div class="example-grid">
+        <div class="example-card before"><div class="example-label">错误写法</div>${codePanel(item.before || "", language, { compact: true, name: "keryx-before" })}</div>
+        <div class="example-card after"><div class="example-label">修复写法</div>${codePanel(item.after || "", language, { compact: true, name: "keryx-after" })}</div>
+      </div>
+    </div>`;
+  }
+
   function renderDiagnose(data, meta) {
     const causes = data.likely_causes || [];
     const example = data.example;
+    const exampleFiles = Array.isArray(data.example_files) ? data.example_files : [];
     const confidenceValue = (value) => Math.max(0, Math.min(100, Number(value || 0) * 100));
+    const allLocations = renderLocationChips(data.locations);
+    const focusText = data.focus_file
+      ? `优先检查 ${data.focus_file}:${data.focus_line}${data.focus_function ? ` · ${data.focus_function}` : ""}`
+      : `优先检查第 ${data.focus_line} 行`;
 
     return `
       <div class="result-head">
@@ -1356,10 +1555,12 @@ def find_user(username, items=[]):
         </div>
       </div>
       ${renderWarnings(meta)}
+      ${sourceFileLine(data.file_path)}
+      ${allLocations ? `<div class="result-section"><h4 class="section-label">涉及位置</h4>${allLocations}</div>` : ""}
       ${
         data.focus_line
           ? `<div class="diagnose-focus">
-              <div class="focus-head">优先检查第 ${data.focus_line} 行${data.focus_code ? `：${escapeHtml(data.focus_code)}` : ""}</div>
+              <div class="focus-head">${escapeHtml(focusText)}${data.focus_code ? `：${escapeHtml(data.focus_code)}` : ""}</div>
               ${data.focus_code ? codePanel(data.focus_code, data.language, { compact: true, name: "keryx-focus" }) : ""}
             </div>`
           : ""
@@ -1379,6 +1580,7 @@ def find_user(username, items=[]):
                     <span class="error-step-index">${index + 1}</span>
                     <span class="error-step-title">${escapeHtml(item.title || "")}</span>
                   </div>
+                  ${renderLocationChips(item.locations)}
                   <div class="error-step-detail">${escapeHtml(item.detail || "")}</div>
                   ${item.evidence ? `<div class="error-step-evidence">${escapeHtml(item.evidence)}</div>` : ""}
                 </li>`
@@ -1396,6 +1598,7 @@ def find_user(username, items=[]):
                     <span class="cause-title">${escapeHtml(item.cause || "")}</span>
                     <span class="cause-confidence">置信度 ${Math.round(confidenceValue(item.confidence))}%</span>
                   </div>
+                  ${renderLocationChips(item.locations)}
                   <div class="confidence-track"><div class="confidence-bar" style="width:${confidenceValue(item.confidence)}%"></div></div>
                   <p class="cause-explanation">${escapeHtml(item.explanation || "")}</p>
                 </div>
@@ -1407,17 +1610,19 @@ def find_user(username, items=[]):
       ${
         data.fixes?.length
           ? `<div class="result-section result-section-important"><h4 class="section-label">修复顺序</h4><ol class="fix-list">${data.fixes
-              .map((item) => `<li><span>${escapeHtml(item)}</span></li>`)
+              .map((item, index) => `<li><div class="fix-body">${renderLocationChips((Array.isArray(data.fix_locations) ? data.fix_locations : [])[index])}<span>${escapeHtml(item)}</span></div></li>`)
               .join("")}</ol></div>`
           : ""
       }
       ${
-        example
-          ? `<div class="result-section"><h4 class="section-label">对照示例</h4><div class="example-grid">
+        exampleFiles.length
+          ? `<div class="result-section"><h4 class="section-label">对照示例</h4><div class="example-files">${exampleFiles.map((item) => renderExampleFile(item, data.language)).join("")}</div></div>`
+          : example
+            ? `<div class="result-section"><h4 class="section-label">对照示例</h4><div class="example-grid">
               <div class="example-card before"><div class="example-label">错误写法</div>${codePanel(example.before, data.language, { compact: true, name: "keryx-before" })}</div>
               <div class="example-card after"><div class="example-label">修复写法</div>${codePanel(example.after, data.language, { compact: true, name: "keryx-after" })}</div>
             </div></div>`
-          : ""
+            : ""
       }
       ${
         data.verification?.length
@@ -1505,6 +1710,7 @@ def find_user(username, items=[]):
           error,
           code: $("#diagnose-code")?.value || "",
           language: $("#diagnose-language")?.value || "auto",
+          file_path: $("#diagnose-file")?.value || "",
         },
       });
       output.innerHTML = renderDiagnose(payload.data, payload.meta);
@@ -1673,7 +1879,7 @@ def find_user(username, items=[]):
         </div>
       `;
       hideWorkspacePreview();
-      updateWorkspaceSessionNote();
+      updateWorkspaceIdentity();
       return;
     }
     container.innerHTML = `
@@ -1699,33 +1905,114 @@ def find_user(username, items=[]):
         .join("")}
     `;
     hideWorkspacePreview();
-    updateWorkspaceSessionNote();
+    updateWorkspaceIdentity();
   }
 
-  function updateWorkspaceSessionNote() {
-    const note = $("#workspace-session-note");
-    if (!note) return;
-    if (!state.workspaceSessionId || !state.workspaceFiles.length) {
-      note.hidden = true;
-      note.textContent = "";
-      return;
+  function updateWorkspaceIdentity() {
+    const files = state.workspaceFiles || [];
+    const count = files.length;
+    let kicker = "当前工作区";
+    let name = String(state.workspaceName || "").trim();
+    if (!count) {
+      name = "未载入工作区";
+    } else if (!name) {
+      if (count === 1) {
+        kicker = "当前文件";
+        name = String(files[0].path || "").split("/").pop() || "未命名文件";
+      } else {
+        name = "已载入文件";
+      }
     }
-    note.hidden = false;
-    note.textContent = `工作区会话：${state.workspaceFiles.length} 个文件，由 VS Code 或当前浏览器载入；结果只在内存中临时保留 30 分钟。`;
+    const meta = count ? `${count} 个文件` : "";
+    const title = state.workspacePath
+      || (count ? files.map((file) => file.path).join("\n") : "当前工作区");
+    for (const [kickerId, nameId, countId] of [
+      ["current-workspace-kicker", "current-workspace-name", "current-workspace-count"],
+      ["workspace-identity-kicker", "workspace-identity-name", "workspace-identity-count"],
+    ]) {
+      const kickerEl = document.getElementById(kickerId);
+      const nameEl = document.getElementById(nameId);
+      const countEl = document.getElementById(countId);
+      if (kickerEl) kickerEl.textContent = kicker;
+      if (nameEl) nameEl.textContent = name;
+      if (countEl) countEl.textContent = meta;
+    }
+    for (const id of ["current-workspace-pill", "workspace-identity"]) {
+      const element = document.getElementById(id);
+      if (element) element.title = title;
+    }
   }
 
   async function addWorkspaceFiles(fileList, folderMode) {
     const incoming = Array.from(fileList || []);
     if (!incoming.length) return;
+    const folderName = folderMode
+      ? String((incoming[0] && incoming[0].webkitRelativePath) || "")
+          .split("/")
+          .filter(Boolean)[0] || ""
+      : "";
     const current = new Map((state.workspaceFiles || []).map((file) => [file.path, file]));
+    const byBase = new Map();
+    for (const file of current.values()) {
+      const base = String(file.path || "").split("/").pop() || "";
+      if (!byBase.has(base)) byBase.set(base, []);
+      byBase.get(base).push(file);
+    }
     let total = Array.from(current.values()).reduce((sum, file) => sum + (file.content || "").length, 0);
     let skipped = 0;
+    let duplicate = 0;
     let added = 0;
+    let updated = 0;
     let stopped = "";
 
     for (const raw of incoming) {
       const path = workspacePathForFile(raw, folderMode);
-      if (!workspaceAllowed(path) || current.has(path)) continue;
+      if (!workspaceAllowed(path)) continue;
+      if (current.has(path)) {
+        const previous = current.get(path);
+        let replacement;
+        try {
+          replacement = await readWorkspaceFile(raw, path);
+        } catch (_error) {
+          skipped += 1;
+          continue;
+        }
+        if (replacement.content === previous.content) {
+          duplicate += 1;
+          continue;
+        }
+        if (replacement.content.length > 200000) {
+          skipped += 1;
+          continue;
+        }
+        const nextTotal = total - previous.content.length + replacement.content.length;
+        if (nextTotal > 600000) {
+          stopped = "载入文件的总字符数不能超过 600000，请减少文件。";
+          break;
+        }
+        total = nextTotal;
+        current.set(path, replacement);
+        added += 1;
+        updated += 1;
+        continue;
+      }
+      if (!folderMode) {
+        const base = String(path).split("/").pop() || "";
+        const candidates = byBase.get(base) || [];
+        if (candidates.length) {
+          let sameContent = false;
+          try {
+            const content = await raw.text();
+            sameContent = candidates.some((file) => file.content === content);
+          } catch (_error) {
+            sameContent = false;
+          }
+          if (sameContent) {
+            duplicate += 1;
+            continue;
+          }
+        }
+      }
       if (current.size + added >= 80) {
         stopped = "单个项目会话最多载入 80 个文件。";
         break;
@@ -1750,18 +2037,34 @@ def find_user(username, items=[]):
       added += 1;
     }
 
+    if (!added && duplicate > 0 && !stopped) {
+      toast("当前文件夹、文件已载入", "info");
+      return;
+    }
     state.workspaceFiles = Array.from(current.values()).sort((left, right) =>
       left.path.localeCompare(right.path)
     );
+    state.workspaceName = folderName;
+    state.workspacePath = "";
     state.workspaceSessionId = "";
     state.workspacePreviewPath = "";
+    state.workspaceSessionId = "";
     resetWorkspaceResult();
     renderWorkspaceFiles();
     setWorkspaceUrl("");
+    notifyWorkspaceCleared();
+    updateWorkspaceLocalCheck();
+    updateWorkspaceModelCheck();
     if (stopped) toast(stopped, "error");
-    else if (added) toast(`已载入 ${added} 个文件。`);
+    else if (added) {
+      const loaded = added - updated;
+      if (loaded > 0 && updated > 0) toast(`已载入 ${loaded} 个、更新 ${updated} 个文件。`);
+      else if (updated > 0) toast(`已更新 ${updated} 个文件。`);
+      else toast(`已载入 ${added} 个文件。`);
+    }
     else if (skipped) toast("这些文件被跳过：文件过大或无法读取。", "error");
     else toast("没有可载入的受支持源码或依赖清单。", "error");
+    if (added) await runWorkspaceCheck("local");
   }
 
   function showWorkspacePreview(path) {
@@ -1793,12 +2096,17 @@ def find_user(username, items=[]):
         const related = (issue.related_files || []).filter(
           (file) => file && file !== issue.file
         );
+        const file = issue.file || "";
+        const searchText = [file, issue.title, issue.message, issue.rule_id, issue.source]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
         return `
-          <article class="issue-card sev-${escapeHtml(severity)}">
+          <article class="issue-card sev-${escapeHtml(severity)}" data-issue-severity="${escapeHtml(severity)}" data-issue-search="${escapeHtml(searchText)}">
             <div class="issue-top">
               <span class="severity-badge ${escapeHtml(severity)}">${escapeHtml(SEVERITY_LABEL[severity] || severity)}</span>
               <span class="issue-title">${escapeHtml(issue.title || "问题")}</span>
-              <span class="workspace-file-badge">${escapeHtml(issue.file || "项目")}${line > 0 ? `:${line}` : ""}</span>
+              ${file ? `<button type="button" class="workspace-file-badge" data-workspace-file="${escapeHtml(file)}" title="点击预览文件">${escapeHtml(file)}${line > 0 ? `:${line}` : ""}</button>` : `<span class="workspace-file-badge">项目${line > 0 ? `:${line}` : ""}</span>`}
             </div>
             <div class="issue-meta-line">
               <span>${escapeHtml(CATEGORY_LABEL[issue.category] || issue.category || "项目")}</span>
@@ -1815,9 +2123,10 @@ def find_user(username, items=[]):
 
   function renderWorkspaceBadges(data, meta) {
     const badges = [];
+    const loaded = meta?.model === "workspace-loader";
     badges.push(
-      `<span class="badge ${meta?.provider === "llm" ? "model" : "warn"}">${escapeHtml(
-        meta?.provider === "llm" ? "LLM" : "离线演示"
+      `<span class="badge ${meta?.provider === "llm" ? "model" : loaded ? "" : "warn"}">${escapeHtml(
+        loaded ? "本地静态" : meta?.provider === "llm" ? "模型深度检查" : "离线静态"
       )}</span>`
     );
     badges.push(`<span class="badge">${Number(data.files?.length || 0)} 个文件</span>`);
@@ -1834,26 +2143,6 @@ def find_user(username, items=[]):
     } catch (_error) {
       return true;
     }
-  }
-
-  function requestEditWorkspace() {
-    if (!isEmbeddedWorkspace()) {
-      toast("请在 VS Code 的 Keryx 侧边栏中使用“在 Keryx 编辑区打开”。", "info");
-      return;
-    }
-    if (!state.workspaceSessionId) {
-      toast("请先完成一次项目检查。", "error");
-      return;
-    }
-    window.parent.postMessage(
-      {
-        source: "keryx-web",
-        type: "editWorkspace",
-        sessionId: state.workspaceSessionId,
-        files: (state.workspaceFiles || []).map((file) => file.path),
-      },
-      "*"
-    );
   }
 
   function renderWorkspaceResult(data, meta) {
@@ -1882,14 +2171,8 @@ def find_user(username, items=[]):
       <div class="result-head">
         <div class="result-title-wrap">
           <h3>项目检查报告</h3>
-          <p class="result-subtitle">只分析已载入文件；不执行代码，不替代编译器与类型检查器。</p>
           ${renderWorkspaceBadges(data, meta)}
         </div>
-        ${
-          isEmbeddedWorkspace()
-            ? `<div class="result-head-actions"><button class="btn btn-primary btn-mini" type="button" data-workspace-edit title="把本次检查的文件全部载入 Keryx 编辑区">在 Keryx 编辑区打开</button></div>`
-            : ""
-        }
       </div>
       ${renderWarnings(meta)}
       <div class="review-summary-grid">
@@ -1902,33 +2185,81 @@ def find_user(username, items=[]):
           <div class="metrics-row">${metricParts.join("")}</div>
         </div>
       </div>
+      ${issues.length ? `<div class="workspace-filter-bar">
+        <input id="workspace-issue-search" class="workspace-filter-input" type="search"
+               placeholder="搜索文件、规则或问题" aria-label="搜索问题">
+        <select id="workspace-issue-severity" class="workspace-filter-select" aria-label="按严重程度筛选">
+          <option value="">全部严重程度</option>
+          ${["critical", "high", "medium", "low", "info"].map((severity) => `<option value="${severity}">${escapeHtml(SEVERITY_LABEL[severity] || severity)}</option>`).join("")}
+        </select>
+        <span class="workspace-filter-count" id="workspace-issue-count"></span>
+        <span class="workspace-filter-empty" id="workspace-filter-empty" hidden>没有匹配当前筛选条件的问题。</span>
+      </div>` : ""}
       ${projectIssues.length ? `<div class="result-section"><h4 class="section-label">跨文件问题（${projectIssues.length} 个）</h4><div class="issue-list">${renderWorkspaceIssues(projectIssues)}</div></div>` : ""}
       ${fileIssues.length ? `<div class="result-section"><h4 class="section-label">单文件问题（${fileIssues.length} 个）</h4><div class="issue-list">${renderWorkspaceIssues(fileIssues)}</div></div>` : ""}
       ${!issues.length ? '<div class="note-box success"><strong>未发现问题。</strong> 当前载入文件之间没有命中项目级规则，单文件规则也未发现明显问题。</div>' : ""}
-      ${data.notes ? `<div class="note-box">${escapeHtml(data.notes)}</div>` : ""}
     `;
+  }
+
+  function applyWorkspaceIssueFilter() {
+    const output = $("#workspace-output");
+    if (!output) return;
+    const search = String($("#workspace-issue-search")?.value || "").trim().toLowerCase();
+    const severity = String($("#workspace-issue-severity")?.value || "");
+    const cards = Array.from(output.querySelectorAll(".issue-card"));
+    let visible = 0;
+    for (const card of cards) {
+      const haystack = String(card.dataset.issueSearch || "");
+      const matchesSearch = !search || haystack.includes(search);
+      const matchesSeverity = !severity || card.dataset.issueSeverity === severity;
+      card.hidden = !(matchesSearch && matchesSeverity);
+      if (!card.hidden) visible += 1;
+    }
+    for (const section of output.querySelectorAll(".result-section")) {
+      const sectionCards = Array.from(section.querySelectorAll(".issue-card"));
+      section.hidden = sectionCards.length > 0 && sectionCards.every((card) => card.hidden);
+    }
+    const count = $("#workspace-issue-count");
+    if (count) count.textContent = `显示 ${visible} / ${cards.length} 条`;
+    const empty = $("#workspace-filter-empty");
+    if (empty) empty.hidden = !(cards.length > 0 && visible === 0);
   }
 
   async function submitWorkspace(event) {
     event.preventDefault();
+    await runWorkspaceCheck("local");
+  }
+
+  async function runWorkspaceCheck(mode) {
     const files = state.workspaceFiles || [];
-    const button = $("#workspace-submit");
+    const model = mode === "model";
+    const button = $(model ? "#workspace-submit" : "#workspace-local-refresh");
     const output = $("#workspace-output");
     const empty = $("#workspace-empty");
     const loading = $("#workspace-loading");
+    const loadingLabel = $("#workspace-loading-label");
     if (!files.length) {
       toast("选择文件，或在 VS Code 中运行项目检查。", "error");
       return;
     }
+    if (state.workspaceBusy) return;
+    state.workspaceBusy = true;
     setLoading(button, true);
+    updateWorkspaceModelCheck();
+    updateWorkspaceLocalCheck();
     if (loading) loading.hidden = false;
+    if (loadingLabel) {
+      loadingLabel.textContent = model
+        ? "正在调用模型进行深度检查，可能需要较长时间…"
+        : "正在运行本地静态检查（语法、Ruff、类型规则）…";
+    }
     if (empty) empty.hidden = true;
     if (output) {
       output.innerHTML = "";
       output.hidden = true;
     }
     try {
-      const payload = await api("/api/workspace/review", {
+      const payload = await api(model ? "/api/workspace/review" : "/api/workspace/load", {
         method: "POST",
         body: {
           files: files.map((file) => ({
@@ -1936,10 +2267,12 @@ def find_user(username, items=[]):
             content: file.content,
             language: file.language || "auto",
           })),
+          workspace_name: state.workspaceName || "",
+          workspace_path: state.workspacePath || "",
         },
       });
       applyWorkspaceData(payload.data, payload.meta);
-      toast("项目检查完成。");
+      toast(model ? "项目检查完成。" : "本地静态检查完成。");
     } catch (error) {
       if (loading) loading.hidden = true;
       if (output) {
@@ -1947,11 +2280,16 @@ def find_user(username, items=[]):
         output.hidden = false;
       }
     } finally {
+      state.workspaceBusy = false;
       setLoading(button, false);
+      updateWorkspaceModelCheck();
+      updateWorkspaceLocalCheck();
     }
   }
 
-  function applyWorkspaceData(data, meta) {
+  function applyWorkspaceData(data, meta, options = {}) {
+    state.workspaceName = String(data.workspace_name || "").trim();
+    state.workspacePath = String(data.workspace_path || "").trim();
     state.workspaceFiles = (data.files || []).map((file) => ({
       path: file.path,
       content: file.content || "",
@@ -1963,6 +2301,7 @@ def find_user(username, items=[]):
     }));
     state.workspaceSessionId = data.session_id || "";
     renderWorkspaceFiles();
+    updateWorkspaceLocalCheck();
     const output = $("#workspace-output");
     const empty = $("#workspace-empty");
     const loading = $("#workspace-loading");
@@ -1971,11 +2310,26 @@ def find_user(username, items=[]):
     if (output) {
       output.innerHTML = renderWorkspaceResult(data, meta);
       output.hidden = false;
+      applyWorkspaceIssueFilter();
       highlight(output);
       revealResult(output);
     }
-    updateWorkspaceSessionNote();
-    setWorkspaceUrl(state.workspaceSessionId);
+    if (options.updateUrl !== false) setWorkspaceUrl(state.workspaceSessionId);
+  }
+
+  let workspaceLanguageRefresh = 0;
+
+  async function refreshWorkspaceSessionLanguage() {
+    const sessionId = state.workspaceSessionId;
+    if (!sessionId) return;
+    const sequence = ++workspaceLanguageRefresh;
+    try {
+      const payload = await api(`/api/workspace/sessions/${encodeURIComponent(sessionId)}`);
+      if (sequence !== workspaceLanguageRefresh || state.workspaceSessionId !== sessionId) return;
+      applyWorkspaceData(payload.data, payload.meta, { updateUrl: false });
+    } catch (_error) {
+      // Keep the currently rendered report if the session expired.
+    }
   }
 
   function setWorkspaceUrl(sessionId) {
@@ -1986,9 +2340,16 @@ def find_user(username, items=[]):
     window.history.replaceState(null, "", url.toString());
   }
 
+  function notifyWorkspaceCleared() {
+    if (!isEmbeddedWorkspace()) return;
+    window.parent.postMessage({ source: "keryx-web", type: "workspaceCleared" }, "*");
+  }
+
   function clearWorkspace() {
     state.workspaceFiles = [];
     state.workspaceSessionId = "";
+    state.workspaceName = "";
+    state.workspacePath = "";
     state.workspacePreviewPath = "";
     const fileInput = $("#workspace-files");
     const folderInput = $("#workspace-folder");
@@ -1998,20 +2359,23 @@ def find_user(username, items=[]):
     renderWorkspaceFiles();
     hideWorkspacePreview();
     setWorkspaceUrl("");
+    notifyWorkspaceCleared();
     toast("已清空项目文件。");
   }
 
-  async function loadWorkspaceSession(sessionId) {
-    setView("workspace", { silent: true, noScroll: true });
+  async function loadWorkspaceSession(sessionId, options = {}) {
+    if (options.switchView !== false) setView("workspace", { silent: true, noScroll: true });
     const output = $("#workspace-output");
     const empty = $("#workspace-empty");
     const loading = $("#workspace-loading");
+    const loadingLabel = $("#workspace-loading-label");
     if (loading) loading.hidden = false;
+    if (loadingLabel) loadingLabel.textContent = "正在读取项目检查结果…";
     if (empty) empty.hidden = true;
     if (output) output.hidden = true;
     try {
       const payload = await api(`/api/workspace/sessions/${encodeURIComponent(sessionId)}`);
-      applyWorkspaceData(payload.data, payload.meta);
+      applyWorkspaceData(payload.data, payload.meta, { updateUrl: options.switchView !== false });
     } catch (error) {
       if (loading) loading.hidden = true;
       if (output) {
@@ -2021,31 +2385,37 @@ def find_user(username, items=[]):
     }
   }
 
-  function runWorkspaceTests() {
-    if (!state.workspaceSessionId) {
-      toast("请先在 VS Code 中运行项目检查，再从结果中运行测试；浏览器独立页面不能执行本地项目代码。", "error");
-      return;
-    }
-    if (window.parent === window) {
-      toast("运行测试需要在 VS Code 的 Keryx 工作台中进行。", "error");
-      return;
-    }
-    window.parent.postMessage(
-      {
-        source: "keryx-web",
-        type: "runTests",
-        sessionId: state.workspaceSessionId,
-      },
-      "*"
-    );
-    toast("已请求 VS Code 运行项目测试；请在弹窗中确认命令和项目路径。");
-  }
-
   function initWorkspace() {
     const form = $("#workspace-form");
     if (!form) return;
     form.addEventListener("submit", submitWorkspace);
-    $("#workspace-run-tests")?.addEventListener("click", runWorkspaceTests);
+    $("#workspace-submit")?.addEventListener("click", () => runWorkspaceCheck("model"));
+
+    const loadCurrent = $("#workspace-load-current");
+    const selectVscode = $("#workspace-select-vscode");
+    const topSelect = $("#workspace-top-select");
+    if (isEmbeddedWorkspace()) {
+      loadCurrent?.removeAttribute("hidden");
+      selectVscode?.removeAttribute("hidden");
+      topSelect?.removeAttribute("hidden");
+      loadCurrent?.addEventListener("click", () => {
+        window.parent.postMessage(
+          { source: "keryx-web", type: "loadCurrentWorkspace" },
+          "*"
+        );
+        toast("已请求 VS Code 载入当前工作区。");
+      });
+      const requestSelect = () => {
+        window.parent.postMessage({ source: "keryx-web", type: "selectWorkspace" }, "*");
+        toast("请在 VS Code 中选择工作区。");
+      };
+      selectVscode?.addEventListener("click", requestSelect);
+      topSelect?.addEventListener("click", requestSelect);
+    } else {
+      loadCurrent?.remove();
+      selectVscode?.remove();
+      topSelect?.remove();
+    }
 
     const fileInput = $("#workspace-files");
     const folderInput = $("#workspace-folder");
@@ -2080,28 +2450,144 @@ def find_user(username, items=[]):
       });
     }
 
-    $("#workspace-output")?.addEventListener("click", (event) => {
-      if (event.target.closest("[data-workspace-edit]")) {
-        requestEditWorkspace();
-      }
-    });
     $("#workspace-file-list")?.addEventListener("click", (event) => {
       const row = event.target.closest("[data-workspace-file]");
       if (row) showWorkspacePreview(row.dataset.workspaceFile);
     });
+    $("#workspace-output")?.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-workspace-file]");
+      if (target?.dataset.workspaceFile) {
+        showWorkspacePreview(target.dataset.workspaceFile);
+        $("#workspace-preview")?.scrollIntoView({ block: "nearest" });
+      }
+    });
+    $("#workspace-output")?.addEventListener("input", (event) => {
+      if (event.target?.id === "workspace-issue-search") applyWorkspaceIssueFilter();
+    });
+    $("#workspace-output")?.addEventListener("change", (event) => {
+      if (event.target?.id === "workspace-issue-severity") applyWorkspaceIssueFilter();
+    });
     $("#workspace-preview-close")?.addEventListener("click", hideWorkspacePreview);
     $("#workspace-clear")?.addEventListener("click", clearWorkspace);
+    updateWorkspaceIdentity();
   }
 
   // ------------------------------------------------------------------
   // Vivado project diagnosis
   // ------------------------------------------------------------------
+  function isVivadoPreviewable(file) {
+    const text = String(file || "").toLowerCase();
+    return /\.(v|sv|vh|svh|vhd|vhdl|xdc|tcl|log)$/.test(text);
+  }
+
+  function vivadoSourceAttrs(file, line, column, label, payload = "") {
+    if (!file) return "";
+    const payloadAttr = payload ? ` data-vivado-payload="${escapeHtml(payload)}"` : "";
+    return `data-vivado-open data-vivado-file="${escapeHtml(file)}" data-vivado-line="${Number(line || 0)}" data-vivado-column="${Number(column || 0)}" data-vivado-label="${escapeHtml(label || file)}"${payloadAttr}`;
+  }
+
+  function sameVivadoFile(left, right) {
+    const a = String(left || "").replaceAll("\\", "/").toLowerCase();
+    const b = String(right || "").replaceAll("\\", "/").toLowerCase();
+    if (!a || !b) return false;
+    return a === b || a.endsWith("/" + b) || b.endsWith("/" + a);
+  }
+
+  function vivadoIssuePayload(issue) {
+    const fix = issue.fix || {};
+    const plain = issue.plain || {};
+    const fixSteps = Array.isArray(fix.steps) ? fix.steps : [];
+    const plainSteps = Array.isArray(plain.steps) ? plain.steps : [];
+    const related = Array.isArray(fix.related_roots)
+      ? fix.related_roots
+      : (Array.isArray(issue.related_roots) ? issue.related_roots : []);
+    const location = fix.location || {};
+    const payload = {
+      issueTitle: plain.title || issue.title || "",
+      fixTitle: fix.title || "",
+      title: fix.title || "按下面步骤修改",
+      kind: fix.kind || "",
+      steps: fixSteps.length ? fixSteps : plainSteps,
+      before: fix.before || "",
+      after: fix.after || "",
+      why: fix.why || plain.why || "",
+      related,
+      beforeNote: plain.before || "",
+      afterNote: plain.after || fix.verify || "",
+      ignore: fix.ignore || plain.ignore || "",
+      fixLine: Number(location.line || 0),
+      fixFile: location.file_path || location.file || "",
+      code: issue.code || "",
+      ruleId: issue.rule_id || "",
+      suggestion: issue.suggestion || "",
+    };
+    return encodeURIComponent(JSON.stringify(payload));
+  }
+
+  function renderVivadoRelatedRoots(roots, payload) {
+    if (!Array.isArray(roots) || !roots.length) return "";
+    return `
+      <div class="issue-related-roots">
+        <span class="issue-related-label">先看这些根因位置：</span>
+        <div class="issue-related-list">
+          ${roots.map((root) => {
+            const file = root.file_path || root.file || "";
+            const line = Number(root.line || 0);
+            const title = root.title || root.code || "根因";
+            const label = `${root.code || "根因"} · 第 ${line} 行`;
+            const targetFile = root.file || file;
+            return `<button type="button" class="issue-related-root" data-vivado-root-target data-vivado-root-file="${escapeHtml(targetFile)}" data-vivado-root-line="${line}" data-vivado-root-code="${escapeHtml(root.code || "")}" title="${escapeHtml(title)} · ${escapeHtml(targetFile)}:${line}">${escapeHtml(label)}</button>`;
+          }).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVivadoFixPanel(data, payload = "") {
+    const steps = Array.isArray(data.steps) ? data.steps : [];
+    const related = Array.isArray(data.related) ? data.related : [];
+    const before = data.before || "";
+    const after = data.after || "";
+    const beforeNote = data.beforeNote || "";
+    const afterNote = data.afterNote || "";
+    const why = data.why || "";
+    const ignore = data.ignore || "";
+    const hasContent = Boolean(steps.length || related.length || before || after || beforeNote || afterNote || why || ignore);
+    if (!hasContent) return "";
+    const kind = data.kind || "";
+    const label = kind === "cascade" ? "级联说明" : "修改方法";
+    const title = data.title || "按下面步骤修改";
+    const codeBlock = (before || after)
+      ? `<div class="issue-fix-code">${before ? `<div class="issue-fix-code-row before"><span>改前</span><code>${escapeHtml(before)}</code></div>` : ""}${after ? `<div class="issue-fix-code-row after"><span>改后</span><code>${escapeHtml(after)}</code></div>` : ""}</div>`
+      : "";
+    return `
+      <section class="issue-fix-panel ${kind === "cascade" ? "cascade" : ""}">
+        <div class="issue-fix-head">
+          <span class="issue-fix-label">${label}</span>
+          <strong>${escapeHtml(title)}</strong>
+        </div>
+        ${kind === "cascade" ? '<p class="issue-fix-warning">这条不是新的根因。不要先改这里指向的 module 行。</p>' : ""}
+        ${beforeNote ? `<p class="issue-fix-note"><b>开始之前：</b>${escapeHtml(beforeNote)}</p>` : ""}
+        ${codeBlock}
+        ${steps.length ? `<div class="issue-fix-steps"><span class="issue-fix-steps-label">按下面步骤修改</span><ol class="issue-fix-steps-list">${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></div>` : ""}
+        ${renderVivadoRelatedRoots(related, payload)}
+        ${why ? `<p class="issue-fix-why"><b>为什么这样改：</b>${escapeHtml(why)}</p>` : ""}
+        ${afterNote ? `<p class="issue-fix-note"><b>完成后：</b>${escapeHtml(afterNote)}</p>` : ""}
+        ${ignore ? `<p class="issue-fix-ignore"><b>注意：</b>${escapeHtml(ignore)}</p>` : ""}
+      </section>
+    `;
+  }
+
   function renderVivadoIssue(issue) {
     const severity = issue.severity || "info";
     const lineNo = Number(issue.line || 0);
+    const columnNo = Number(issue.column || 0);
     const evidence = issue.evidence || [];
     const plain = issue.plain || {};
+    const fix = issue.fix || {};
     const steps = Array.isArray(plain.steps) ? plain.steps : [];
+    const fixSteps = Array.isArray(fix.steps) ? fix.steps : [];
+    const nextSteps = Array.isArray(issue.next_steps) ? issue.next_steps : [];
     const title = plain.title || issue.title || "问题";
     const what = plain.what || issue.message || "";
     const why = plain.why || "";
@@ -2111,30 +2597,63 @@ def find_user(username, items=[]):
     const rawSuggestion = issue.suggestion || "";
     const before = plain.before || "";
     const after = plain.after || "";
-    const locationLabel = issue.scope === "report"
+    const rawFile = issue.file_path || issue.file || "";
+    const displayFile = issue.file || rawFile;
+    const fallbackLabel = issue.scope === "report"
       ? "Vivado 检查"
       : issue.scope === "tool"
         ? "编译检查"
         : issue.scope === "log"
           ? "日志"
-          : issue.file || "工程";
+          : "工程";
+    const canPreview = Boolean(rawFile && isVivadoPreviewable(rawFile));
+    const issuePayload = vivadoIssuePayload(issue);
+    const location = canPreview
+      ? `<button type="button" class="issue-location issue-location-prominent" ${vivadoSourceAttrs(rawFile, lineNo, columnNo, displayFile, issuePayload)} title="在页面内查看源码位置和修改方法"><svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg><span class="issue-location-label">查看源码</span><span class="issue-location-path">${escapeHtml(displayFile)}${lineNo > 0 ? `:${lineNo}` : ""}${columnNo > 0 ? `:${columnNo}` : ""}</span><svg class="icon issue-location-arrow" aria-hidden="true"><use href="#i-arrow"></use></svg></button>`
+      : `<span class="workspace-file-badge">${escapeHtml(rawFile || fallbackLabel)}${lineNo > 0 ? `:${lineNo}` : ""}${columnNo > 0 ? `:${columnNo}` : ""}</span>`;
+    const flags = [];
+    if (issue.blocking) flags.push('<span class="issue-flag blocking">阻塞</span>');
+    if (issue.cascade_of) flags.push(`<span class="issue-flag cascade">级联自 ${escapeHtml(issue.cascade_of)}</span>`);
+    else if (issue.root) flags.push('<span class="issue-flag root">根因</span>');
+    if (issue.code) flags.push(`<span class="issue-code">[${escapeHtml(issue.code)}]</span>`);
+    const fixPanel = renderVivadoFixPanel({
+      title: fix.title || "按下面步骤修改",
+      kind: fix.kind || "",
+      steps: fixSteps.length ? fixSteps : steps,
+      before: fix.before || "",
+      after: fix.after || "",
+      why: fix.why || why,
+      related: fix.related_roots || issue.related_roots || [],
+      beforeNote: before,
+      afterNote: after || fix.verify,
+      ignore: fix.ignore || ignore,
+    }, issuePayload);
     return `
-      <article class="issue-card sev-${escapeHtml(severity)}">
+      <article class="issue-card sev-${escapeHtml(severity)}" data-vivado-issue-file="${escapeHtml(issue.file || issue.file_path || "")}" data-vivado-issue-line="${lineNo}" data-vivado-issue-code="${escapeHtml(issue.code || "")}" ${issue.blocking ? 'data-vivado-blocking="1"' : ""}>
         <div class="issue-top">
           <span class="severity-badge ${escapeHtml(severity)}">${escapeHtml(SEVERITY_PLAIN[severity] || severity)}</span>
           <span class="issue-title">${escapeHtml(title)}</span>
-          <span class="workspace-file-badge">${escapeHtml(locationLabel)}${lineNo > 0 ? `:${lineNo}` : ""}</span>
+          ${flags.join("")}
+          ${location}
         </div>
         <div class="issue-analysis">
           <div class="issue-block">
             <span class="issue-block-label">说明</span>
             <p>${escapeHtml(what)}</p>
           </div>
-          ${steps.length ? `<div class="issue-block"><span class="issue-block-label">解决步骤</span><div class="issue-fix">${before ? `<p class="issue-fix-note"><b>开始之前：</b>${escapeHtml(before)}</p>` : ""}<ol class="issue-steps">${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>${after ? `<p class="issue-fix-note"><b>完成后：</b>${escapeHtml(after)}</p>` : ""}</div></div>` : ""}
-          ${ignore ? `<div class="issue-block"><span class="issue-block-label">忽略条件</span><p>${escapeHtml(ignore)}</p></div>` : ""}
-          ${why ? `<div class="issue-block"><span class="issue-block-label">原因</span><p>${escapeHtml(why)}</p></div>` : ""}
+          ${fixPanel}
+          ${nextSteps.length ? `<div class="issue-block"><span class="issue-block-label">下一步检验</span><ol class="issue-next-steps">${nextSteps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></div>` : ""}
         </div>
-        ${evidence.length ? `<details class="vivado-evidence"><summary>证据（${evidence.length} 条原始信息）</summary><div class="vivado-evidence-list">${evidence.slice(0, 8).map((item) => `<div class="vivado-evidence-line"><span>${escapeHtml(item.file || "")}${item.line ? `:${item.line}` : ""}</span><code>${escapeHtml(item.text || "")}</code></div>`).join("")}</div></details>` : ""}
+        ${evidence.length ? `<details class="vivado-evidence"><summary>证据（${evidence.length} 条原始信息）</summary><div class="vivado-evidence-list">${evidence.slice(0, 8).map((item) => {
+          const evidenceFile = item.file_path || item.file || "";
+          const evidenceLine = Number(item.line || 0);
+          const clickable = Boolean(evidenceFile && isVivadoPreviewable(evidenceFile));
+          const evidenceLabel = `${evidenceFile}${evidenceLine ? `:${evidenceLine}` : ""}`;
+          const locationHtml = clickable
+            ? `<button type="button" class="vivado-evidence-open" title="${escapeHtml(evidenceLabel)}" ${vivadoSourceAttrs(evidenceFile, evidenceLine, 0, evidenceFile, issuePayload)}>${escapeHtml(evidenceLabel)}</button>`
+            : `<span title="${escapeHtml(evidenceLabel)}">${escapeHtml(evidenceLabel)}</span>`;
+          return `<div class="vivado-evidence-line">${locationHtml}<code>${escapeHtml(item.text || "")}</code></div>`;
+        }).join("")}</div></details>` : ""}
         <details class="technical-details">
           <summary>高级：原始信息</summary>
           <div class="technical-grid">
@@ -2142,9 +2661,12 @@ def find_user(username, items=[]):
             <div><span>原始说明</span><code>${escapeHtml(rawMessage)}</code></div>
             ${rawSuggestion ? `<div><span>原始建议</span><code>${escapeHtml(rawSuggestion)}</code></div>` : ""}
             <div><span>规则 ID</span><code>${escapeHtml(issue.rule_id || "")}</code></div>
+            ${issue.code ? `<div><span>工具错误码</span><code>${escapeHtml(issue.code)}</code></div>` : ""}
             <div><span>类别</span><code>${escapeHtml(CATEGORY_LABEL[issue.category] || issue.category || "")}</code></div>
             <div><span>可信度</span><code>${escapeHtml(issue.confidence || "")}</code></div>
-            <div><span>原始位置</span><code>${escapeHtml(issue.file || "")}${lineNo > 0 ? `:${lineNo}` : ""}</code></div>
+            ${issue.cascade_of ? `<div><span>级联来源</span><code>${escapeHtml(issue.cascade_of)}</code></div>` : ""}
+            ${columnNo > 0 ? `<div><span>列号来源</span><code>${escapeHtml(issue.column_source || "tool")}</code></div>` : ""}
+            <div><span>原始位置</span><code>${escapeHtml(issue.file || "")}${lineNo > 0 ? `:${lineNo}` : ""}${columnNo > 0 ? `:${columnNo}` : ""}</code></div>
           </div>
         </details>
       </article>
@@ -2314,13 +2836,456 @@ def find_user(username, items=[]):
     `;
   }
 
+  function renderVivadoStructure(data) {
+    const structure = data.structure || {};
+    if (!structure || !Object.keys(structure).length) return "";
+    if (!structure.available) {
+      const blockers = structure.blocking_issues || [];
+      const status = structure.status || "unverified";
+      const title = status === "blocked" ? "结构门禁已阻断" : "结构未验证";
+      const action = blockers.length
+        ? `<button class="btn btn-mini" type="button" data-vivado-focus-blocking>跳到第一个阻塞错误</button>`
+        : `<span class="hint">请勾选“编译检查（xvlog / xelab）”后重新运行。</span>`;
+      return `
+        <div class="vivado-gate ${escapeHtml(status)}" id="vivado-structure-gate">
+          <strong>${escapeHtml(title)}</strong>
+          <p>${escapeHtml(structure.reason || "结构结果未通过门禁，已隐藏。")}</p>
+          ${blockers.length ? `<div class="badge-row">${blockers.slice(0, 5).map((item) => `<span class="badge">${escapeHtml(item.code || item.title || item.rule_id || "阻塞")}${item.line ? `:${Number(item.line)}` : ""}</span>`).join("")}</div>` : ""}
+          <div class="vivado-gate-actions">${action}</div>
+        </div>
+      `;
+    }
+    const modules = structure.modules || [];
+    const graph = structure.module_graph || {};
+    const dataPath = structure.data_path || {};
+    const diagram = structure.diagram || {};
+    const warnings = structure.warnings || [];
+    const warningHtml = warnings.length
+      ? `<details class="details-card"><summary>结构附带的非阻塞警告（${warnings.length}）</summary><div class="vivado-warning-list">${warnings.slice(0, 12).map((item) => `<div class="vivado-warning-row"><span>${escapeHtml(item.severity || "warning")}</span><div><strong>${escapeHtml(item.title || item.rule_id || "警告")}</strong><br><span>${escapeHtml(item.file || "")}${item.line ? `:${Number(item.line)}` : ""}</span></div></div>`).join("")}</div></details>`
+      : "";
+    const moduleRows = modules.map((module) => {
+      const file = module.file || "";
+      const filePath = module.file_path || file;
+      const attrs = filePath && isVivadoPreviewable(filePath)
+        ? vivadoSourceAttrs(filePath, Number(module.line || 0), 0, file)
+        : "";
+      return `<div class="vivado-module-row"><strong>${escapeHtml(module.name || "")}</strong>${attrs ? `<button type="button" class="issue-location" ${attrs}>${escapeHtml(file)}${module.line ? `:${Number(module.line)}` : ""}</button>` : `<span>${escapeHtml(file)}</span>`}<small>${Number(module.port_count || 0)} 个接口 · 用到 ${Number((module.instances || []).length)} 个子模块</small></div>`;
+    }).join("");
+    const edgeRows = (graph.edges || []).map((edge) => `<div><code>${escapeHtml(edge.source || "")}</code><span>→</span><code>${escapeHtml(edge.target || "")}</code></div>`).join("");
+    const diagramHtml = diagram.file_path
+      ? `<div class="vivado-diagram-card">
+          <strong>离线 .drawio 结构图</strong>
+          <div class="badge-row">
+            <span class="badge accent">${Number(diagram.diagram_count || 0)} 个视图</span>
+            <span class="badge">${escapeHtml((diagram.views || []).join(" / "))}</span>
+            <span class="badge">${Number(diagram.data_path_edge_count || 0)} 条数据路径连接</span>
+            <span class="badge">${Number(diagram.uncertain_connection_count || 0)} 条未推断关系</span>
+          </div>
+          <div class="form-actions">
+            <a class="btn btn-primary" href="${escapeHtml(diagram.download_url || "")}" download="${escapeHtml(diagram.file_name || "keryx-structure.drawio")}">下载 .drawio</a>
+            <span class="hint">文件已生成在本地：${escapeHtml(diagram.file_path || "")}</span>
+          </div>
+        </div>`
+      : `<div class="note-box">结构验证通过，但没有生成 .drawio 文件。</div>`;
+    return `
+      <div class="result-section" id="vivado-structure">
+        <h4 class="section-label">项目结构与 draw.io</h4>
+        <div class="vivado-structure-grid">
+          <div class="note-box success"><strong>结构已通过真实工具验证。</strong> ${escapeHtml(structure.reason || "")} 结构对应到真实模块和文件，点击模块文件可查看源码。${Number(dataPath.uncertain_count || 0)} 条无法确定的连接没有画入数据通路，已列入结构数据。</div>
+          ${diagramHtml}
+          <details class="details-card" open>
+            <summary>模块与实例：${modules.length} 个模块 · ${((graph.edges || []).length)} 条实例关系</summary>
+            <div class="vivado-module-list">${moduleRows}</div>
+            <div class="vivado-edge-list">${edgeRows}</div>
+          </details>
+          ${warningHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVivadoFile(data, meta) {
+    const tool = data.tool_run || {};
+    const issues = data.issues || [];
+    const label = data.status === "ok" ? "编译通过" : data.status === "warnings" ? "有警告" : data.status === "error" ? "存在错误" : "未运行";
+    const statusClass = data.status === "ok" ? "accent" : data.status === "error" ? "danger" : "warn";
+    return `
+      <div class="result-head">
+        <div class="result-title-wrap">
+          <h3>单文件诊断结果</h3>
+          <p class="result-subtitle">${escapeHtml(data.file_path || data.file || "")}</p>
+          <div class="badge-row">
+            <span class="badge ${statusClass}">${escapeHtml(label)}</span>
+            <span class="badge">${Number(issues.length)} 条工具诊断</span>
+            ${data.xpr_path ? `<span class="badge">工程 ${escapeHtml(String(data.xpr_path).split("/").slice(-2).join("/"))}</span>` : '<span class="badge">独立文件</span>'}
+            <span class="badge">${Number(data.include_dir_count || 0)} 个 include 目录</span>
+          </div>
+        </div>
+      </div>
+      ${renderWarnings(meta)}
+      <div class="note-box ${data.status === "ok" ? "success" : data.status === "error" ? "" : "warn"}"><strong>${escapeHtml(data.summary || "")}</strong></div>
+      ${issues.length ? `<div class="issue-list">${issues.map(renderVivadoIssue).join("")}</div>` : '<div class="note-box"><strong>未发现 xvlog 诊断。</strong> 单文件通过不代表整工程 elaboration 通过，下一步请运行全项目检查。</div>'}
+      <div class="result-section">
+        <h4 class="section-label">编译检查</h4>
+        <div class="vivado-tool-card ${escapeHtml(tool.status || "not_run")}">
+          <div class="vivado-tool-head"><strong>真实 xvlog</strong><span class="badge ${tool.status === "passed" ? "accent" : tool.status === "failed" ? "warn" : ""}">${escapeHtml(plainRunStatus(tool.status))}</span></div>
+          ${tool.status === "not_run" || tool.status === "skipped" ? `<p>${escapeHtml(plainSkipReason(tool.reason))}</p>` : `<div class="metrics-row"><span class="metric-pill"><b>${Number(tool.exit_code || 0) === 0 ? "正常结束" : `退出码 ${Number(tool.exit_code || 0)}`}</b></span><span class="metric-pill"><b>${Number(tool.elapsed_ms || 0)}</b> 毫秒</span></div>`}
+          ${tool.stdout_tail ? `<details class="vivado-evidence"><summary>原始 xvlog 输出（高级）</summary><pre class="command-block">${escapeHtml(tool.stdout_tail)}</pre></details>` : ""}
+        </div>
+      </div>
+      <div class="result-section">
+        <h4 class="section-label">下一步</h4>
+        <ol class="issue-next-steps">${(data.next_steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+      </div>
+      ${data.xpr_error ? `<div class="note-box"><strong>工程读取提示：</strong>${escapeHtml(data.xpr_error)}（已退回文件所在目录）</div>` : ""}
+      <div class="note-box">${escapeHtml(data.notes || "")}</div>
+    `;
+  }
+
+  function renderVivadoImplementation(data, meta) {
+    const project = data.project || {};
+    const run = data.implementation_run || {};
+    const issues = data.issues || [];
+    const drc = run.drc || {};
+    const timing = run.timing || {};
+    const methodology = run.methodology || {};
+    const checkTiming = run.check_timing || {};
+    const passed = data.status === "ok";
+    const statusLabel = passed ? "综合 / 实现通过" : "综合 / 实现失败";
+    const statusClass = passed ? "accent" : "danger";
+    const reportsOk = run.reports_ok !== false;
+    const timingLabel = timing.found ? (timing.met ? "满足" : "违例") : (reportsOk ? "未知" : "无报告");
+    const timingClass = timing.found && timing.met ? "accent" : "warn";
+    return `
+      <div class="result-head">
+        <div class="result-title-wrap">
+          <h3>综合 / 实现结果</h3>
+          <p class="result-subtitle">${escapeHtml(project.xpr_windows_path || data.xpr_path || "")}</p>
+          <div class="badge-row">
+            <span class="badge ${statusClass}">${statusLabel}</span>
+            <span class="badge">临时项目副本</span>
+            <span class="badge ${run.write_bitstream_complete ? "accent" : "warn"}">写 bitstream ${run.write_bitstream_complete ? "完成" : "未确认"}</span>
+            <span class="badge ${Number(drc.checks_found || 0) ? "warn" : "accent"}">${reportsOk ? `DRC ${Number(drc.checks_found || 0)}` : "DRC N/A"}</span>
+            <span class="badge ${timingClass}">时序 ${timingLabel}</span>
+          </div>
+        </div>
+      </div>
+      ${renderWarnings(meta)}
+      <div class="vivado-verdict"><span class="vivado-verdict-label">摘要</span><div class="vivado-verdict-copy"><p>${escapeHtml(run.summary || data.summary || "")}</p></div></div>
+      <div class="note-box success"><strong>临时项目副本。</strong> 综合、实现和 write_bitstream 在临时副本上运行；源工程没有被修改，临时副本结束后清理。</div>
+      <div class="result-section">
+        <h4 class="section-label">综合 / 实现</h4>
+        <div class="vivado-tool-card ${passed ? "passed" : "failed"}">
+          <div class="vivado-tool-head"><strong>真实 Vivado 综合 / 实现</strong><span class="badge ${statusClass}">${passed ? "通过" : "失败"}</span></div>
+          <div class="metrics-row">
+            <span class="metric-pill"><b>综合</b> ${escapeHtml(run.synth_status || run.synth_progress || "未确认")}</span>
+            <span class="metric-pill"><b>实现</b> ${escapeHtml(run.impl_status || run.impl_progress || "未确认")}</span>
+            <span class="metric-pill"><b>写 bitstream</b> ${run.write_bitstream_complete ? "完成" : "未确认"}</span>
+            <span class="metric-pill"><b>耗时</b> ${Number(run.elapsed_ms || 0)} 毫秒</span>
+          </div>
+          ${run.stdout_tail ? `<details class="vivado-evidence"><summary>原始 Vivado 输出（高级）</summary><pre class="command-block">${escapeHtml(run.stdout_tail)}</pre></details>` : ""}
+        </div>
+      </div>
+      <div class="result-section">
+        <h4 class="section-label">DRC / 时序 / 方法学</h4>
+        <div class="vivado-tool-card ${passed ? "passed" : "failed"}">
+          <div class="metrics-row">
+            <span class="metric-pill"><b>DRC</b> ${escapeHtml(drc.summary || "未生成")}</span>
+            <span class="metric-pill"><b>时序</b> ${escapeHtml(timing.summary || "没有解析到")}</span>
+            <span class="metric-pill"><b>方法学</b> ${escapeHtml(methodology.summary || "未生成")}</span>
+            <span class="metric-pill"><b>check_timing</b> ${escapeHtml(checkTiming.summary || "未生成")}</span>
+          </div>
+        </div>
+      </div>
+      ${issues.length ? `<div class="result-section"><h4 class="section-label">实现问题</h4><div class="issue-list">${issues.map(renderVivadoIssue).join("")}</div></div>` : `<div class="note-box success"><strong>没有发现综合 / 实现问题。</strong></div>`}
+      <div class="note-box">${escapeHtml(data.notes || "")}</div>
+    `;
+  }
+
+  async function runVivadoImplementation() {
+    const path = $("#vivado-xpr-path")?.value.trim() || "";
+    if (!path) {
+      toast("选择工程，或填写 .xpr 路径。", "error");
+      return;
+    }
+    if (vivadoAbort) {
+      toast("已有检查在运行。", "info");
+      return;
+    }
+    const controller = new AbortController();
+    vivadoAbort = controller;
+    const button = $("#vivado-implementation");
+    const output = $("#vivado-output");
+    const empty = $("#vivado-empty");
+    const loading = $("#vivado-loading");
+    const progress = $("#vivado-progress");
+    if (button) button.disabled = true;
+    if (output) {
+      output.hidden = true;
+      output.innerHTML = "";
+    }
+    if (empty) empty.hidden = true;
+    if (loading) loading.hidden = true;
+    if (progress) progress.hidden = true;
+    showVivadoCheckingModal();
+    setVivadoCheckingPhase("正在综合 / 实现（临时副本）…", 25);
+    try {
+      const response = await api("/api/vivado/implementation", {
+        method: "POST",
+        body: { xpr_path: path },
+      });
+      const data = response.data || {};
+      if (output) {
+        output.innerHTML = renderVivadoImplementation(data, response.meta || {});
+        output.hidden = false;
+        highlight(output);
+        revealResult(output);
+      }
+      setVivadoResultState(false, null);
+      const run = data.implementation_run || {};
+      const message = data.status === "ok"
+        ? "综合 / 实现完成，临时副本已清理。"
+        : "综合 / 实现未通过，请查看错误卡片。";
+      toast(message, data.status === "ok" ? "success" : "error");
+      if (run.status === "canceled") toast("综合 / 实现已取消。", "info");
+    } catch (error) {
+      toast(error.message || "综合 / 实现失败。", "error");
+    } finally {
+      if (vivadoAbort === controller) vivadoAbort = null;
+      if (button) button.disabled = false;
+      setVivadoCheckingPhase("正在整理结果…", 100);
+      hideVivadoCheckingModal();
+    }
+  }
+
+  function hideVivadoSourcePreview() {
+    const preview = $("#vivado-source-preview");
+    if (preview) preview.hidden = true;
+  }
+
+  async function openVivadoSource(file, line, column, label, payload = "") {
+    const preview = $("#vivado-source-preview");
+    const body = $("#vivado-source-body");
+    const labelNode = $("#vivado-source-label");
+    const pathNode = $("#vivado-source-path");
+    if (!preview || !body || !file) return;
+    preview.hidden = false;
+    if (labelNode) labelNode.textContent = label || file;
+    if (pathNode) pathNode.textContent = "正在读取…";
+    body.innerHTML = '<div class="note-box">正在读取源码…</div>';
+    preview.scrollIntoView({ behavior: "smooth", block: "start" });
+    const xprPath = $("#vivado-xpr-path")?.value.trim() || "";
+    let issue = null;
+    if (payload) {
+      try {
+        issue = JSON.parse(decodeURIComponent(payload));
+      } catch (_error) {
+        issue = null;
+      }
+    }
+    try {
+      const response = await api("/api/vivado/source", {
+        method: "POST",
+        body: { file, xpr_path: xprPath, line: Number(line || 0), label: label || file },
+      });
+      const data = response.data || {};
+      const lines = String(data.content || "").split(/\r?\n/);
+      const target = Number(data.line || 0);
+      const columnNo = Number(column || 0);
+      const fixLine = Number(issue?.fixLine || 0);
+      const fixHere = Boolean(issue && fixLine && sameVivadoFile(issue.fixFile, data.file_path || file));
+      const relatedLines = new Set();
+      if (issue && Array.isArray(issue.related)) {
+        issue.related.forEach((root) => {
+          if (sameVivadoFile(root.file_path || root.file, data.file_path || file)) {
+            const relatedLine = Number(root.line || 0);
+            if (relatedLine > 0) relatedLines.add(relatedLine);
+          }
+        });
+      }
+      const lineInfo = [
+        data.file_path || file,
+        `${data.total_lines || lines.length} 行`,
+      ];
+      if (target > 0) lineInfo.push(`错误行 ${target}`);
+      if (fixHere) lineInfo.push(`修改行 ${fixLine}`);
+      if (relatedLines.size) lineInfo.push(`根因行 ${Array.from(relatedLines).sort((a, b) => a - b).join("、")}`);
+      if (labelNode) labelNode.textContent = data.label || label || data.file || file;
+      if (pathNode) pathNode.textContent = lineInfo.join(" · ");
+      const fixPanel = issue
+        ? renderVivadoFixPanel({
+            title: issue.fixTitle || issue.issueTitle || "按下面步骤修改",
+            kind: issue.kind || "",
+            steps: issue.steps || [],
+            before: issue.before || "",
+            after: issue.after || "",
+            why: issue.why || "",
+            related: issue.related || [],
+            beforeNote: issue.beforeNote || "",
+            afterNote: issue.afterNote || "",
+            ignore: issue.ignore || "",
+          }, payload)
+        : "";
+      const codeHtml = lines.map((text, index) => {
+        const lineNumber = index + 1;
+        let rendered = escapeHtml(text) || "&nbsp;";
+        if (lineNumber === target && columnNo > 0 && columnNo <= text.length) {
+          const before = text.slice(0, columnNo - 1);
+          const marker = text.slice(columnNo - 1, columnNo);
+          const after = text.slice(columnNo);
+          rendered = `${escapeHtml(before)}<mark>${escapeHtml(marker)}</mark>${escapeHtml(after)}`;
+        }
+        const classes = ["vivado-source-line"];
+        if (lineNumber === target) classes.push("target");
+        if (fixHere && lineNumber === fixLine) classes.push("fix-target");
+        if (relatedLines.has(lineNumber)) classes.push("root-target");
+        return `<div class="${classes.join(" ")}" data-source-line="${lineNumber}"><span class="ln">${lineNumber}</span><code>${rendered}</code></div>`;
+      }).join("");
+      body.innerHTML = `${fixPanel}<div class="vivado-source-code">${codeHtml}</div>`;
+      const scrollLine = fixHere ? fixLine : target;
+      const codeContainer = body.querySelector(".vivado-source-code");
+      if (scrollLine > 0 && codeContainer) {
+        window.requestAnimationFrame(() => {
+          const selector = fixHere ? ".vivado-source-line.fix-target" : ".vivado-source-line.target";
+          const targetLine = codeContainer.querySelector(selector);
+          if (!targetLine) return;
+          const containerRect = codeContainer.getBoundingClientRect();
+          const targetRect = targetLine.getBoundingClientRect();
+          const nextTop = codeContainer.scrollTop + targetRect.top - containerRect.top - (containerRect.height - targetRect.height) / 2;
+          codeContainer.scrollTop = Math.max(0, nextTop);
+        });
+      }
+    } catch (error) {
+      if (pathNode) pathNode.textContent = "";
+      body.innerHTML = `<div class="note-box"><strong>无法打开源码：</strong>${escapeHtml(error.message)}</div>`;
+    }
+  }
+
+  function focusVivadoCompileIssue(file, line, code) {
+    hideVivadoSourcePreview();
+    const targetLine = Number(line || 0);
+    const cards = [...document.querySelectorAll("#vivado-output .issue-card")];
+    const matches = cards.filter((card) => {
+      const cardFile = card.dataset.vivadoIssueFile || "";
+      const cardLine = Number(card.dataset.vivadoIssueLine || 0);
+      const cardCode = card.dataset.vivadoIssueCode || "";
+      return sameVivadoFile(cardFile, file)
+        && cardLine === targetLine
+        && (!code || cardCode === code);
+    });
+    const target = matches.find((card) => card.closest("#vivado-section-tool"))
+      || matches[0];
+    if (!target) {
+      toast("编译错误区域没有找到对应的根因卡片。", "info");
+      return;
+    }
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("root-focus");
+    window.setTimeout(() => target.classList.remove("root-focus"), 1800);
+  }
+
+  function focusFirstVivadoBlocker() {
+    const output = $("#vivado-output");
+    const first = output?.querySelector('[data-vivado-blocking="1"]');
+    if (first) {
+      first.scrollIntoView({ behavior: "smooth", block: "center" });
+      first.classList.add("gate-focus");
+      window.setTimeout(() => first.classList.remove("gate-focus"), 1800);
+    } else {
+      toast("当前没有找到阻塞错误卡片，请查看工具原始输出。", "info");
+    }
+  }
+
+  function renderVivadoRail(data) {
+    const project = data.project || {};
+    const logs = data.logs || {};
+    const structure = data.structure || {};
+    const tool = data.tool_run || {};
+    const graph = structure.module_graph || {};
+    const issues = data.issues || [];
+    const status = data.status || "warn";
+    const statusLabel = status === "ok" ? "检查通过" : status === "error" ? "检查失败" : "有警告";
+    const statusClass = status === "ok" ? "accent" : status === "error" ? "danger" : "warn";
+    const xpr = project.xpr_windows_path || project.xpr_path || data.xpr_path || "";
+    const fileName = String(xpr).split(/[\\/]/).pop() || "未选择工程";
+    const modules = structure.available ? (structure.modules || []).length : null;
+    const instances = (graph.edges || []).length;
+    const structureLabel = structure.status === "verified" ? "结构已验证" : structure.status === "blocked" ? "结构门禁" : "结构未验证";
+    const structureTarget = structure.available
+      ? "#vivado-structure"
+      : structure.status
+        ? "#vivado-structure-gate"
+        : "";
+    const navItems = [
+      ["#vivado-summary", "摘要"],
+      ...(structureTarget ? [[structureTarget, "结构与模块"]] : []),
+      ["#vivado-section-logs", "日志"],
+      ["#vivado-section-rtl", "RTL 检查"],
+      ["#vivado-section-xdc", "XDC 检查"],
+      ["#vivado-section-tool", "编译检查"],
+      ["#vivado-section-artifacts", "产物"],
+    ];
+    return `
+      <div class="vivado-rail-head">
+        <span class="pane-kicker">本次检查</span>
+        <div class="vivado-rail-title">
+          <strong title="${escapeHtml(xpr)}">${escapeHtml(fileName)}</strong>
+          <span class="badge ${statusClass}">${escapeHtml(statusLabel)}</span>
+        </div>
+        <p class="vivado-rail-path">${escapeHtml(xpr)}</p>
+      </div>
+      <div class="vivado-rail-kpis">
+        <div class="vivado-rail-kpi"><span>模块</span><strong>${modules === null ? "—" : Number(modules)}</strong></div>
+        <div class="vivado-rail-kpi"><span>实例</span><strong>${Number(instances)}</strong></div>
+        <div class="vivado-rail-kpi"><span>日志错误</span><strong>${Number(logs.error_count || 0)}</strong></div>
+        <div class="vivado-rail-kpi"><span>问题</span><strong>${Number(issues.length)}</strong></div>
+      </div>
+      <div class="vivado-rail-block">
+        <span class="vivado-rail-label">结果导航</span>
+        <div class="vivado-rail-nav">
+          ${navItems.map(([target, label]) => `<button type="button" data-vivado-nav="${target}"><span>${escapeHtml(label)}</span><span aria-hidden="true">›</span></button>`).join("")}
+        </div>
+      </div>
+      <div class="vivado-rail-block">
+        <span class="vivado-rail-label">工程信息</span>
+        <div class="vivado-rail-meta">
+          <div><span>芯片</span><strong>${escapeHtml(project.part || "未知")}</strong></div>
+          <div><span>顶层</span><strong>${escapeHtml(data.top_module || "未配置")}</strong></div>
+          <div><span>源码</span><strong>${Number(project.source_count || 0)}</strong></div>
+          <div><span>工具</span><strong>${escapeHtml(plainRunStatus(tool.status))}</strong></div>
+          <div><span>结构</span><strong>${escapeHtml(structureLabel)}</strong></div>
+          <div><span>Vivado</span><strong>${escapeHtml(project.vivado_version || "未检测")}</strong></div>
+        </div>
+      </div>
+      <div class="vivado-rail-actions">
+        <button type="button" class="btn" data-vivado-config-toggle aria-expanded="false">检查配置</button>
+      </div>
+    `;
+  }
+
+  function setVivadoResultState(hasResult, data) {
+    const workbench = document.querySelector("#view-vivado .workbench");
+    const rail = $("#vivado-result-rail");
+    if (!workbench || !rail) return;
+    workbench.classList.toggle("vivado-result-state", Boolean(hasResult));
+    workbench.classList.remove("vivado-config-open");
+    rail.hidden = !hasResult;
+    rail.innerHTML = hasResult && data ? renderVivadoRail(data) : "";
+  }
+
   function renderVivado(data, meta) {
     const project = data.project || {};
     const logs = data.logs;
     const report = data.report_run || {};
     const tool = data.tool_run || {};
+    const simulation = data.simulation_run || {};
+    const simulationRuntime = simulation.runtime || {};
     const xdc = data.xdc || {};
     const virtual = data.virtual_board || {};
+    const structure = data.structure || {};
+    const moduleCount = structure.available ? (structure.modules || []).length : null;
+    const structureLabel = structure.status === "verified" ? "结构已验证" : structure.status === "blocked" ? "结构门禁" : "结构未验证";
+    const structureClass = structure.status === "verified" ? "accent" : structure.status === "blocked" ? "danger" : "warn";
     const issues = data.issues || [];
     const status = data.status || "warn";
     const statusLabel = status === "ok" ? "检查通过" : status === "error" ? "检查失败" : "有警告";
@@ -2330,6 +3295,9 @@ def find_user(username, items=[]):
     const reportIssues = issues.filter((item) => item.scope === "report");
     const projectIssues = issues.filter((item) => item.scope === "project");
     const toolIssues = issues.filter((item) => item.scope === "tool");
+    const simulationIssues = issues.filter((item) => item.scope === "simulation");
+    const simulationRuntimeIssues = issues.filter((item) => item.scope === "simulation-runtime");
+    const simulationTop = simulation.simulation_top_module || simulation.top_module || "";
     const rootCauses = logs?.root_causes || [];
     const cascades = logs?.cascades || [];
     const timingChecks = report?.check_timing?.total ?? 0;
@@ -2350,10 +3318,19 @@ def find_user(username, items=[]):
     verdictParts.push(rtlIssues.length ? `RTL 有 ${rtlIssues.length} 个诊断项。` : "RTL 静态检查未发现明显端口/模块问题。");
     verdictParts.push(xdcIssues.length ? `XDC 有 ${xdcIssues.length} 个诊断项。` : "XDC 未发现明显的引脚/时钟冲突。");
     if (report?.status === "passed") verdictParts.push(`report_methodology 检查到 ${methodologyChecks} 项，check_timing 有 ${timingChecks} 项提示。`);
+    if (simulation?.status && simulation.status !== "not_run") {
+      if (simulation.status === "passed") verdictParts.push(`仿真 / TB 检查${simulationTop ? `（${simulationTop}）` : ""}通过。`);
+      else if (simulation.status === "failed") verdictParts.push(`仿真 / TB 检查${simulationTop ? `（${simulationTop}）` : ""}失败，有 ${simulationIssues.length + simulationRuntimeIssues.length} 个诊断项。`);
+      else if (simulation.status === "skipped") verdictParts.push(`仿真 / TB 检查${simulationTop ? `（${simulationTop}）` : ""}已跳过：${simulation.reason || "没有可用的仿真顶层"}。`);
+    }
+    if (simulationRuntime?.status && simulationRuntime.status !== "not_run") {
+      if (simulationRuntime.status === "failed") verdictParts.push(`仿真运行（xsim）失败，有 ${simulationRuntimeIssues.length} 个运行期问题。`);
+      else if (simulationRuntime.status === "passed") verdictParts.push("仿真运行（xsim）通过。");
+    }
     const displayVerdict = Array.isArray(data.plain?.verdict) && data.plain.verdict.length ? data.plain.verdict : verdictParts;
 
     return `
-      <div class="result-head">
+      <div class="result-head" id="vivado-summary">
         <div class="result-title-wrap">
           <h3>检查结果</h3>
           <p class="result-subtitle">${escapeHtml(project.xpr_windows_path || project.xpr_path || data.xpr_path || "")}</p>
@@ -2361,9 +3338,12 @@ def find_user(username, items=[]):
             <span class="badge ${statusClass}">${escapeHtml(statusLabel)}</span>
             <span class="badge">芯片 ${escapeHtml(project.part || "未知")}</span>
             <span class="badge">顶层模块 ${escapeHtml(data.top_module || "未配置")}</span>
+            ${simulationTop ? `<span class="badge">TB 顶层 ${escapeHtml(simulationTop)}</span>` : ""}
             <span class="badge">${Number(project.source_count || 0)} 个源码文件</span>
             <span class="badge">${Number(project.simulation_count || 0)} 个仿真文件</span>
             <span class="badge">${Number(project.constraint_count || 0)} 个约束文件</span>
+            <span class="badge ${structureClass}">${escapeHtml(structureLabel)}</span>
+            ${project.vivado_version ? `<span class="badge">Vivado ${escapeHtml(project.vivado_version)}</span>` : ""}
           </div>
         </div>
       </div>
@@ -2371,11 +3351,12 @@ def find_user(username, items=[]):
       <div class="vivado-verdict"><span class="vivado-verdict-label">摘要</span><div class="vivado-verdict-copy">${displayVerdict.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}</div></div>
       <div class="vivado-kpi-grid">
         <div class="vivado-kpi"><span>日志</span><strong>${Number(logs?.error_count || 0)}</strong><small>原因 ${rootCauses.length} · 关联 ${cascades.length} 类${logs?.noise_count ? ` · 重复警告 ${Number(logs.noise_count)}` : ""}</small></div>
-        <div class="vivado-kpi"><span>静态检查</span><strong>${rtlIssues.length + xdcIssues.length}</strong><small>问题 ${rtlIssues.length + xdcIssues.length} · 模块 ${Number(data.modules?.length || 0)} · 引脚 ${Number(xdc.pins?.length || 0)}</small></div>
-        <div class="vivado-kpi"><span>工具检查</span><strong>${escapeHtml(plainRunStatus(tool.status))}</strong><small>编译检查${report?.status && report.status !== "not_run" ? ` · 规则检查${plainRunStatus(report.status)}` : " · 规则检查还没跑"}</small></div>
+        <div class="vivado-kpi"><span>静态检查</span><strong>${rtlIssues.length + xdcIssues.length}</strong><small>问题 ${rtlIssues.length + xdcIssues.length} · 模块 ${moduleCount === null ? "暂不展示" : Number(moduleCount)} · 引脚 ${Number(xdc.pins?.length || 0)}</small></div>
+        <div class="vivado-kpi"><span>工具检查</span><strong>${escapeHtml(plainRunStatus(tool.status))}</strong><small>编译检查${simulation?.status && simulation.status !== "not_run" ? ` · 仿真${plainRunStatus(simulation.status)}` : ""}${report?.status && report.status !== "not_run" ? ` · 规则检查${plainRunStatus(report.status)}` : " · 规则检查还没跑"}</small></div>
         <div class="vivado-kpi"><span>产物</span><strong>${virtual.standard_ready ? "标准模式" : "缺少"}</strong><small>配置模式${virtual.configured_ready ? "可用" : "缺 hwh/xsa"} · bit ${virtual.has_bit ? "有" : "缺"} / hex ${virtual.has_hex ? "有" : "缺"}</small></div>
       </div>
-      <div class="result-section">
+      ${renderVivadoStructure(data)}
+      <div class="result-section" id="vivado-section-logs">
         <h4 class="section-label">日志</h4>
         ${
           logs
@@ -2383,38 +3364,15 @@ def find_user(username, items=[]):
             : '<div class="note-box"><strong>未找到 vivado.log。</strong> 当前仅检查源码和约束。可指定日志文件，或先在 Vivado 中运行一次。</div>'
         }
       </div>
-      <div class="result-section">
+      <div class="result-section" id="vivado-section-rtl">
         <h4 class="section-label">RTL 检查</h4>
         ${
           rtlIssues.length
             ? `<div class="issue-list">${rtlIssues.map(renderVivadoIssue).join("")}</div>`
             : '<div class="note-box success"><strong>未发现模块连接问题。</strong></div>'
         }
-        ${
-          (data.modules || []).length
-            ? `<details class="details-card vivado-modules">
-                <summary>项目索引：${Number(data.modules.length)} 个模块 · ${Number(data.metrics?.signal_count || 0)} 个信号 · ${Number(data.module_graph?.edges?.length || 0)} 条实例关系</summary>
-                <div class="vivado-module-list">
-                  ${data.modules
-                    .map(
-                      (module) =>
-                        `<div class="vivado-module-row"><strong>${escapeHtml(module.name || "")}</strong><span>${escapeHtml(module.file || "")}</span><small>${Number(module.port_count || 0)} 个接口 · 用到 ${Number(module.instances?.length || 0)} 个子模块</small></div>`
-                    )
-                    .join("")}
-                </div>
-                <div class="vivado-edge-list">
-                  ${(data.module_graph?.edges || [])
-                    .map(
-                      (edge) =>
-                        `<div><code>${escapeHtml(edge.source || "")}</code><span>→</span><code>${escapeHtml(edge.target || "")}</code></div>`
-                    )
-                    .join("")}
-                </div>
-              </details>`
-            : ""
-        }
       </div>
-      <div class="result-section">
+      <div class="result-section" id="vivado-section-xdc">
         <h4 class="section-label">XDC 检查</h4>
         ${
           xdcIssues.length
@@ -2432,18 +3390,18 @@ def find_user(username, items=[]):
             : ""
         }
       </div>
-      <div class="result-section">
+      <div class="result-section" id="vivado-section-reports">
         <h4 class="section-label">Vivado 检查</h4>
         ${renderVivadoReport(report, reportIssues)}
       </div>
-      <div class="result-section">
+      <div class="result-section" id="vivado-section-tool">
         <h4 class="section-label">编译检查</h4>
         <div class="vivado-tool-card ${escapeHtml(tool.status || "not_run")}">
           <div class="vivado-tool-head"><strong>编译检查</strong><span class="badge ${tool.status === "passed" ? "accent" : tool.status === "failed" ? "warn" : ""}">${escapeHtml(plainRunStatus(tool.status))}</span></div>
           ${
             tool.status === "not_run" || tool.status === "skipped"
               ? `<p>${escapeHtml(plainSkipReason(tool.reason))}</p>`
-              : `<div class="metrics-row"><span class="metric-pill"><b>${Number(tool.source_count || 0)}</b> 个源码文件</span><span class="metric-pill"><b>${Number(tool.elapsed_ms || 0)}</b> 毫秒</span><span class="metric-pill"><b>${Number(tool.exit_code || 0) === 0 ? "正常结束" : `退出码 ${Number(tool.exit_code || 0)}`}</b></span></div>`
+              : `<div class="metrics-row"><span class="metric-pill"><b>${Number(tool.source_count || 0)}</b> 个源码文件</span><span class="metric-pill"><b>${Number(tool.elapsed_ms || 0)}</b> 毫秒</span><span class="metric-pill"><b>${Number(tool.exit_code || 0) === 0 ? "正常结束" : `退出码 ${Number(tool.exit_code || 0)}`}</b></span><span class="metric-pill"><b>${tool.xelab_ran ? "xelab 已执行" : "xelab 未确认"}</b></span></div>`
           }
           ${
             tool.stdout_tail
@@ -2454,11 +3412,39 @@ def find_user(username, items=[]):
         ${toolIssues.length ? `<div class="issue-list">${toolIssues.map(renderVivadoIssue).join("")}</div>` : ""}
       </div>
       ${
+        simulation?.status && simulation.status !== "not_run"
+          ? `<div class="result-section" id="vivado-simulation">
+        <h4 class="section-label">仿真 / TB 检查</h4>
+        <div class="vivado-tool-card ${escapeHtml(simulation.status || "not_run")}">
+          <div class="vivado-tool-head"><strong>仿真检查${simulationTop ? ` · ${escapeHtml(simulationTop)}` : ""}</strong><span class="badge ${simulation.status === "passed" ? "accent" : simulation.status === "failed" ? "warn" : ""}">${escapeHtml(plainRunStatus(simulation.status))}</span></div>
+          ${
+            simulation.status === "skipped"
+              ? `<p>${escapeHtml(plainSkipReason(simulation.reason))}</p>`
+              : `<div class="metrics-row"><span class="metric-pill"><b>${Number(simulation.source_count || 0)}</b> 个仿真文件</span><span class="metric-pill"><b>${Number(simulation.elapsed_ms || 0)}</b> 毫秒</span><span class="metric-pill"><b>${Number(simulation.exit_code || 0) === 0 ? "正常结束" : `退出码 ${Number(simulation.exit_code || 0)}`}</b></span><span class="metric-pill"><b>${simulation.xelab_ran ? "xelab 已执行" : "xelab 未确认"}</b></span></div>`
+          }
+          ${
+            simulationRuntime?.xsim_ran || (simulationRuntime?.status && simulationRuntime.status !== "not_run")
+              ? `<div class="metrics-row"><span class="metric-pill"><b>运行仿真</b> ${escapeHtml(plainRunStatus(simulationRuntime.status))}</span><span class="metric-pill"><b>xsim ${simulationRuntime.xsim_ran ? "已执行" : "未确认"}</b></span></div>`
+              : ""
+          }
+          ${
+            simulation.stdout_tail
+              ? `<details class="vivado-evidence"><summary>原始仿真输出（高级）</summary><pre class="command-block">${escapeHtml(simulation.stdout_tail)}</pre></details>`
+              : ""
+          }
+        </div>
+        ${simulationIssues.length ? `<div class="issue-list">${simulationIssues.map(renderVivadoIssue).join("")}</div>` : ""}
+        ${simulationRuntimeIssues.length ? `<div class="result-subsection"><h5 class="section-label">运行仿真（xsim）</h5><div class="issue-list">${simulationRuntimeIssues.map(renderVivadoIssue).join("")}</div></div>` : ""}
+        ${simulationRuntime?.status === "passed" && !simulationRuntimeIssues.length ? '<div class="note-box success"><strong>仿真运行（xsim）通过。</strong></div>' : ""}
+      </div>`
+          : ""
+      }
+      ${
         projectIssues.length
           ? `<div class="result-section"><h4 class="section-label">工程文件</h4><div class="issue-list">${projectIssues.map(renderVivadoIssue).join("")}</div></div>`
           : ""
       }
-      <div class="result-section">
+      <div class="result-section" id="vivado-section-artifacts">
         <h4 class="section-label">产物</h4>
         <div class="vivado-artifact-status">
           <span class="badge ${virtual.standard_ready ? "accent" : "warn"}">标准模式（bit + hex）：${virtual.standard_ready ? "可用" : "缺少"}</span>
@@ -2487,7 +3473,6 @@ def find_user(username, items=[]):
         }
         ${renderVivadoBundleForm(data)}
       </div>
-      <div class="note-box">${escapeHtml(data.plain?.friendly_note || "检查由本地工程和 Vivado 工具生成。原始日志与命令输出见“高级”。")}</div>
       <details class="details-card"><summary>高级：完整文本摘要</summary><pre class="command-block">${escapeHtml(data.summary || "")}</pre></details>
       <details class="details-card"><summary>高级：检查规则</summary><pre class="command-block">${escapeHtml(data.notes || "")}</pre></details>
     `;
@@ -2528,6 +3513,114 @@ def find_user(username, items=[]):
     }
   }
 
+  async function submitVivadoFile(event) {
+    event.preventDefault();
+    if (vivadoAbort) {
+      toast("已有检查在运行。", "info");
+      return;
+    }
+    const filePath = $("#vivado-file-path")?.value.trim() || "";
+    const xprPath = $("#vivado-xpr-path")?.value.trim() || "";
+    const button = $("#vivado-file-submit");
+    const output = $("#vivado-output");
+    const empty = $("#vivado-empty");
+    const progress = $("#vivado-progress");
+    const progressTitle = $("#vivado-progress-title");
+    const progressDetail = $("#vivado-progress-detail");
+    const progressFill = $("#vivado-progress-fill");
+    if (!filePath) {
+      toast("填写要诊断的 .v/.sv 文件路径。", "error");
+      $("#vivado-file-path")?.focus();
+      return;
+    }
+    setVivadoResultState(false);
+    const controller = new AbortController();
+    vivadoAbort = controller;
+    hideVivadoSourcePreview();
+    setLoading(button, true);
+    if (progress) progress.hidden = false;
+    if (progressTitle) progressTitle.textContent = "运行单文件 xvlog…";
+    if (progressDetail) progressDetail.textContent = filePath;
+    if (progressFill) progressFill.style.width = "45%";
+    if (empty) empty.hidden = true;
+    if (output) {
+      output.hidden = true;
+      output.innerHTML = "";
+    }
+    try {
+      const payload = await api("/api/vivado/file", {
+        method: "POST",
+        body: { file_path: filePath, xpr_path: xprPath },
+        signal: controller.signal,
+      });
+      const data = payload.data || {};
+      if (output) {
+        output.innerHTML = renderVivadoFile(data, payload.meta || {});
+        output.hidden = false;
+        highlight(output);
+        revealResult(output);
+      }
+      if (progressFill) progressFill.style.width = "100%";
+      if (progressTitle) progressTitle.textContent = "单文件诊断完成";
+      if (progressDetail) progressDetail.textContent = `${Number(data.blocking_count || 0)} 个阻塞 · ${Number(data.warning_count || 0)} 个警告`;
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        toast("单文件诊断已取消。");
+      } else {
+        if (output) {
+          showError(output, error);
+          output.hidden = false;
+        }
+      }
+    } finally {
+      if (progress) progress.hidden = true;
+      if (empty) empty.hidden = Boolean(output && !output.hidden);
+      if (vivadoAbort === controller) vivadoAbort = null;
+      setLoading(button, false);
+    }
+  }
+
+  function setVivadoCheckingPhase(label, percent) {
+    const phase = $("#vivado-checking-phase");
+    if (phase) phase.textContent = label;
+    const fill = $("#vivado-checking-fill");
+    if (fill) {
+      const value = Math.max(0, Math.min(100, Number(percent) || 0));
+      fill.style.width = `${value}%`;
+    }
+  }
+
+  function showVivadoCheckingModal() {
+    const modal = $("#vivado-checking-modal");
+    const shell = $(".app-shell");
+    if (!modal || !modal.hidden) return;
+    if (document.activeElement instanceof HTMLElement) {
+      vivadoCheckingReturnFocus = document.activeElement;
+    }
+    modal.hidden = false;
+    if (shell) {
+      shell.inert = true;
+      shell.setAttribute("inert", "");
+    }
+    setVivadoCheckingPhase("准备检查…", 4);
+    window.requestAnimationFrame(() => modal.focus({ preventScroll: true }));
+  }
+
+  function hideVivadoCheckingModal() {
+    const modal = $("#vivado-checking-modal");
+    const shell = $(".app-shell");
+    if (shell) {
+      shell.inert = false;
+      shell.removeAttribute("inert");
+    }
+    if (modal) modal.hidden = true;
+    const target = vivadoCheckingReturnFocus;
+    vivadoCheckingReturnFocus = null;
+    if (target instanceof HTMLElement && target.isConnected) {
+      window.requestAnimationFrame(() => target.focus({ preventScroll: true }));
+    }
+  }
+
   async function submitVivado(event) {
     event.preventDefault();
     if (vivadoAbort) {
@@ -2537,6 +3630,8 @@ def find_user(username, items=[]):
     const path = $("#vivado-xpr-path")?.value.trim() || "";
     const logPath = $("#vivado-log-path")?.value.trim() || "";
     const runTool = Boolean($("#vivado-run-tool")?.checked);
+    const runSim = runTool && Boolean($("#vivado-run-sim")?.checked);
+    const runSimRuntime = runSim && Boolean($("#vivado-run-sim-runtime")?.checked);
     const runReports = Boolean($("#vivado-run-reports")?.checked);
     const button = $("#vivado-submit");
     const output = $("#vivado-output");
@@ -2551,9 +3646,12 @@ def find_user(username, items=[]):
       $("#vivado-xpr-path")?.focus();
       return;
     }
+    setVivadoResultState(false);
     const controller = new AbortController();
     vivadoAbort = controller;
+    hideVivadoSourcePreview();
     setLoading(button, true);
+    showVivadoCheckingModal();
     if (loading) loading.hidden = true;
     if (progress) progress.hidden = false;
     if (progressTitle) progressTitle.textContent = "准备检查…";
@@ -2563,6 +3661,7 @@ def find_user(username, items=[]):
     if (output) {
       output.hidden = true;
       output.innerHTML = "";
+      output.setAttribute("aria-busy", "true");
     }
     const phaseLabels = {
       project: "读取工程",
@@ -2570,6 +3669,7 @@ def find_user(username, items=[]):
       rtl: "解析 RTL 与项目索引",
       xdc: "检查引脚和时钟",
       tool: "运行 xvlog / xelab",
+      simulation: "检查仿真 / TB",
       reports: "运行规则与时序检查",
       done: "整理结果",
     };
@@ -2579,25 +3679,31 @@ def find_user(username, items=[]):
       rtl: 46,
       xdc: 58,
       tool: 72,
-      reports: 90,
+      simulation: 82,
+      reports: 92,
       done: 100,
     };
     let finished = false;
     try {
       await streamRequest(
         "/api/vivado/review/stream",
-        { xpr_path: path, log_path: logPath, run_tool: runTool, run_reports: runReports },
+        { xpr_path: path, log_path: logPath, run_tool: runTool, run_simulation: runSim, run_simulation_runtime: runSimRuntime, run_reports: runReports },
         (event, payload) => {
           if (event === "progress") {
             const phase = payload?.phase || "";
             if (progressTitle) progressTitle.textContent = `${phaseLabels[phase] || "正在检查"}…`;
             if (progressFill) progressFill.style.width = `${phasePercent[phase] || 10}%`;
+            setVivadoCheckingPhase(
+              phase === "done" ? "检查完成，正在整理结果…" : `${phaseLabels[phase] || "正在检查"}…`,
+              phasePercent[phase] || 10
+            );
             if (progressDetail) {
               if (phase === "project") progressDetail.textContent = `${payload.name || "工程"} · ${Number(payload.source_count || 0)} 个源码文件`;
               else if (phase === "log") progressDetail.textContent = `${Number(payload.error_count || 0)} 个错误 · ${Number(payload.root_cause_count || 0)} 个原因`;
               else if (phase === "rtl") progressDetail.textContent = `${Number(payload.module_count || 0)} 个模块 · ${Number(payload.signal_count || 0)} 个信号 · ${payload.parser || ""}`;
               else if (phase === "xdc") progressDetail.textContent = `${Number(payload.pin_count || 0)} 条引脚约束 · ${Number(payload.clock_count || 0)} 条时钟约束`;
               else if (phase === "tool" || phase === "reports") progressDetail.textContent = `状态：${plainRunStatus(payload.status || "not_run")}`;
+              else if (phase === "simulation") progressDetail.textContent = `${payload.top_module || "sim_1"} · ${Number(payload.issue_count || 0)} 个诊断项 · 状态：${plainRunStatus(payload.status || "not_run")}`;
               else if (phase === "done") progressDetail.textContent = "检查完成。";
             }
           } else if (event === "partial") {
@@ -2626,6 +3732,11 @@ def find_user(username, items=[]):
               highlight(output);
       revealResult(output);
               initVivadoBundle(data);
+              setVivadoResultState(true, data);
+              hideVivadoCheckingModal();
+              if ((data.structure?.blocking_issues || []).length) {
+                window.setTimeout(focusFirstVivadoBlocker, 220);
+              }
             }
             if (empty) empty.hidden = true;
             const select = $("#vivado-project-select");
@@ -2656,10 +3767,9 @@ def find_user(username, items=[]):
       if (progress) progress.hidden = true;
       if (empty) empty.hidden = Boolean(output && !output.hidden);
       if (vivadoAbort === controller) vivadoAbort = null;
+      if (output) output.setAttribute("aria-busy", "false");
       setLoading(button, false);
-      if (!finished) {
-        // The partial report remains visible after cancel/error.
-      }
+      hideVivadoCheckingModal();
     }
   }
 
@@ -2746,21 +3856,36 @@ def find_user(username, items=[]):
       vivadoAbort = null;
     }
     const pathInput = $("#vivado-xpr-path");
+    const fileInput = $("#vivado-file-path");
     const logInput = $("#vivado-log-path");
     const runTool = $("#vivado-run-tool");
+    const runSim = $("#vivado-run-sim");
+    const runSimRuntime = $("#vivado-run-sim-runtime");
     const output = $("#vivado-output");
     const empty = $("#vivado-empty");
     const loading = $("#vivado-loading");
     if (pathInput) pathInput.value = "";
+    if (fileInput) fileInput.value = "";
+    hideVivadoSourcePreview();
     const projectSelect = $("#vivado-project-select");
     if (projectSelect) projectSelect.value = "";
     if (logInput) logInput.value = "";
     if (runTool) runTool.checked = false;
+    if (runSim) {
+      runSim.checked = false;
+      runSim.disabled = true;
+    }
+    if (runSimRuntime) {
+      runSimRuntime.checked = false;
+      runSimRuntime.disabled = true;
+    }
     if (output) {
       output.innerHTML = "";
       output.hidden = true;
     }
     if (loading) loading.hidden = true;
+    setVivadoResultState(false);
+    hideVivadoCheckingModal();
     if (empty) empty.hidden = false;
     toast("已经清空，可以重新选择。");
   }
@@ -2768,7 +3893,79 @@ def find_user(username, items=[]):
   function initVivado() {
     const form = $("#vivado-form");
     if (!form) return;
+    const toolToggle = $("#vivado-run-tool");
+    const simToggle = $("#vivado-run-sim");
+    const runtimeToggle = $("#vivado-run-sim-runtime");
+    const syncRuntimeToggle = () => {
+      if (!runtimeToggle) return;
+      runtimeToggle.disabled = !(toolToggle?.checked && simToggle?.checked);
+      if (runtimeToggle.disabled) runtimeToggle.checked = false;
+    };
+    const syncSimulationToggle = () => {
+      if (!toolToggle || !simToggle) return;
+      simToggle.disabled = !toolToggle.checked;
+      if (!toolToggle.checked) simToggle.checked = false;
+      syncRuntimeToggle();
+    };
+    toolToggle?.addEventListener("change", () => {
+      if (toolToggle.checked && simToggle) simToggle.checked = true;
+      syncSimulationToggle();
+    });
+    simToggle?.addEventListener("change", syncRuntimeToggle);
+    syncSimulationToggle();
     form.addEventListener("submit", submitVivado);
+    $("#vivado-implementation")?.addEventListener("click", () => { void runVivadoImplementation(); });
+    $("#vivado-file-form")?.addEventListener("submit", submitVivadoFile);
+    $("#vivado-output")?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-vivado-focus-blocking]")) {
+        focusFirstVivadoBlocker();
+        return;
+      }
+      const rootTarget = event.target.closest("[data-vivado-root-target]");
+      if (rootTarget) {
+        focusVivadoCompileIssue(
+          rootTarget.dataset.vivadoRootFile || "",
+          Number(rootTarget.dataset.vivadoRootLine || 0),
+          rootTarget.dataset.vivadoRootCode || ""
+        );
+        return;
+      }
+      const trigger = event.target.closest("[data-vivado-open]");
+      if (!trigger) return;
+      openVivadoSource(
+        trigger.dataset.vivadoFile || "",
+        Number(trigger.dataset.vivadoLine || 0),
+        Number(trigger.dataset.vivadoColumn || 0),
+        trigger.dataset.vivadoLabel || "",
+        trigger.dataset.vivadoPayload || ""
+      );
+    });
+    $("#vivado-source-preview")?.addEventListener("click", (event) => {
+      const rootTarget = event.target.closest("[data-vivado-root-target]");
+      if (!rootTarget) return;
+      focusVivadoCompileIssue(
+        rootTarget.dataset.vivadoRootFile || "",
+        Number(rootTarget.dataset.vivadoRootLine || 0),
+        rootTarget.dataset.vivadoRootCode || ""
+      );
+    });
+    $("#vivado-source-close")?.addEventListener("click", hideVivadoSourcePreview);
+    $("#vivado-result-rail")?.addEventListener("click", (event) => {
+      const toggle = event.target.closest("[data-vivado-config-toggle]");
+      if (toggle) {
+        const workbench = document.querySelector("#view-vivado .workbench");
+        if (!workbench) return;
+        const opened = !workbench.classList.contains("vivado-config-open");
+        workbench.classList.toggle("vivado-config-open", opened);
+        toggle.textContent = opened ? "收起配置" : "检查配置";
+        toggle.setAttribute("aria-expanded", opened ? "true" : "false");
+        return;
+      }
+      const nav = event.target.closest("[data-vivado-nav]");
+      if (!nav) return;
+      const target = document.querySelector(nav.dataset.vivadoNav || "");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     $("#vivado-project-select")?.addEventListener("change", (event) => {
       const value = event.target.value;
       if (value) $("#vivado-xpr-path").value = value;
@@ -2920,6 +4117,8 @@ def find_user(username, items=[]):
     if (!i18n) return;
     state.uiLanguage = i18n.language;
     i18n.translateDom(document.body);
+    const pageTitle = $("#page-title")?.textContent || "";
+    if (pageTitle) document.title = `${pageTitle} · Keryx`;
   }
 
   function toggleWebLanguage() {
@@ -2927,6 +4126,227 @@ def find_user(username, items=[]):
     if (!i18n) return;
     i18n.setLanguage(i18n.language === "en" ? "zh" : "en");
     applyWebLanguage();
+    if (isEmbeddedWorkspace()) {
+      window.parent.postMessage(
+        { source: "keryx-web", type: "language", value: i18n.language },
+        "*"
+      );
+    }
+    void refreshWorkspaceSessionLanguage();
+    if (state.view === "settings" && state.providerSettings) {
+      renderProviderSettings(state.providerSettings, { keepSelection: true, keepKey: true });
+    }
+  }
+
+  function settingsTr(zh, en) {
+    return state.uiLanguage === "en" ? en : zh;
+  }
+
+  function providerSourceLabel(source) {
+    const labels = {
+      vault: settingsTr("本机凭据", "Local vault"),
+      env: settingsTr("环境变量", "Environment"),
+      local: settingsTr("本地服务", "Local service"),
+      none: settingsTr("未配置", "Not configured"),
+    };
+    return labels[source] || labels.none;
+  }
+
+  function renderProviderConnection(connection) {
+    const dot = $("#settings-connection-dot");
+    const title = $("#settings-connection-title");
+    const note = $("#settings-connection-note");
+    const ready = Boolean(connection?.ready);
+    if (dot) {
+      dot.classList.remove("offline", "llm");
+      dot.classList.add(ready ? "llm" : "offline");
+    }
+    if (title) title.textContent = ready ? settingsTr("模型已配置", "Model configured") : settingsTr("离线演示模式", "Offline demo");
+    if (note) {
+      note.textContent = ready
+        ? settingsTr(`当前模型：${connection?.model || ""}`, `Current model: ${connection?.model || ""}`)
+        : "";
+    }
+  }
+
+  function fillProviderForm(provider, options = {}) {
+    if (!provider) return;
+    const keyInput = $("#settings-api-key");
+    const keyHint = $("#settings-key-hint");
+    const saveButton = $("#settings-save");
+    const deleteButton = $("#settings-delete");
+    const testButton = $("#settings-test");
+    const available = Boolean(state.providerSettings?.secure_storage && !state.providerSettings?.storage_error);
+    const key = String(provider.masked_key || "");
+    if (keyInput) {
+      keyInput.disabled = !available || Boolean(provider.local);
+      if (!options.keepKey) keyInput.value = "";
+    }
+    if (keyHint) {
+      if (provider.local) {
+        keyHint.textContent = settingsTr("无需 API Key", "No API key needed");
+      } else if (provider.source === "vault") {
+        keyHint.textContent = settingsTr(`已保存 ${key}`, `Saved ${key}`);
+      } else if (provider.source === "env") {
+        keyHint.textContent = settingsTr(`环境变量 ${key}`, `Environment ${key}`);
+      } else {
+        keyHint.textContent = "";
+      }
+    }
+    if (saveButton) saveButton.disabled = !available;
+    if (deleteButton) deleteButton.hidden = !(provider.saved && available);
+    if (testButton) testButton.disabled = !provider.id;
+  }
+
+  function renderProviderSettings(data, options = {}) {
+    state.providerSettings = data;
+    const providers = Array.isArray(data.providers) ? data.providers : [];
+    const select = $("#settings-provider");
+    const previous = options.keepSelection && select ? select.value : "";
+    if (select) {
+      select.innerHTML = "";
+      providers.forEach((provider) => {
+        const option = document.createElement("option");
+        option.value = provider.id;
+        option.textContent = provider.label || provider.id;
+        select.appendChild(option);
+      });
+      const desired =
+        (previous && providers.some((provider) => provider.id === previous) ? previous : "") ||
+        providers.find((provider) => provider.id === data.active_provider)?.id ||
+        providers.find((provider) => provider.configured)?.id ||
+        providers[0]?.id ||
+        "";
+      select.value = desired;
+    }
+    const selected = providers.find((provider) => provider.id === (select?.value || "")) || providers[0] || null;
+    renderProviderConnection(data.connection || {});
+    const notice = $("#settings-notice");
+    if (notice) {
+      const available = Boolean(data.secure_storage && !data.storage_error);
+      if (!available) {
+        notice.hidden = false;
+        const base = data.secure_storage
+          ? settingsTr("本机凭据库暂时无法读取；保存已禁用，避免覆盖现有凭据。", "The local credential vault cannot be read; saving is disabled to avoid overwriting it.")
+          : settingsTr("当前环境无法访问 Windows DPAPI；API Key 输入与保存已禁用，请继续通过 .env 配置。", "Windows DPAPI is unavailable; API key input and saving are disabled. Continue using .env.");
+        notice.textContent = data.storage_error ? `${base} ${data.storage_error}` : base;
+      } else {
+        notice.hidden = true;
+        notice.textContent = "";
+      }
+    }
+    if (selected) {
+      const model = $("#settings-model");
+      const baseUrl = $("#settings-base-url");
+      const sourceBadge = $("#settings-source-badge");
+      if (model) model.value = selected.model || selected.default_model || "";
+      if (baseUrl) baseUrl.value = selected.base_url || "";
+      if (sourceBadge) sourceBadge.textContent = providerSourceLabel(selected.source);
+      const docs = $("#settings-provider-docs");
+      if (docs) {
+        if (selected.docs_url) {
+          docs.hidden = false;
+          docs.href = selected.docs_url;
+        } else {
+          docs.hidden = true;
+          docs.removeAttribute("href");
+        }
+      }
+      fillProviderForm(selected, { keepKey: Boolean(options.keepKey) });
+    }
+  }
+
+  async function loadProviderSettings() {
+    try {
+      const payload = await api("/api/settings/providers");
+      renderProviderSettings(payload.data || {});
+    } catch (error) {
+      const notice = $("#settings-notice");
+      if (notice) {
+        notice.hidden = false;
+        notice.textContent = settingsTr(`读取模型与凭据失败：${error.message}`, `Unable to read model credentials: ${error.message}`);
+      }
+      toast(error.message, "error");
+    }
+  }
+
+  function selectedProvider() {
+    const id = $("#settings-provider")?.value || "";
+    return (state.providerSettings?.providers || []).find((provider) => provider.id === id) || null;
+  }
+
+  async function saveProviderSettings(event) {
+    event?.preventDefault();
+    const provider = selectedProvider();
+    const saveButton = $("#settings-save");
+    if (!provider) return;
+    const keyInput = $("#settings-api-key");
+    const body = {
+      api_key: keyInput?.value || "",
+      model: $("#settings-model")?.value || "",
+      base_url: $("#settings-base-url")?.value || "",
+      api_style: provider.api_style || "",
+    };
+    setLoading(saveButton, true);
+    try {
+      const payload = await api(`/api/settings/providers/${encodeURIComponent(provider.id)}`, {
+        method: "PUT",
+        body,
+      });
+      if (keyInput) keyInput.value = "";
+      renderProviderSettings(payload.data || {});
+      await loadHealth();
+      toast(settingsTr("已保存并启用模型配置。", "Model configuration saved and activated."));
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      setLoading(saveButton, false);
+      if (saveButton) saveButton.disabled = !(state.providerSettings?.secure_storage && !state.providerSettings?.storage_error);
+    }
+  }
+
+  async function testProviderSettings() {
+    const provider = selectedProvider();
+    const button = $("#settings-test");
+    if (!provider) return;
+    const body = {
+      provider_id: provider.id,
+      api_key: $("#settings-api-key")?.value || "",
+      model: $("#settings-model")?.value || "",
+      base_url: $("#settings-base-url")?.value || "",
+      api_style: provider.api_style || "",
+    };
+    setLoading(button, true);
+    try {
+      const payload = await api("/api/settings/providers/test", { method: "POST", body });
+      toast(payload.data?.message || settingsTr("连接成功。", "Connected."));
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      setLoading(button, false);
+    }
+  }
+
+  async function deleteProviderSettings() {
+    const provider = selectedProvider();
+    if (!provider?.saved) return;
+    const confirmed = window.confirm(
+      settingsTr(
+        `删除 ${provider.label} 的本机配置？环境变量中的 Key 不会受影响。`,
+        `Delete the local configuration for ${provider.label}? Keys in environment variables are unaffected.`
+      )
+    );
+    if (!confirmed) return;
+    try {
+      const payload = await api(`/api/settings/providers/${encodeURIComponent(provider.id)}`, {
+        method: "DELETE",
+      });
+      renderProviderSettings(payload.data || {});
+      await loadHealth();
+      toast(settingsTr("已删除本机配置。", "Local configuration deleted."));
+    } catch (error) {
+      toast(error.message, "error");
+    }
   }
 
   function initForms() {
@@ -2938,6 +4358,31 @@ def find_user(username, items=[]):
     $("#docs-form")?.addEventListener("submit", submitDocs);
     $("#diagnose-form")?.addEventListener("submit", submitDiagnose);
     $("#language-toggle")?.addEventListener("click", toggleWebLanguage);
+    $("#settings-form")?.addEventListener("submit", saveProviderSettings);
+    $("#settings-test")?.addEventListener("click", testProviderSettings);
+    $("#settings-delete")?.addEventListener("click", deleteProviderSettings);
+    $("#settings-provider")?.addEventListener("change", () => {
+      const provider = selectedProvider();
+      if (provider) {
+        const model = $("#settings-model");
+        const baseUrl = $("#settings-base-url");
+        const sourceBadge = $("#settings-source-badge");
+        if (model) model.value = provider.model || provider.default_model || "";
+        if (baseUrl) baseUrl.value = provider.base_url || "";
+        if (sourceBadge) sourceBadge.textContent = providerSourceLabel(provider.source);
+        const docs = $("#settings-provider-docs");
+        if (docs) {
+          if (provider.docs_url) {
+            docs.hidden = false;
+            docs.href = provider.docs_url;
+          } else {
+            docs.hidden = true;
+            docs.removeAttribute("href");
+          }
+        }
+        fillProviderForm(provider, { keepKey: false });
+      }
+    });
     $("#diagnose-locate")?.addEventListener("click", () => {
       void locateDiagnoseError({ fill: true });
     });
@@ -3100,6 +4545,7 @@ def find_user(username, items=[]):
     document.addEventListener("keydown", (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.key !== "Enter") return;
       const activeView = $(".view.active");
+      if (activeView?.id === "view-settings") return;
       const form = activeView?.querySelector("form");
       if (!form) return;
       event.preventDefault();
@@ -3134,7 +4580,12 @@ def find_user(username, items=[]):
     let lastExpanded = DEFAULT_WIDTH;
     let currentWidth = DEFAULT_WIDTH;
     let dragging = false;
-    const rawStored = localStorage.getItem(STORAGE_KEY);
+    let rawStored = null;
+    try {
+      rawStored = localStorage.getItem(STORAGE_KEY);
+    } catch (_error) {
+      rawStored = null;
+    }
     const stored = rawStored === null ? Number.NaN : Number(rawStored);
     if (Number.isFinite(stored) && stored >= 0) {
       if (stored === 0) currentWidth = 0;
@@ -3166,7 +4617,13 @@ def find_user(username, items=[]):
       }
       if (expanded && !dragging) lastExpanded = next;
       currentWidth = next;
-      if (persist) localStorage.setItem(STORAGE_KEY, String(next));
+      if (persist) {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(next));
+        } catch (_error) {
+          /* embedded iframe may block storage */
+        }
+      }
     };
 
     applyWidth(currentWidth, false);
@@ -3247,6 +4704,10 @@ def find_user(username, items=[]):
   }
 
   function init() {
+    const requestedLanguage = new URLSearchParams(window.location.search).get("keryx_language");
+    if (requestedLanguage === "en" || requestedLanguage === "zh") {
+      window.KeryxWebI18n?.setLanguage(requestedLanguage);
+    }
     window.KeryxWebI18n?.install();
     applyWebLanguage();
     initTheme();
@@ -3261,24 +4722,35 @@ def find_user(username, items=[]):
 
     const params = new URLSearchParams(window.location.search);
     const workspaceParam = params.get("workspace");
+    const viewParam = params.get("view");
     const vivadoParam = params.get("vivado");
     const vivadoRunParam = params.get("vivado_run") === "1";
     const vivadoReportsParam = params.get("vivado_reports") === "1";
-    const initialView = workspaceParam
-      ? "workspace"
-      : vivadoParam
-        ? "vivado"
-        : window.location.hash.replace("#", "");
+    const initialView = viewParam
+      ? viewParam
+      : workspaceParam
+        ? "workspace"
+        : vivadoParam
+          ? "vivado"
+          : window.location.hash.replace("#", "");
     setView(VIEW_META[initialView] ? initialView : "diagnose", { silent: true, noScroll: true });
     loadHealth();
     loadHistory();
-    if (workspaceParam) loadWorkspaceSession(workspaceParam);
+    if (workspaceParam) loadWorkspaceSession(workspaceParam, { switchView: !viewParam });
     if (vivadoParam) {
       const input = $("#vivado-xpr-path");
       if (input) input.value = vivadoParam;
       const runTool = $("#vivado-run-tool");
       const runReports = $("#vivado-run-reports");
       if (runTool && vivadoRunParam) runTool.checked = true;
+      if (runTool && vivadoRunParam && $("#vivado-run-sim")) {
+        $("#vivado-run-sim").disabled = false;
+        $("#vivado-run-sim").checked = true;
+      }
+      if (runTool && vivadoRunParam && params.get("vivado_sim_runtime") === "1" && $("#vivado-run-sim-runtime")) {
+        $("#vivado-run-sim-runtime").disabled = false;
+        $("#vivado-run-sim-runtime").checked = true;
+      }
       if (runReports && vivadoReportsParam) runReports.checked = true;
       window.setTimeout(() => {
         if (input?.value.trim()) $("#vivado-form")?.requestSubmit();

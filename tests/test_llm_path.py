@@ -198,6 +198,7 @@ def test_diagnose_prompt_and_llm_payload_keep_error_path(tmp_path):
         "规则命中：py-nameerror",
     )
     assert "error_path" in user
+    assert "example.files" in user
     assert "面向基础程序员" in user
     assert "beginner_tip" in user
     assert "verification" in user
@@ -251,30 +252,110 @@ def test_all_llm_prompts_share_python_tutorial_style_guide() -> None:
     for needle in ("Python 官方中文教程", "专业术语", "不照抄", "JSON 结构"):
         assert needle in base
 
-    samples = [
-        prompts.build_generation_messages("写一个加法函数", "python", "", ""),
-        prompts.build_repair_messages("修复", "python", "", "def f(): pass", [], ""),
-        prompts.build_workspace_messages(
-            [{"path": "a.py", "content": "x = 1", "language": "python", "role": "source", "issue_count": 0}],
+    # Each builder is a factory so the same coverage check can run in both UI
+    # languages.  A new build_*_messages function must be added here; the set
+    # comparison below then keeps the style audit from silently missing it.
+    samples = {
+        "build_generation_messages": lambda: prompts.build_generation_messages(
+            "写一个加法函数", "python", "", ""
+        ),
+        "build_repair_messages": lambda: prompts.build_repair_messages(
+            "修复", "python", "", "def f(): pass", [], ""
+        ),
+        "build_workspace_messages": lambda: prompts.build_workspace_messages(
+            [
+                {
+                    "path": "a.py",
+                    "content": "x = 1",
+                    "language": "python",
+                    "role": "source",
+                    "issue_count": 0,
+                }
+            ],
             [],
         ),
-        prompts.build_contextual_completion_messages("x = ", "", "", "a.py", "python"),
-        prompts.build_review_messages("def f(): pass", "python", [], ""),
-        prompts.build_tests_messages("def add(a, b): return a + b", "python", ""),
-        prompts.build_docs_messages("def f(): pass", "python"),
-        prompts.build_explain_messages("def f(): pass", "python"),
-        prompts.build_ask_messages("这段代码做什么？", "x = 1", "python"),
-        prompts.build_diagnose_messages("ValueError", "x = int('a')", "python", ""),
-        prompts.build_symbol_insight_messages(
+        "build_contextual_completion_messages": lambda: prompts.build_contextual_completion_messages(
+            "x = ", "", "", "a.py", "python"
+        ),
+        "build_review_messages": lambda: prompts.build_review_messages(
+            "def f(): pass", "python", [], ""
+        ),
+        "build_tests_messages": lambda: prompts.build_tests_messages(
+            "def add(a, b): return a + b", "python", ""
+        ),
+        "build_docs_messages": lambda: prompts.build_docs_messages("def f(): pass", "python"),
+        "build_explain_messages": lambda: prompts.build_explain_messages("def f(): pass", "python"),
+        "build_ask_messages": lambda: prompts.build_ask_messages(
+            "这段代码做什么？", "x = 1", "python"
+        ),
+        "build_diagnose_messages": lambda: prompts.build_diagnose_messages(
+            "ValueError", "x = int('a')", "python", ""
+        ),
+        "build_symbol_insight_messages": lambda: prompts.build_symbol_insight_messages(
             {"path": "a.py", "name": "f", "kind": "function"},
             "def f(): pass",
             "python",
         ),
-        prompts.build_completion_messages("def f():", "python"),
-    ]
-    for system, _user in samples:
-        assert system == base
-        assert "Python 官方中文教程" in system
+        "build_completion_messages": lambda: prompts.build_completion_messages(
+            "def f():", "python"
+        ),
+    }
+    builders = {
+        name
+        for name, value in vars(prompts).items()
+        if name.startswith("build_")
+        and name.endswith("_messages")
+        and callable(value)
+    }
+    assert builders == set(samples)
+
+    for name, factory in samples.items():
+        system, _user = factory()
+        assert system == base, name
+        assert "Python 官方中文教程" in system, name
+
+    from app.ui_language import ui_language
+
+    token = ui_language.set("en")
+    try:
+        english_base = prompts.system_base()
+        assert "official Python tutorial" in english_base
+        for name, factory in samples.items():
+            system, _user = factory()
+            assert system == english_base, name
+            assert "The UI language is English" in system, name
+    finally:
+        ui_language.reset(token)
+
+
+def test_no_model_call_bypasses_the_unified_prompt_gateway() -> None:
+    from pathlib import Path
+
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    call_sites = {}
+    for path in app_dir.rglob("*.py"):
+        if path.name == "llm.py":
+            continue
+        text = path.read_text(encoding="utf-8")
+        if ".chat(" in text:
+            call_sites[path.name] = text.count(".chat(")
+    # JSON model calls must go through service._llm_json; the plain-text
+    # streaming gateway is service.ask_stream and must be the only stream_chat
+    # caller outside llm.py.
+    assert call_sites == {"service.py": 2}
+
+    service_text = (app_dir / "service.py").read_text(encoding="utf-8")
+    start = service_text.index("def _llm_json")
+    end = service_text.find("\n    def ", start + 1)
+    first = service_text.index(".chat(", start)
+    second = service_text.index(".chat(", first + 1)
+    assert start < first < end
+    assert start < second < end
+
+    assert service_text.count(".stream_chat(") == 1
+    stream_start = service_text.index("def ask_stream")
+    stream_end = service_text.find("\n    def ", stream_start + 1)
+    assert stream_start < service_text.index(".stream_chat(", stream_start) < stream_end
 
 
 def test_ask_prompt_and_llm_payload(tmp_path):

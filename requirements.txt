@@ -12,5 +12,7 @@ tree-sitter-cpp>=0.23,<1.0
 ruff>=0.6,<1.0
 fastembed>=0.5,<1.0
 
-# Test dependencies
+# Test/development dependencies
 pytest>=8.0,<10.0
+# Optional Python type checker used by static_tools when installed
+mypy>=1.10,<2.0

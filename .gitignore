@@ -11,6 +11,9 @@ htmlcov/
 # Local runtime data
 data/*.db
 data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/provider_credentials.dpapi
 .env
 
 # Node / VS Code extension
@@ -33,9 +36,13 @@ Thumbs.db
 # Generated Vivado tool runs
 data/vivado_runs/
 data/vivado_bundles/
+data/vivado_diagrams/
 
 # Local agent / Vivado runtime artifacts
 ide/vscode/test/extension-host-result.json
+*.log
+*.jou
+*.pb
 .memsearch/
 .Xil/
 /vivado.jou

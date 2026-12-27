@@ -93,10 +93,27 @@ def parse_xpr(xpr: Path, *, include_artifacts: bool = True) -> dict:
             set_type = file_set.get("Type") or ""
             role = _file_set_role(set_type)
             top_module = ""
+            set_include_dirs: list[Path] = []
+            set_defines: list[str] = []
             for config in file_set.findall("Config"):
                 for option in config.findall("Option"):
-                    if option.get("Name") == "TopModule":
-                        top_module = option.get("Val") or ""
+                    name = option.get("Name") or ""
+                    value = option.get("Val") or ""
+                    if name == "TopModule":
+                        top_module = value
+                    elif name in {"VerilogDir", "IncludeDir", "IncludeDir0", "IncludeDir1"}:
+                        if value:
+                            resolved_include = _resolve_xpr_file(value, xpr)
+                            if resolved_include not in set_include_dirs:
+                                set_include_dirs.append(resolved_include)
+                for define_node in config.findall("Verilog_Define"):
+                    define_name = (define_node.get("Name") or "").strip()
+                    define_value = (define_node.get("Value") or "").strip()
+                    if not re.fullmatch(r"[A-Za-z_]\w*", define_name):
+                        continue
+                    define_text = f"{define_name}={define_value}" if define_value else define_name
+                    if define_text not in set_defines:
+                        set_defines.append(define_text)
             files: list[dict] = []
             for file_node in file_set.findall("File"):
                 raw = file_node.get("Path") or ""
@@ -108,6 +125,15 @@ def parse_xpr(xpr: Path, *, include_artifacts: bool = True) -> dict:
                     for attr in file_node.findall("FileInfo/Attr")
                     if (attr.get("Name") or "") == "UsedIn"
                 ]
+                include_attr = any(
+                    (attr.get("Name") or "") == "IsIncludeFile"
+                    and (attr.get("Val") or "").strip().lower() in {"1", "true", "yes"}
+                    for attr in file_node.findall("FileInfo/Attr")
+                )
+                is_include = (
+                    include_attr
+                    or resolved.suffix.lower() in {".vh", ".svh"}
+                )
                 shown = display_path(resolved, scan_root)
                 item = {
                     "path": str(resolved),
@@ -117,11 +143,21 @@ def parse_xpr(xpr: Path, *, include_artifacts: bool = True) -> dict:
                     "kind": role,
                     "used_in": [item for item in used_in if item],
                     "source_expression": raw,
+                    "is_include": is_include,
                 }
                 files.append(item)
                 all_files.append(item)
                 if not exists:
                     missing.append(item)
+            # Vivado often keeps include files outside the explicit FileSet
+            # (for example rtl/board_path.vh).  Every source/include directory
+            # plus an explicit VerilogDir is a safe xvlog search path.
+            for item in files:
+                suffix = Path(item["path"]).suffix.lower()
+                if suffix in {".v", ".sv", ".vh", ".svh"}:
+                    parent = Path(item["path"]).parent
+                    if parent not in set_include_dirs:
+                        set_include_dirs.append(parent)
             file_sets.append(
                 {
                     "name": set_name,
@@ -129,17 +165,27 @@ def parse_xpr(xpr: Path, *, include_artifacts: bool = True) -> dict:
                     "role": role,
                     "top_module": top_module,
                     "files": files,
+                    "include_dirs": [str(path) for path in set_include_dirs],
+                    "defines": set_defines,
+                    "include_files": [
+                        item for item in files
+                        if item.get("language") in {"verilog-header", "systemverilog-header"}
+                        or item.get("is_include")
+                    ],
                 }
             )
         top_module = ""
+        simulation_top_module = ""
         for file_set in file_sets:
-            if file_set["role"] == "source" and file_set["top_module"]:
+            if file_set["role"] == "source" and file_set["top_module"] and not top_module:
                 top_module = file_set["top_module"]
-                break
+            if file_set["role"] == "simulation" and file_set["top_module"] and not simulation_top_module:
+                simulation_top_module = file_set["top_module"]
     else:
         part = ""
         board_part = ""
         top_module = ""
+        simulation_top_module = ""
 
     if root is not None:
         for run in root.findall(".//Run"):
@@ -153,6 +199,61 @@ def parse_xpr(xpr: Path, *, include_artifacts: bool = True) -> dict:
     source_files = [item for item in all_files if item["kind"] == "source"]
     simulation_files = [item for item in all_files if item["kind"] == "simulation"]
     constraint_files = [item for item in all_files if item["kind"] == "constraint"]
+
+    def _union_paths(sets: list[dict]) -> list[str]:
+        result: list[str] = []
+        for file_set in sets:
+            for path in file_set.get("include_dirs", []):
+                if path not in result:
+                    result.append(path)
+        return result
+
+    def _union_defines(sets: list[dict]) -> list[str]:
+        result: list[str] = []
+        for file_set in sets:
+            for define in file_set.get("defines", []):
+                if define not in result:
+                    result.append(define)
+        return result
+
+    design_sets = [item for item in file_sets if item.get("role") == "source"]
+    simulation_sets = [item for item in file_sets if item.get("role") == "simulation"]
+    include_dirs = _union_paths(design_sets)
+    simulation_include_dirs = _union_paths(simulation_sets)
+    defines = _union_defines(design_sets)
+    simulation_defines = _union_defines(simulation_sets)
+    include_files = [
+        item for item in all_files
+        if item.get("language") in {"verilog-header", "systemverilog"}
+        and Path(item["path"]).suffix.lower() in {".vh", ".svh"}
+    ]
+    known_headers = {str(Path(item["path"]).resolve()) for item in include_files}
+    for directory in list(dict.fromkeys(include_dirs + simulation_include_dirs)):
+        directory_path = Path(directory)
+        if not directory_path.is_dir():
+            continue
+        for pattern in ("*.vh", "*.svh"):
+            for header in sorted(directory_path.glob(pattern)):
+                try:
+                    resolved_header = header.resolve()
+                except Exception:
+                    continue
+                key = str(resolved_header)
+                if key in known_headers or not resolved_header.is_file():
+                    continue
+                known_headers.add(key)
+                include_files.append(
+                    {
+                        "path": str(resolved_header),
+                        "relative_path": display_path(resolved_header, scan_root),
+                        "exists": True,
+                        "language": _file_language(resolved_header),
+                        "kind": "include",
+                        "used_in": [],
+                        "source_expression": "",
+                        "is_include": True,
+                    }
+                )
     if include_artifacts:
         artifacts, virtual_board = discover_artifacts(scan_root)
     else:
@@ -170,6 +271,7 @@ def parse_xpr(xpr: Path, *, include_artifacts: bool = True) -> dict:
         "part": part,
         "board_part": board_part,
         "top_module": top_module,
+        "simulation_top_module": simulation_top_module,
         "file_sets": file_sets,
         "files": all_files,
         "missing_files": missing,
@@ -179,6 +281,11 @@ def parse_xpr(xpr: Path, *, include_artifacts: bool = True) -> dict:
         "source_files": source_files,
         "simulation_files": simulation_files,
         "constraint_files": constraint_files,
+        "include_dirs": include_dirs,
+        "simulation_include_dirs": simulation_include_dirs,
+        "defines": defines,
+        "simulation_defines": simulation_defines,
+        "include_files": include_files,
         "source_count": len(source_files),
         "simulation_count": len(simulation_files),
         "constraint_count": len(constraint_files),

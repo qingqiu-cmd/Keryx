@@ -79,6 +79,14 @@ class IndexRequest(RequestBase):
     files: list[IndexFile] = Field(default_factory=list, max_length=500)
     replace: bool = True
 
+    @field_validator("files")
+    @classmethod
+    def _files(cls, value: list[IndexFile]) -> list[IndexFile]:
+        total = sum(len(item.content or "") for item in value)
+        if total > 4_000_000:
+            raise ValueError("索引文件总字符数不能超过 4000000，请减少文件或分批索引。")
+        return value
+
 
 class CompletionRequest(RequestBase):
     prefix: str = Field(default="", max_length=30000)
@@ -96,6 +104,8 @@ class IndexData(BaseModel):
     symbols: int = 0
     import_edges: int = 0
     call_edges: int = 0
+    call_edges_name_only: int = 0
+    call_edges_ambiguous: int = 0
     embedding: dict = Field(default_factory=dict)
     files_indexed: list[str] = Field(default_factory=list)
 
@@ -370,6 +380,10 @@ class Meta(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     fallback: bool = False
     requested_provider: str = "auto"
+    attempts: list[dict] = Field(default_factory=list)
+    fallback_used: bool = False
+    provider_id: str = ""
+    context: dict = Field(default_factory=dict)
 
 
 class Step(BaseModel):
@@ -426,6 +440,7 @@ class CompleteResponse(BaseModel):
 
 class ReviewIssue(BaseModel):
     severity: Literal["critical", "high", "medium", "low", "info"]
+    file: str = ""
     line: int = 0
     category: str = "general"
     title: str
@@ -437,6 +452,7 @@ class ReviewIssue(BaseModel):
 class ReviewData(BaseModel):
     score: int = Field(ge=0, le=100)
     summary: str
+    file_path: str = ""
     issues: list[ReviewIssue] = Field(default_factory=list)
     optimizations: list[str] = Field(default_factory=list)
     metrics: dict = Field(default_factory=dict)
@@ -453,12 +469,14 @@ class ReviewResponse(BaseModel):
 
 
 class ExplainPoint(BaseModel):
+    file: str = ""
     line: int = 0
     text: str
 
 
 class ExplainData(BaseModel):
     summary: str
+    file_path: str = ""
     points: list[ExplainPoint] = Field(default_factory=list)
     complexity: str = ""
     language: str
@@ -474,6 +492,7 @@ class ExplainResponse(BaseModel):
 class TestsData(BaseModel):
     title: str
     test_code: str
+    file_path: str = ""
     framework: str
     cases: list[str] = Field(default_factory=list)
     how_to_run: str
@@ -493,6 +512,7 @@ class TestsResponse(BaseModel):
 class DocsData(BaseModel):
     title: str
     doc_markdown: str
+    file_path: str = ""
     format: str = "markdown"
     api_count: int = 0
     notes: str = ""
@@ -506,13 +526,30 @@ class DocsResponse(BaseModel):
     meta: Meta
 
 
+class DiagnoseLocation(BaseModel):
+    name: str = ""
+    file: str = ""
+    line: int = 0
+    end_line: int = 0
+    kind: str = ""
+
+
 class DiagnoseCause(BaseModel):
     cause: str
     confidence: float = Field(ge=0, le=1)
     explanation: str
+    locations: list[DiagnoseLocation] = Field(default_factory=list)
 
 
 class DiagnoseExample(BaseModel):
+    before: str
+    after: str
+
+
+class DiagnoseExampleFile(BaseModel):
+    file: str = ""
+    function: str = ""
+    line: int = 0
     before: str
     after: str
 
@@ -521,18 +558,25 @@ class DiagnosePathStep(BaseModel):
     title: str
     detail: str
     evidence: str = ""
+    locations: list[DiagnoseLocation] = Field(default_factory=list)
 
 
 class DiagnoseData(BaseModel):
     summary: str
+    file_path: str = ""
+    locations: list[DiagnoseLocation] = Field(default_factory=list)
     likely_causes: list[DiagnoseCause] = Field(default_factory=list)
     error_path: list[DiagnosePathStep] = Field(default_factory=list)
     fixes: list[str] = Field(default_factory=list)
+    fix_locations: list[list[DiagnoseLocation]] = Field(default_factory=list)
     example: DiagnoseExample | None = None
+    example_files: list[DiagnoseExampleFile] = Field(default_factory=list)
     beginner_tip: str = ""
     verification: list[str] = Field(default_factory=list)
     checklist: list[str] = Field(default_factory=list)
     focus_line: int | None = None
+    focus_file: str = ""
+    focus_function: str = ""
     focus_code: str | None = None
     language: str
     language_label: str
@@ -597,6 +641,34 @@ class HistoryData(BaseModel):
     items: list[HistoryItem] = Field(default_factory=list)
 
 
+class AuditItem(BaseModel):
+    id: int
+    event: str
+    method: str = ""
+    path: str = ""
+    status: int = 0
+    client: str = ""
+    duration_ms: int = 0
+    detail: str = ""
+    created_at: str = ""
+
+
+class AuditData(BaseModel):
+    items: list[AuditItem] = Field(default_factory=list)
+
+
+class AuditResponse(BaseModel):
+    ok: bool = True
+    data: AuditData
+    meta: Meta
+
+
+class LlmMetricsResponse(BaseModel):
+    ok: bool = True
+    data: dict = Field(default_factory=dict)
+    meta: Meta
+
+
 class HistoryResponse(BaseModel):
     ok: bool = True
     data: HistoryData
@@ -651,6 +723,8 @@ class WorkspaceFile(BaseModel):
 
 class WorkspaceReviewRequest(RequestBase):
     files: list[WorkspaceFile] = Field(min_length=1, max_length=80)
+    workspace_name: str = Field(default="", max_length=200)
+    workspace_path: str = Field(default="", max_length=2000)
 
     @field_validator("files")
     @classmethod
@@ -693,6 +767,8 @@ class WorkspaceIssue(BaseModel):
 class WorkspaceReviewData(BaseModel):
     summary: str
     score: int = Field(ge=0, le=100)
+    workspace_name: str = ""
+    workspace_path: str = ""
     issues: list[WorkspaceIssue] = Field(default_factory=list)
     root_causes: list[dict] = Field(default_factory=list)
     metrics: dict = Field(default_factory=dict)
@@ -717,14 +793,29 @@ class VivadoReviewRequest(RequestBase):
     xpr_path: str = Field(min_length=1, max_length=2000)
     log_path: str = Field(default="", max_length=2000)
     run_tool: bool = False
+    run_simulation: bool = False
+    run_simulation_runtime: bool = False
     run_reports: bool = False
 
 
 class VivadoIssue(BaseModel):
     severity: Literal["critical", "high", "medium", "low", "info"]
     file: str = ""
+    file_path: str = ""
     line: int = 0
     column: int = 0
+    code: str = ""
+    phase: str = ""
+    signature: str = ""
+    unclassified: bool = False
+    blocking: bool = False
+    root: bool = False
+    cascade_of: str = ""
+    column_source: str = ""
+    next_steps: list[str] = Field(default_factory=list)
+    fix: dict = Field(default_factory=dict)
+    related_roots: list[dict] = Field(default_factory=list)
+    raw: str = ""
     category: str = "project"
     rule_id: str = "vivado.rule"
     title: str
@@ -748,11 +839,14 @@ class VivadoReviewData(BaseModel):
     metrics: dict = Field(default_factory=dict)
     modules: list[dict] = Field(default_factory=list)
     module_graph: dict = Field(default_factory=dict)
+    structure: dict = Field(default_factory=dict)
+    vivado_version_info: dict = Field(default_factory=dict)
     project_index: dict = Field(default_factory=dict)
     top_module: str = ""
     logs: dict | None = None
     xdc: dict = Field(default_factory=dict)
     tool_run: dict = Field(default_factory=dict)
+    simulation_run: dict = Field(default_factory=dict)
     report_run: dict = Field(default_factory=dict)
     artifacts: list[dict] = Field(default_factory=list)
     virtual_board: dict = Field(default_factory=dict)
@@ -763,6 +857,69 @@ class VivadoReviewData(BaseModel):
 class VivadoReviewResponse(BaseModel):
     ok: bool = True
     data: VivadoReviewData
+    meta: Meta
+
+
+class VivadoImplementationRequest(RequestBase):
+    xpr_path: str = Field(min_length=1, max_length=2000)
+
+
+class VivadoImplementationResponse(BaseModel):
+    ok: bool = True
+    data: dict
+    meta: Meta
+
+
+class VivadoFileRequest(RequestBase):
+    file_path: str = Field(min_length=1, max_length=2000)
+    xpr_path: str = Field(default="", max_length=2000)
+
+
+class VivadoFileData(BaseModel):
+    status: Literal["ok", "warnings", "error", "unavailable"]
+    summary: str = ""
+    file: str = ""
+    file_path: str = ""
+    xpr_path: str = ""
+    xpr_error: str = ""
+    project: dict = Field(default_factory=dict)
+    tool_run: dict = Field(default_factory=dict)
+    issues: list[VivadoIssue] = Field(default_factory=list)
+    blocking_count: int = 0
+    warning_count: int = 0
+    include_dir_count: int = 0
+    define_count: int = 0
+    next_steps: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+
+class VivadoFileResponse(BaseModel):
+    ok: bool = True
+    data: VivadoFileData
+    meta: Meta
+
+
+class VivadoSourceRequest(RequestBase):
+    file: str = Field(min_length=1, max_length=2000)
+    xpr_path: str = Field(default="", max_length=2000)
+    line: int = Field(default=0, ge=0)
+    label: str = Field(default="", max_length=500)
+
+
+class VivadoSourceData(BaseModel):
+    file: str = ""
+    file_path: str = ""
+    label: str = ""
+    line: int = 0
+    total_lines: int = 0
+    content: str = ""
+    language: str = ""
+    display_root: str = ""
+
+
+class VivadoSourceResponse(BaseModel):
+    ok: bool = True
+    data: VivadoSourceData
     meta: Meta
 
 
@@ -845,6 +1002,43 @@ class VivadoBundleResponse(BaseModel):
 class VivadoProjectsResponse(BaseModel):
     ok: bool = True
     data: VivadoProjectsData
+    meta: Meta
+
+
+class ProviderSettingsRequest(RequestBase):
+    """Write-only provider key plus the selected provider profile."""
+
+    api_key: str = Field(
+        default="",
+        max_length=4096,
+        json_schema_extra={"writeOnly": True, "format": "password"},
+    )
+    model: str = Field(default="", max_length=200)
+    base_url: str = Field(default="", max_length=2000)
+    api_style: str = Field(default="", max_length=20)
+
+
+class ProviderTestRequest(RequestBase):
+    provider_id: str = Field(min_length=1, max_length=64)
+    api_key: str = Field(
+        default="",
+        max_length=4096,
+        json_schema_extra={"writeOnly": True, "format": "password"},
+    )
+    model: str = Field(default="", max_length=200)
+    base_url: str = Field(default="", max_length=2000)
+    api_style: str = Field(default="", max_length=20)
+
+
+class ProviderSettingsResponse(BaseModel):
+    ok: bool = True
+    data: dict
+    meta: Meta
+
+
+class ProviderTestResponse(BaseModel):
+    ok: bool = True
+    data: dict
     meta: Meta
 
 

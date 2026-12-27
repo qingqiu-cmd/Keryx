@@ -89,9 +89,33 @@ def _add(
     )
 
 
+def _report_modules(report: dict) -> list[dict]:
+    """Use verified structure when present, otherwise the static project index."""
+    return list(
+        report.get("modules")
+        or (report.get("project_index") or {}).get("modules")
+        or []
+    )
+
+
+def _report_edges(report: dict) -> list[dict]:
+    graph = report.get("module_graph") or {}
+    edges = list(graph.get("edges") or [])
+    if edges:
+        return edges
+    derived: list[dict] = []
+    for module in _report_modules(report):
+        source = str(module.get("name") or "")
+        for instance in module.get("instances", []):
+            target = str(instance.get("target") or "")
+            if source and target:
+                derived.append({"source": source, "target": target})
+    return derived
+
+
 def build_candidates(report: dict) -> list[Candidate]:
     candidates: list[Candidate] = []
-    modules = list(report.get("modules") or [])
+    modules = _report_modules(report)
     top = str(report.get("top_module") or "")
     file_to_modules: dict[str, list[str]] = defaultdict(list)
     for module in modules:
@@ -338,10 +362,10 @@ def _structural(
 ) -> list[tuple[str, float]]:
     by_id = {candidate.id: candidate for candidate in candidates}
     top = str(report.get("top_module") or "")
-    module_names = {str(module.get("name") or "").lower() for module in report.get("modules") or []}
+    module_names = {str(module.get("name") or "").lower() for module in _report_modules(report)}
     query_terms = set(_tokens(query))
     anchors = set()
-    for module in report.get("modules") or []:
+    for module in _report_modules(report):
         name = str(module.get("name") or "")
         name_tokens = set(_tokens(name))
         if name and name_tokens and name_tokens <= query_terms:
@@ -354,7 +378,7 @@ def _structural(
         anchors.add(top)
 
     adjacency: dict[str, set[str]] = defaultdict(set)
-    for edge in (report.get("module_graph") or {}).get("edges") or []:
+    for edge in _report_edges(report):
         source = str(edge.get("source") or "")
         target = str(edge.get("target") or "")
         if source and target:
@@ -445,9 +469,17 @@ def _format_candidate(candidate: Candidate, max_length: int = 260) -> str:
     return f"- [{candidate.kind}] {text} {location}".strip()
 
 
-def hybrid_context(report: dict, query: str, max_chars: int = 6000, embedding_ranker=None, reranker=None) -> dict:
+def hybrid_context(
+    report: dict,
+    query: str,
+    max_chars: int = 6000,
+    embedding_ranker=None,
+    reranker=None,
+    candidates: list[Candidate] | None = None,
+) -> dict:
     started = time.perf_counter()
-    candidates = build_candidates(report)
+    if candidates is None:
+        candidates = build_candidates(report)
     lexical = _bm25(candidates, query)
     intents = _intent(query)
     structural = _structural(
@@ -510,7 +542,7 @@ def hybrid_context(report: dict, query: str, max_chars: int = 6000, embedding_ra
             reranker_info = None
     module_by_name = {
         str(module.get("name") or ""): module
-        for module in report.get("modules") or []
+        for module in _report_modules(report)
     }
     selected: list[str] = []
     seen: set[str] = set()
@@ -658,7 +690,7 @@ def hybrid_context(report: dict, query: str, max_chars: int = 6000, embedding_ra
     text = "\n".join(part for part in parts if part).strip()
     truncated = len(text) > max_chars
     if truncated:
-        text = text[: max(0, max_chars - 1)].rstrip() + "\n…"
+        text = text[: max(0, max_chars - 2)].rstrip() + "\n…"
     latency_ms = int((time.perf_counter() - started) * 1000)
     return {
         "query": query,

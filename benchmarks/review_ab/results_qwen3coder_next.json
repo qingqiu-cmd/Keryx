@@ -1,0 +1,781 @@
+{
+  "created_at": "2026-12-26T05:55:32.065048+00:00",
+  "case_count": 10,
+  "price_map": {
+    "openrouter": {
+      "input": 0.801492,
+      "output": 5.34328
+    },
+    "deepseek": {
+      "input": 1.0,
+      "output": 4.0
+    }
+  },
+  "arms": {
+    "a": {
+      "route": {
+        "provider": "openrouter",
+        "model": "qwen/qwen3-coder-next",
+        "fallbacks": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-chat"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "base_url": "https://openrouter.ai/api/v1"
+        },
+        {
+          "provider_id": "deepseek",
+          "model": "deepseek-chat",
+          "base_url": "https://api.deepseek.com/v1"
+        }
+      ],
+      "price_input": null,
+      "price_output": null,
+      "results": [
+        {
+          "id": "py-mutable-default",
+          "title": "可变默认参数",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "缺少参数类型与空值校验",
+            "可变对象被用作默认参数",
+            "ruff B006: Do not use mutable data structures for parameter defaults",
+            "缺少类型提示（Type Hints）",
+            "返回值语义不明确：修改原列表还是返回新列表？",
+            "未复用已分配列表（极端情况下影响性能）"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 15682,
+              "prompt_tokens": 1207,
+              "completion_tokens": 879
+            }
+          ],
+          "elapsed_ms": 16515,
+          "warnings": [],
+          "prompt_tokens": 1207,
+          "completion_tokens": 879
+        },
+        {
+          "id": "py-off-by-one",
+          "title": "循环少访问最后一个元素",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "遗漏最后一个元素",
+            "未处理 None 或非可迭代输入",
+            "未使用内置 sum 函数",
+            "冗余的索引操作"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 10041,
+              "prompt_tokens": 905,
+              "completion_tokens": 624
+            }
+          ],
+          "elapsed_ms": 10586,
+          "warnings": [],
+          "prompt_tokens": 905,
+          "completion_tokens": 624
+        },
+        {
+          "id": "py-bare-except",
+          "title": "裸 except 吞掉异常",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 3,
+          "issue_titles": [
+            "使用了裸 except",
+            "默认返回值 0 具有歧义性",
+            "缺少类型提示与文档说明",
+            "未处理空字符串或仅含空白字符的输入",
+            "ruff E722: Do not use bare `except`"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 11178,
+              "prompt_tokens": 1199,
+              "completion_tokens": 661
+            }
+          ],
+          "elapsed_ms": 11391,
+          "warnings": [],
+          "prompt_tokens": 1199,
+          "completion_tokens": 661
+        },
+        {
+          "id": "py-division-by-zero",
+          "title": "未处理除零",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "未处理除零错误",
+            "未校验输入类型",
+            "未处理无穷大输入",
+            "缺少文档字符串"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 12676,
+              "prompt_tokens": 883,
+              "completion_tokens": 764
+            }
+          ],
+          "elapsed_ms": 12989,
+          "warnings": [],
+          "prompt_tokens": 883,
+          "completion_tokens": 764
+        },
+        {
+          "id": "py-none-dereference",
+          "title": "缺少键或 None 解引用",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 5,
+          "issue_titles": [
+            "缺少对嵌套字典键的安全访问",
+            "未校验 user 输入来源的可信度",
+            "未处理大小写转换的 locale 依赖性",
+            "缺少函数文档说明前置条件",
+            "硬编码字段路径降低可维护性"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 15124,
+              "prompt_tokens": 887,
+              "completion_tokens": 961
+            }
+          ],
+          "elapsed_ms": 15564,
+          "warnings": [],
+          "prompt_tokens": 887,
+          "completion_tokens": 961
+        },
+        {
+          "id": "js-missing-await",
+          "title": "漏写 await",
+          "language": "javascript",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 6,
+          "issue_titles": [
+            "未 await fetch 导致返回 Promise 而非响应对象",
+            "未 await response.json() 导致返回 Promise 而非数据",
+            "未处理 HTTP 错误状态码（如 404/500）",
+            "未校验 id 参数合法性，存在路径注入风险",
+            "缺少 try/catch 异步错误处理",
+            "未处理 data.name 不存在或为 null/undefined 的情况"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 15545,
+              "prompt_tokens": 1019,
+              "completion_tokens": 968
+            }
+          ],
+          "elapsed_ms": 15605,
+          "warnings": [],
+          "prompt_tokens": 1019,
+          "completion_tokens": 968
+        },
+        {
+          "id": "js-off-by-one",
+          "title": "循环条件越界",
+          "language": "javascript",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "循环边界错误导致越界访问",
+            "未校验输入类型与内容类型",
+            "未使用 const/let 规范",
+            "未利用原生高阶方法优化可读性与潜在性能"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 13055,
+              "prompt_tokens": 920,
+              "completion_tokens": 813
+            }
+          ],
+          "elapsed_ms": 13099,
+          "warnings": [],
+          "prompt_tokens": 920,
+          "completion_tokens": 813
+        },
+        {
+          "id": "cpp-use-after-free",
+          "title": "释放后继续使用指针",
+          "language": "cpp",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "返回已释放的指针导致悬空指针",
+            "裸指针返回资源所有权不明确",
+            "潜在的内存泄漏风险（若异常路径未处理）",
+            "函数命名缺乏语义"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 11743,
+              "prompt_tokens": 909,
+              "completion_tokens": 697
+            }
+          ],
+          "elapsed_ms": 11744,
+          "warnings": [],
+          "prompt_tokens": 909,
+          "completion_tokens": 697
+        },
+        {
+          "id": "cpp-unsafe-strcpy",
+          "title": "不安全的字符串拷贝",
+          "language": "cpp",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "未校验源字符串与目标缓冲区长度",
+            "函数签名未体现安全性契约",
+            "使用了不安全的 C 字符串函数",
+            "函数无返回值，无法判断操作是否成功",
+            "未使用现代 C++ 资源管理惯用法"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 11529,
+              "prompt_tokens": 1065,
+              "completion_tokens": 746
+            }
+          ],
+          "elapsed_ms": 11530,
+          "warnings": [],
+          "prompt_tokens": 1065,
+          "completion_tokens": 746
+        },
+        {
+          "id": "py-resource-leak",
+          "title": "文件句柄未关闭",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "未关闭文件句柄导致资源泄漏",
+            "未校验路径合法性，存在路径遍历风险",
+            "ruff SIM115: Use a context manager for opening files",
+            "未处理文件不存在或权限不足等异常",
+            "函数职责过重，混合了 I/O 和数据处理"
+          ],
+          "provider": "llm",
+          "provider_id": "openrouter",
+          "model": "qwen/qwen3-coder-next",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "openrouter",
+              "model": "qwen/qwen3-coder-next",
+              "ok": true,
+              "elapsed_ms": 11165,
+              "prompt_tokens": 982,
+              "completion_tokens": 678
+            }
+          ],
+          "elapsed_ms": 11344,
+          "warnings": [],
+          "prompt_tokens": 982,
+          "completion_tokens": 678
+        }
+      ],
+      "aggregate": {
+        "cases": 10,
+        "errors": 0,
+        "hit_all": 10,
+        "hit_all_rate": 1.0,
+        "hit_llm": 10,
+        "hit_llm_rate": 1.0,
+        "final_json_ok": 10,
+        "final_json_ok_rate": 1.0,
+        "fallback_cases": 0,
+        "fallback_rate": 0.0,
+        "avg_latency_ms": 13036.7,
+        "p95_latency_ms": 15605,
+        "prompt_tokens": 9976,
+        "completion_tokens": 7791,
+        "estimated_cost": 0.049625,
+        "attempt_failure_kinds": {}
+      }
+    },
+    "b": {
+      "route": {
+        "provider": "deepseek",
+        "model": "deepseek-chat"
+      },
+      "targets": [
+        {
+          "provider_id": "deepseek",
+          "model": "deepseek-chat",
+          "base_url": "https://api.deepseek.com/v1"
+        }
+      ],
+      "price_input": null,
+      "price_output": null,
+      "results": [
+        {
+          "id": "py-mutable-default",
+          "title": "可变默认参数",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 3,
+          "issue_titles": [
+            "可变对象被用作默认参数",
+            "ruff B006: Do not use mutable data structures for parameter defaults",
+            "未校验 items 参数的类型",
+            "未校验 item 参数，且未说明 None 是否合法",
+            "缺少公开函数的文档字符串"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3183,
+              "prompt_tokens": 1187,
+              "completion_tokens": 621
+            }
+          ],
+          "elapsed_ms": 3397,
+          "warnings": [],
+          "prompt_tokens": 1187,
+          "completion_tokens": 621
+        },
+        {
+          "id": "py-off-by-one",
+          "title": "循环少访问最后一个元素",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 2,
+          "issue_titles": [
+            "循环范围漏掉最后一个元素",
+            "未说明对非数值元素的处理方式"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 2900,
+              "prompt_tokens": 894,
+              "completion_tokens": 509
+            }
+          ],
+          "elapsed_ms": 3193,
+          "warnings": [],
+          "prompt_tokens": 894,
+          "completion_tokens": 509
+        },
+        {
+          "id": "py-bare-except",
+          "title": "裸 except 吞掉异常",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 2,
+          "issue_titles": [
+            "使用了裸 except",
+            "非法输入与合法 0 无法区分",
+            "ruff E722: Do not use bare `except`",
+            "未定义空白与 None 输入的边界行为"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4467,
+              "prompt_tokens": 1176,
+              "completion_tokens": 611
+            }
+          ],
+          "elapsed_ms": 4646,
+          "warnings": [],
+          "prompt_tokens": 1176,
+          "completion_tokens": 611
+        },
+        {
+          "id": "py-division-by-zero",
+          "title": "未处理除零",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 3,
+          "issue_titles": [
+            "未处理 value 为 0 的边界情况",
+            "缺少文档字符串说明前提条件",
+            "未校验参数类型"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 4203,
+              "prompt_tokens": 872,
+              "completion_tokens": 563
+            }
+          ],
+          "elapsed_ms": 4480,
+          "warnings": [],
+          "prompt_tokens": 872,
+          "completion_tokens": 563
+        },
+        {
+          "id": "py-none-dereference",
+          "title": "缺少键或 None 解引用",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "缺少键时直接抛出 KeyError",
+            "name 为 None 时抛出 AttributeError",
+            "空字符串或纯空白名称未被识别",
+            "函数未说明输入结构与异常行为"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 5206,
+              "prompt_tokens": 876,
+              "completion_tokens": 676
+            }
+          ],
+          "elapsed_ms": 5382,
+          "warnings": [],
+          "prompt_tokens": 876,
+          "completion_tokens": 676
+        },
+        {
+          "id": "js-missing-await",
+          "title": "漏写 await",
+          "language": "javascript",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 5,
+          "issue_titles": [
+            "fetch 返回值未 await，后续调用必然失败",
+            "未检查 HTTP 状态码，错误响应会被当作正常数据解析",
+            "id 未编码就拼入 URL，存在路径注入风险",
+            "未处理 data 为空或缺少 name 的情况",
+            "公开函数缺少参数、返回值和异常说明"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 5915,
+              "prompt_tokens": 1000,
+              "completion_tokens": 945
+            }
+          ],
+          "elapsed_ms": 5965,
+          "warnings": [],
+          "prompt_tokens": 1000,
+          "completion_tokens": 945
+        },
+        {
+          "id": "js-off-by-one",
+          "title": "循环条件越界",
+          "language": "javascript",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 3,
+          "issue_titles": [
+            "循环条件越界，结果被污染为 NaN",
+            "未校验输入类型，非数组或非数值元素会静默出错",
+            "缺少对空数组和边界输入的测试覆盖"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 5339,
+              "prompt_tokens": 907,
+              "completion_tokens": 739
+            }
+          ],
+          "elapsed_ms": 5374,
+          "warnings": [],
+          "prompt_tokens": 907,
+          "completion_tokens": 739
+        },
+        {
+          "id": "cpp-use-after-free",
+          "title": "释放后继续使用指针",
+          "language": "cpp",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 1,
+          "issue_titles": [
+            "返回已释放对象的悬空指针"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 3152,
+              "prompt_tokens": 893,
+              "completion_tokens": 379
+            }
+          ],
+          "elapsed_ms": 3152,
+          "warnings": [],
+          "prompt_tokens": 893,
+          "completion_tokens": 379
+        },
+        {
+          "id": "cpp-unsafe-strcpy",
+          "title": "不安全的字符串拷贝",
+          "language": "cpp",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 4,
+          "issue_titles": [
+            "未校验 buffer 与 source 是否为空指针",
+            "接口未传递目标缓冲区容量，调用方无法保证安全",
+            "使用了不安全的 C 字符串函数",
+            "未处理 source 与 buffer 重叠的情况",
+            "裸指针接口无法表达所有权与长度约束"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 6230,
+              "prompt_tokens": 1055,
+              "completion_tokens": 827
+            }
+          ],
+          "elapsed_ms": 6231,
+          "warnings": [],
+          "prompt_tokens": 1055,
+          "completion_tokens": 827
+        },
+        {
+          "id": "py-resource-leak",
+          "title": "文件句柄未关闭",
+          "language": "python",
+          "hit_all": true,
+          "hit_llm": true,
+          "llm_issue_count": 3,
+          "issue_titles": [
+            "ruff SIM115: Use a context manager for opening files",
+            "read() 抛出异常时文件句柄不会被关闭",
+            "未处理文件不存在或编码不匹配的情况",
+            "未限制读取大小，可能一次性载入超大文件"
+          ],
+          "provider": "llm",
+          "provider_id": "deepseek",
+          "model": "deepseek-flash",
+          "fallback": false,
+          "fallback_used": false,
+          "attempts": [
+            {
+              "attempt": 1,
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "ok": true,
+              "elapsed_ms": 5058,
+              "prompt_tokens": 968,
+              "completion_tokens": 607
+            }
+          ],
+          "elapsed_ms": 5354,
+          "warnings": [],
+          "prompt_tokens": 968,
+          "completion_tokens": 607
+        }
+      ],
+      "aggregate": {
+        "cases": 10,
+        "errors": 0,
+        "hit_all": 10,
+        "hit_all_rate": 1.0,
+        "hit_llm": 10,
+        "hit_llm_rate": 1.0,
+        "final_json_ok": 10,
+        "final_json_ok_rate": 1.0,
+        "fallback_cases": 0,
+        "fallback_rate": 0.0,
+        "avg_latency_ms": 4717.4,
+        "p95_latency_ms": 5965,
+        "prompt_tokens": 9828,
+        "completion_tokens": 6477,
+        "estimated_cost": 0.035736,
+        "attempt_failure_kinds": {}
+      }
+    }
+  }
+}
