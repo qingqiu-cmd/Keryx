@@ -12,7 +12,8 @@ import time
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import PROJECT_ROOT, settings
@@ -107,7 +108,7 @@ app = FastAPI(
         "支持自然语言生成、补全、审查、解释、单元测试、API 文档、错误诊断、"
         "多文件项目检查、Vivado 工程诊断/方法学时序/EGO1 打包和 keryx CLI。"
     ),
-    docs_url="/api/docs",
+    docs_url=None,
     redoc_url="/api/redoc",
     openapi_url="/api/openapi.json",
 )
@@ -335,6 +336,23 @@ async def internal_exception_handler(request: Request, exc: Exception) -> JSONRe
                 ),
             },
         },
+    )
+
+
+@app.get("/api/docs", include_in_schema=False)
+def swagger_ui() -> HTMLResponse:
+    """Serve Swagger UI with local assets.
+
+    FastAPI's default points at jsDelivr. Local installs can block that CDN,
+    which leaves a blank page even though the API is healthy. Keeping the
+    assets under /static makes the docs usable offline and on the LAN.
+    """
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=f"{app.title} - Swagger UI",
+        swagger_js_url="/static/vendor/swagger-ui/swagger-ui-bundle.js",
+        swagger_css_url="/static/vendor/swagger-ui/swagger-ui.css",
+        swagger_favicon_url="/static/favicon.png",
     )
 
 

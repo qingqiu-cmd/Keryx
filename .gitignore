@@ -37,6 +37,7 @@ Thumbs.db
 data/vivado_runs/
 data/vivado_bundles/
 data/vivado_diagrams/
+data/vivado_test_tmp/
 
 # Local agent / Vivado runtime artifacts
 ide/vscode/test/extension-host-result.json

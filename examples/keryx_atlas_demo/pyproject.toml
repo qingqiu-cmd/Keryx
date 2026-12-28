@@ -1,0 +1,12 @@
+[project]
+name = "keryx-atlas-demo"
+version = "0.1.0"
+description = "A deliberately flawed inventory/order demo for Keryx first-use checks"
+requires-python = ">=3.10"
+dependencies = [
+  "httpx==0.27.2",
+  "pydantic==2.9.2",
+]
+
+[tool.setuptools.packages.find]
+include = ["atlas*"]

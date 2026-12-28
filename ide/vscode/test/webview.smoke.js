@@ -164,6 +164,17 @@ async function checkAgentComposer(browser, baseUrl) {
     })
   );
   if (!allQuickActionsVisible) throw new Error("all assistant quick actions must be visible in the sidebar");
+  await page.setViewportSize({ width: 320, height: 595 });
+  await page.waitForTimeout(120);
+  const compactVisible = await page.evaluate(() =>
+    [...document.querySelectorAll("#empty .quick-action")].every((node) => {
+      const rect = node.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    })
+  );
+  if (!compactVisible) throw new Error("all assistant quick actions must remain visible in a compact/zoomed sidebar");
+  await page.setViewportSize({ width: 480, height: 895 });
+  await page.waitForTimeout(80);
   if (
     emptyActions.length !== 4 ||
     !emptyActions.some((text) => text.includes("审查当前代码")) ||

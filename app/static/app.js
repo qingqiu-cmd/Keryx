@@ -525,6 +525,18 @@ def find_user(username, items=[]):
     }
   }
 
+  window.addEventListener("storage", (event) => {
+    if (event.key === "keryx-theme-v3" && (event.newValue === "light" || event.newValue === "dark")) {
+      applyTheme(event.newValue);
+    } else if (event.key === "keryx-ui-language" && (event.newValue === "en" || event.newValue === "zh")) {
+      window.KeryxWebI18n?.setLanguage(event.newValue);
+      applyWebLanguage();
+      if (state.view === "settings" && state.providerSettings) {
+        renderProviderSettings(state.providerSettings, { keepSelection: true, keepKey: true });
+      }
+    }
+  });
+
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent) return;
     const message = event.data || {};

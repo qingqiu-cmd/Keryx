@@ -349,11 +349,25 @@ def test_offline_docs_english_with_header(client):
     assert not re.search(r"[\u4e00-\u9fff]", payload["doc_markdown"])
 
 
+def test_swagger_ui_uses_local_assets(client):
+    response = client.get("/api/docs")
+    assert response.status_code == 200
+    assert "/static/vendor/swagger-ui/swagger-ui-bundle.js" in response.text
+    assert "/static/vendor/swagger-ui/swagger-ui.css" in response.text
+    assert "cdn.jsdelivr.net" not in response.text
+    assert client.get("/static/vendor/swagger-ui/swagger-ui-bundle.js").status_code == 200
+
+
 def test_root_cover_and_workbench_deep_links(client):
     cover = client.get("/")
     assert cover.status_code == 200
     assert "application-name" in cover.text
     assert "/static/app.css" not in cover.text
+    assert "/workspace" in cover.text
+    assert "/api/docs" in cover.text
+    assert "View Docs" in cover.text
+    assert "github.com/qingqiu-cmd/Keryx" in cover.text
+    assert "/static/vendor/hairline.js" in cover.text
 
     workbench = client.get("/workspace")
     assert workbench.status_code == 200
