@@ -38,47 +38,36 @@
   const VIEW_META = {
     generate: {
       title: "生成代码",
-      subtitle: "输入需求，生成代码和解释。",
     },
     complete: {
       title: "代码补全",
-      subtitle: "根据上下文生成补全建议。",
     },
     review: {
       title: "代码审查",
-      subtitle: "检查问题，返回修改建议。",
     },
     explain: {
       title: "代码解释",
-      subtitle: "解释结构、边界和复杂度。",
     },
     tests: {
       title: "单元测试",
-      subtitle: "生成可运行的测试。",
     },
     docs: {
       title: "API 文档",
-      subtitle: "生成 Markdown API 文档。",
     },
     diagnose: {
       title: "错误诊断",
-      subtitle: "根据错误信息给出修复步骤。",
     },
     workspace: {
       title: "项目检查",
-      subtitle: "检查多个文件之间的导入、导出和依赖。",
     },
     vivado: {
       title: "Vivado 工程",
-      subtitle: "检查工程，查看日志、编译结果和修复步骤。",
     },
     history: {
       title: "历史记录",
-      subtitle: "只保存操作记录，不保存代码正文。",
     },
     settings: {
       title: "模型与凭据",
-      subtitle: "",
     },
   };
 
@@ -668,9 +657,7 @@ def find_user(username, items=[]):
 
     const meta = VIEW_META[target];
     const title = $("#page-title");
-    const subtitle = $("#page-subtitle");
     if (title) title.textContent = meta.title;
-    if (subtitle) subtitle.textContent = meta.subtitle;
     const translatedTitle = window.KeryxWebI18n?.translate?.(meta.title) || meta.title;
     document.title = `${translatedTitle} · Keryx`;
     const inspectorView = $("#inspector-view");
@@ -3508,7 +3495,7 @@ def find_user(username, items=[]):
             .join("")}`
         : '<option value="">未找到 .xpr 工程</option>';
       if (hint) {
-        hint.textContent = `会在这些文件夹里找工程：${(data.roots || []).join("、") || "未配置"}。Vivado 安装位置：${data.vivado_home || "未配置"}。实际检查：${data.run_enabled ? "可以使用" : "已关闭"}`;
+        hint.textContent = `会在这些文件夹里找工程：${(data.roots || []).join("、") || "未配置"}`;
       }
       const current = pathInput.value.trim();
       if (current) {

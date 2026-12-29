@@ -9,7 +9,7 @@
   <title>Keryx · The herald of executable thought.</title>
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/static/favicon.png">
-  <link rel="stylesheet" href="/static/app.css?v=2.8.52">
+  <link rel="stylesheet" href="/static/app.css?v=2.8.53">
   <link rel="stylesheet" href="/static/github.css?v=2.6.4">
 </head>
 <body>
@@ -160,7 +160,6 @@
       <header class="topbar">
         <div class="top-title">
           <h1 id="page-title">生成代码</h1>
-          <p id="page-subtitle">自然语言生成可运行代码。</p>
         </div>
         <div class="workspace-toolbar" role="toolbar" aria-label="快捷操作">
           <button class="tool-btn primary" id="toolbar-run" type="button" title="运行当前工具 (Ctrl+Enter)">
@@ -197,14 +196,9 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">01 / 需求</span>
               <h2>输入</h2>
-              <p>描述目标、输入输出和边界条件。</p>
             </div>
 
-            <div class="flow-strip" aria-label="Agent 流程">
-              <span>解析需求</span><b>→</b><span>检索规范</span><b>→</b><span>生成</span><b>→</b><span>静态检查</span><b>→</b><span>按需修复</span>
-            </div>
 
             <form id="generate-form" class="stack" novalidate>
               <label class="field">
@@ -275,9 +269,7 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">02 / 补全</span>
               <h2>输入</h2>
-              <p>粘贴光标前的代码，生成续写建议。</p>
             </div>
             <form id="complete-form" class="stack">
               <div class="field-row">
@@ -303,7 +295,7 @@
                 </div>
               </div>
               <label class="field">
-                <span class="field-row"><span class="field-label">光标前的代码</span><span class="field-hint">补全内容会追加在末尾</span></span>
+                <span class="field-label">光标前的代码</span>
                 <textarea id="complete-code" class="code-input" rows="16" maxlength="20000" spellcheck="false" placeholder="def add(a, b):"></textarea>
               </label>
               <div class="form-actions">
@@ -333,9 +325,7 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">03 / 审查</span>
               <h2>输入</h2>
-              <p>粘贴待审查代码，或选择示例。</p>
             </div>
             <form id="review-form" class="stack">
               <div class="field-row">
@@ -393,9 +383,7 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">04 / 解释</span>
               <h2>输入</h2>
-              <p>粘贴待解释代码。</p>
             </div>
             <form id="explain-form" class="stack">
               <div class="field-row">
@@ -453,9 +441,7 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">05 / 测试</span>
               <h2>输入</h2>
-              <p>粘贴被测代码，可补充需求或契约。</p>
             </div>
             <form id="tests-form" class="stack">
               <div class="field-row">
@@ -517,9 +503,7 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">06 / 文档</span>
               <h2>输入</h2>
-              <p>粘贴源代码。</p>
             </div>
             <form id="docs-form" class="stack">
               <div class="field-row">
@@ -577,9 +561,7 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">07 / 诊断</span>
               <h2>输入</h2>
-              <p>粘贴错误信息；可选附上相关代码。</p>
             </div>
             <form id="diagnose-form" class="stack">
               <div class="field-row">
@@ -648,9 +630,7 @@
         <div class="workbench">
           <div class="pane input-pane">
             <div class="pane-head">
-              <span class="pane-kicker">08 / 项目</span>
               <h2>项目文件</h2>
-              <p>选择多个文件、整个文件夹或从 VS Code 打开工作区后，自动完成本地静态检查；需要模型补充语义级问题时，再点击“模型深度检查”。</p>
             </div>
             <div class="workspace-identity" id="workspace-identity" title="当前工作区">
               <span class="workspace-identity-icon" aria-hidden="true"><svg class="icon"><use href="#i-workspace"></use></svg></span>
@@ -753,9 +733,7 @@
           <div class="pane input-pane">
             <aside class="vivado-result-rail" id="vivado-result-rail" aria-label="本次检查摘要与结果导航" hidden></aside>
             <div class="pane-head">
-              <span class="pane-kicker">VIVADO / 工程检查</span>
               <h2>Vivado 工程</h2>
-              <p>检查工程、日志、代码、引脚和时钟。</p>
             </div>
             <form id="vivado-form" class="stack" novalidate>
               <label class="field">
@@ -768,7 +746,7 @@
                 <span class="field-label">工程文件</span>
                 <input id="vivado-xpr-path" class="input" type="text" maxlength="2000"
                        placeholder="D:\CPU_Design\...\vivado_project\pipeline_cpu.xpr">
-                <span class="hint">从上方选择工程，或粘贴 Windows / WSL 路径。文件只在本机读取。</span>
+                <span class="hint">从上方选择工程，或粘贴 Windows / WSL 路径。</span>
               </label>
               <details class="details-card">
                 <summary>日志与工具选项</summary>
@@ -941,9 +919,7 @@
       <section class="view" id="view-history" data-view="history">
         <div class="page-heading">
           <div>
-            <span class="pane-kicker">RECENT / LOCAL</span>
             <h2>最近的操作</h2>
-            <p>只记录操作、语言、耗时和标题，不保存代码或密钥。数据保存在本机 SQLite。</p>
           </div>
           <div class="button-row">
             <button class="btn btn-ghost" id="history-refresh" type="button">刷新</button>
@@ -1029,7 +1005,7 @@
   <script src="/static/vendor/prism-markdown.js"></script>
   <script src="/static/vendor/marked.min.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
-  <script src="/static/i18n.js?v=2.8.52"></script>
-  <script src="/static/app.js?v=2.8.52"></script>
+  <script src="/static/i18n.js?v=2.8.53"></script>
+  <script src="/static/app.js?v=2.8.53"></script>
 </body>
 </html>

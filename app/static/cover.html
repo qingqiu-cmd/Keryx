@@ -36,13 +36,6 @@
     })();
   </script>
   <style>
-    @font-face {
-      font-family: "Keryx Signature Serif";
-      src: url("/static/vendor/fonts/cormorant-garamond-italic-latin.woff2") format("woff2");
-      font-style: italic;
-      font-weight: 300 700;
-      font-display: swap;
-    }
     :root {
       color-scheme: dark;
       --bg: #050b08;
@@ -251,16 +244,17 @@
     .figure-card.primary { grid-row: span 2; align-self: center; }
     .figure-title {
       margin: 0;
-      padding: 16px 18px 0;
+      padding: 17px 18px 0;
       color: var(--ink);
-      font-family: "Keryx Signature Serif", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", serif;
-      font-size: 22px;
-      font-style: italic;
-      font-weight: 400;
-      line-height: 1;
-      letter-spacing: -.01em;
+      font-family: var(--mono);
+      font-size: 15px;
+      font-style: normal;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: .12em;
+      text-transform: uppercase;
     }
-    .figure-card.primary .figure-title { padding: 20px 22px 0; font-size: 30px; }
+    .figure-card.primary .figure-title { padding: 20px 22px 0; font-size: 26px; }
     .figure {
       width: 100%;
       aspect-ratio: 5 / 4;
@@ -296,6 +290,8 @@
       h1 { font-size: 43px; }
       .actions { margin-top: 26px; gap: 8px; }
       .cta { min-height: 44px; padding: 0 14px; font-size: 9.5px; }
+      .figure-title { padding: 14px 14px 0; font-size: 13px; letter-spacing: .09em; }
+      .figure-card.primary .figure-title { padding: 16px 16px 0; font-size: 20px; }
       .figures {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: none;
@@ -361,15 +357,15 @@
 
       <section class="figures" aria-label="Keryx 功能预览">
         <article class="figure-card primary" aria-label="项目检查">
-          <h2 class="figure-title"><span class="lang-zh">项目检查</span><span class="lang-en">Project Check</span></h2>
+          <h2 class="figure-title">Project Check</h2>
           <div class="figure" id="figure-branches"></div>
         </article>
         <article class="figure-card" aria-label="错误诊断">
-          <h2 class="figure-title"><span class="lang-zh">错误诊断</span><span class="lang-en">Error Diagnosis</span></h2>
+          <h2 class="figure-title">Error Diagnosis</h2>
           <div class="figure" id="figure-terminal"></div>
         </article>
         <article class="figure-card" aria-label="代码审查">
-          <h2 class="figure-title"><span class="lang-zh">代码审查</span><span class="lang-en">Code Review</span></h2>
+          <h2 class="figure-title">Code Review</h2>
           <div class="figure" id="figure-format"></div>
         </article>
       </section>
